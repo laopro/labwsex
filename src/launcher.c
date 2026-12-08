@@ -678,7 +678,11 @@ static int start_hit(int x, int y, int *idx) {
 static const char GRID[] = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 static void tile_paint(Ctx *c, int t, int x, int y, bool hot) {
   App *a = &L.apps[L.pins[t].app];
-  fill(c, x, y, TILE, TILE, hot ? C_ACCENT_HI : C_ACCENT);
+  fill(c, x, y, TILE, TILE, hot ? 0xff404040 : 0xff333333); /* gris neutro; al pasar, mas claro con borde */
+  if (hot) {
+    fill(c, x, y, TILE, 1, 0xff7a7a7a); fill(c, x, y + TILE - 1, TILE, 1, 0xff7a7a7a);
+    fill(c, x, y, 1, TILE, 0xff7a7a7a); fill(c, x + TILE - 1, y, 1, TILE, 0xff7a7a7a);
+  }
   draw_icon(c, a->icon, x + (TILE - 32) / 2, y + 22, 32);
   text_draw(c, F_NORMAL, x + 6, y + TILE - 26, 22, TILE - 12, C_WHITE, a->name);
 }

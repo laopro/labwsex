@@ -317,7 +317,7 @@ static int grab(sd_event_source *src, uint64_t t, void *u) {
   sd_event_source_unref(src);
   if ((int)(intptr_t)u != P.gen || !P.grabbing) return 0;
   for (int i = 0; i < P.n; i++) {
-    const char *v[] = {"grim", "-t", "ppm", "-o", P.s[i].conn, P.s[i].path, NULL};
+    const char *v[] = {"grim", "-c", "-t", "ppm", "-o", P.s[i].conn, P.s[i].path, NULL}; /* -c: con el puntero */
     pid_t pid = spawn(v, -1);
     if (pid > 0) { P.pending++; wait_child(pid, grabbed, u); }
   }

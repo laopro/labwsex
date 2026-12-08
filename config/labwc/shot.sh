@@ -10,12 +10,6 @@ else
 fi   # Impr Pant captura tal cual, con menus y paneles abiertos (como Windows)
 if [ "$1" = area ]; then
   g=$(slurp -o -d -b 00000066 -c 0078d4ff -s 0078d422 -w 2) || exit 0
-  grim -g "$g" "$f" || exit 1
-elif [ "$1" != done ]; then grim "$f" || exit 1; fi
-wl-copy -t image/png < "$f"
-# la notificacion permite editar (swappy) o abrir la carpeta, como el aviso de Windows
-a=$(notify-send -a "Snip & Sketch" -i "$f" -t 6000 -A edit=Edit -A folder="Open folder" "Screenshot copied to clipboard" "Saved to Pictures/Screenshots")
-case $a in
-  edit) command -v swappy >/dev/null && swappy -f "$f" -o "$f" ;;
-  folder) "${0%/*}/files" "$d" ;;
-esac
+  grim -c -g "$g" "$f" || exit 1
+elif [ "$1" != done ]; then grim -c "$f" || exit 1; fi
+wl-copy -t image/png < "$f"   # sin aviso: va al portapapeles y a la carpeta

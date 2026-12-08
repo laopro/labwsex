@@ -1451,14 +1451,10 @@ static void build_rows(void) {
   }
   lay();
 }
-/* Windows 10: todos pegados a la derecha, encima de la barra; el Centro de actividades, de alto completo */
+/* Windows 10: todos pegados a la derecha, encima de la barra */
 static int want_h(void) {
-  if (P.kind == PANE_NOTIF) {
-    Output *o = P.bar ? P.bar->out : NULL;
-    int full = o && o->wall.h > BAR_H ? o->wall.h - BAR_H : MAXH;
-    return full;
-  }
   int h = content_h();
+  if (P.kind == PANE_NOTIF) h = MAX(h, 160); /* del tamano de lo que hay, no de toda la pantalla */
   if (P.kind == PANE_NET || P.kind == PANE_BT) h = MAX(h, 300);
   return MIN(h, MAXH);
 }
@@ -1472,7 +1468,7 @@ static void rebuild(void) {
   int hover = P.hover;
   build_rows();
   int h = want_h();
-  if (h != P.h && P.surf.xp && P.kind != PANE_NOTIF) { P.h = h; place_popup(false); } /* la lista crecio o se encogio */
+  if (h != P.h && P.surf.xp) { P.h = h; place_popup(false); } /* la lista crecio o se encogio */
   P.hover = hover < P.n ? hover : -1;
   P.scroll = CLAMP(P.scroll, 0, MAX(0, content_h() - body_view()));
   surf_dirty(&P.surf);
