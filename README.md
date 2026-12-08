@@ -69,7 +69,7 @@ Tu configuracion anterior se copia a `~/.config/labwc-ligero-respaldo-FECHA`. Pa
 | Tecla | Accion |
 |---|---|
 | Win | Menu Inicio |
-| Win+E / Win+T | Archivos / Terminal |
+| Win+E | Archivos |
 | Win+V | Historial del portapapeles (Supr borra, Ctrl+P ancla; se conserva al reiniciar) |
 | Win+Shift+S | Recortes como Windows 10: area, ventana o pantalla completa |
 | Win+P | Proyectar: solo PC, duplicar, extender o solo la segunda pantalla |

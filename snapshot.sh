@@ -5,8 +5,8 @@ cd "$(dirname "$0")"
 CFG=${XDG_CONFIG_HOME:-$HOME/.config}
 tpl() { mkdir -p "$(dirname "$2")"; sed -e "s|$CFG/labwc|@CFG@|g" -e "s|$HOME|@HOME@|g" "$1" > "$2"; [ -x "$1" ] && chmod +x "$2" || true; }
 rm -rf config themes applications extras src
-# foot-scroll, wine-foco y ram son solo de esta compu: no se publican
-for f in apply autostart lock environment files menu.xml osd panel project rc.xml shot.sh themerc-override; do tpl "$CFG/labwc/$f" "config/labwc/$f"; done
+# foot-scroll y ram son solo de esta compu: no se publican
+for f in apply autostart wine-foco lock environment files menu.xml osd panel project rc.xml shot.sh themerc-override; do tpl "$CFG/labwc/$f" "config/labwc/$f"; done
 for f in xdg-desktop-portal/labwc-portals.conf xdg-desktop-portal-wlr/config labwc-mimeapps.list foot/foot.ini libfm/libfm.conf \
          systemd/user/obex.service.d/no-labwc.conf systemd/user/at-spi-dbus-bus.service.d/no-labwc.conf \
          systemd/user/plasma-xdg-desktop-portal-kde.service.d/no-labwc.conf; do
@@ -17,9 +17,6 @@ tpl "$HOME/.themes/Win/gtk-3.0/gtk.css" themes/Win/gtk-3.0/gtk.css   # accent.cs
 for a in labwc-energia labwc-settings; do
   f="${XDG_DATA_HOME:-$HOME/.local/share}/applications/$a.desktop"; [ -f "$f" ] && tpl "$f" "applications/$a.desktop"
 done
-# los atajos propios de Settings > Shortcuts son de cada compu: no se publican
-sed -i '/mis-atajos: inicio/,/mis-atajos: fin/d' config/labwc/rc.xml
-sed -i '/wine-foco/d; /Wine\/Proton: que el teclado/d' config/labwc/autostart
 mkdir -p src extras
 cp "$CFG"/labwc/src/*.c "$CFG"/labwc/src/*.h "$CFG"/labwc/src/Makefile src/
 rm -f src/wlr-*.[ch] src/viewporter.[ch] src/xdg-shell.[ch] src/ext-*.[ch] src/cursor-shape.[ch] src/tablet.[ch]   # se generan al compilar

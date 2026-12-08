@@ -15,7 +15,6 @@
     <!-- Alt+F4: cierra la ventana activa; en el escritorio abre el menu de apagar en el centro, como Windows -->
     <keybind key="A-F4"><action name="ForEach"><query focused="yes"/><then><action name="Close"/></then><none><action name="Execute" command="@CFG@/panel shutdown"/></none></action></keybind>
     <keybind key="W-e"><action name="Execute" command="@CFG@/files"/></keybind>
-    <keybind key="W-t"><action name="Execute" command="foot"/></keybind>
     <keybind key="C-A-t"><action name="Execute" command="foot"/></keybind>
     <keybind key="C-S-Escape"><action name="Execute" command="foot -e btop"/></keybind>
     <keybind key="W-l"><action name="Execute" command="@CFG@/lock"/></keybind>
@@ -46,15 +45,8 @@
     <keybind key="W-p"><action name="Execute" command="@CFG@/panel pane proj"/></keybind>
     <keybind key="W-i"><action name="ForEach"><query identifier="labwc-settings"/><then><action name="Focus"/><action name="Raise"/></then><none><action name="Execute" command="@CFG@/bin/labwc-settings"/></none></action></keybind>
     <keybind key="W-Pause"><action name="ForEach"><query identifier="labwc-settings"/><then><action name="Focus"/><action name="Raise"/></then><none><action name="Execute" command="@CFG@/bin/labwc-settings About"/></none></action></keybind>
-    <keybind key="W-a"><action name="Execute" command="@CFG@/panel pane notif"/></keybind>
-    <keybind key="W-k"><action name="Execute" command="@CFG@/panel pane bt"/></keybind>
-    <keybind key="W-n"><action name="Execute" command="@CFG@/panel pane notif"/></keybind>
     <keybind key="W-A-d"><action name="Execute" command="@CFG@/panel pane cal"/></keybind>
-    <keybind key="W-x"><action name="Execute" command="@CFG@/panel power"/></keybind>
-    <keybind key="W-s"><action name="Execute" command="@CFG@/panel start"/></keybind>
-    <keybind key="W-r"><action name="Execute" command="@CFG@/panel start"/></keybind>
     <keybind key="W-Tab"><action name="NextWindow"/></keybind>
-    <keybind key="W-Print"><action name="Execute" command="@CFG@/shot.sh full"/></keybind>
     <keybind key="W-1"><action name="Execute" command="@CFG@/panel task 1"/></keybind>
     <keybind key="W-2"><action name="Execute" command="@CFG@/panel task 2"/></keybind>
     <keybind key="W-3"><action name="Execute" command="@CFG@/panel task 3"/></keybind>
@@ -64,6 +56,12 @@
     <keybind key="W-7"><action name="Execute" command="@CFG@/panel task 7"/></keybind>
     <keybind key="W-8"><action name="Execute" command="@CFG@/panel task 8"/></keybind>
     <keybind key="W-9"><action name="Execute" command="@CFG@/panel task 9"/></keybind>
+    <!-- Ctrl+Shift: volumen y musica -->
+    <keybind key="C-S-Up"><action name="Execute" command="@CFG@/osd vol up"/></keybind>
+    <keybind key="C-S-Down"><action name="Execute" command="@CFG@/osd vol down"/></keybind>
+    <keybind key="C-S-space"><action name="Execute" command="playerctl play-pause"/></keybind>
+    <keybind key="C-S-Right"><action name="Execute" command="playerctl next"/></keybind>
+    <keybind key="C-S-Left"><action name="Execute" command="playerctl previous"/></keybind>
   </keyboard>
   <snapping>
     <range inner="10" outer="10"/>
@@ -97,6 +95,6 @@
     <device category="default"><pointerSpeed>0</pointerSpeed><disableWhileTyping>no</disableWhileTyping></device>
   </libinput>
   <windowSwitcher>
-    <osd show="yes" style="thumbnail" output="focused" thumbnailLabelFormat="%T" />
+    <osd show="yes" style="thumbnail" output="focused" thumbnailLabelFormat="%n" />
   </windowSwitcher>
 </labwc_config>

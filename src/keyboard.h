@@ -125,16 +125,12 @@ static int keys_apply(const char *dir) {
 
 /* ---------- pagina de atajos ---------- */
 static const char *NAMES[][2] = {
-    {"Super_L", "Start menu"}, {"A-F4", "Close window / power menu"}, {"W-e", "File manager"}, {"W-t", "Terminal"},
-    {"C-A-t", "Terminal (second shortcut)"}, {"C-S-Escape", "Task manager"}, {"W-l", "Lock the screen"}, {"Print", "Screenshot of the whole screen"},
+    {"Super_L", "Start menu"}, {"A-F4", "Close window / power menu"}, {"W-e", "File manager"}, {"C-A-t", "Terminal (second shortcut)"}, {"C-S-Escape", "Task manager"}, {"W-l", "Lock the screen"}, {"Print", "Screenshot of the whole screen"},
     {"W-S-s", "Screenshot of an area"}, {"W-v", "Clipboard history"}, {"W-d", "Show desktop"}, {"W-Up", "Window up / maximize"},
     {"W-Down", "Window down / minimize"}, {"W-Left", "Window to the left half"}, {"W-Right", "Window to the right half"},
     {"W-S-Left", "Window to the screen on the left"}, {"W-S-Right", "Window to the screen on the right"}, {"W-C-t", "Window always on top"}, {"C-S-Up", "Volume up"},
     {"C-S-Down", "Volume down"}, {"C-S-space", "Play / pause"}, {"C-S-Right", "Next song"}, {"C-S-Left", "Previous song"},
-    {"W-p", "Display settings"}, {"W-i", "Settings"}, {"W-Pause", "About this computer"}, {"W-a", "Wi-Fi and network"},
-    {"W-k", "Bluetooth devices"}, {"W-n", "Notifications"}, {"W-x", "Power menu"}, {"W-s", "Search apps"}, {"W-r", "Run (Start menu)"},
-    {"W-m", "Minimize everything"}, {"W-Tab", "Switch windows"}, {"W-Print", "Screenshot (second shortcut)"},
-    {"W-1", "Taskbar app 1"}, {"W-2", "Taskbar app 2"}, {"W-3", "Taskbar app 3"}, {"W-4", "Taskbar app 4"}, {"W-5", "Taskbar app 5"},
+    {"W-p", "Display settings"}, {"W-i", "Settings"}, {"W-Pause", "About this computer"}, {"W-m", "Minimize everything"}, {"W-Tab", "Switch windows"}, {"W-1", "Taskbar app 1"}, {"W-2", "Taskbar app 2"}, {"W-3", "Taskbar app 3"}, {"W-4", "Taskbar app 4"}, {"W-5", "Taskbar app 5"},
     {"W-6", "Taskbar app 6"}, {"W-7", "Taskbar app 7"}, {"W-8", "Taskbar app 8"}, {"W-9", "Taskbar app 9"}};
 static const char *base_name(const char *key) {
   for (guint i = 0; i < G_N_ELEMENTS(NAMES); i++) if (kb_same(NAMES[i][0], key)) return NAMES[i][1];
