@@ -1146,12 +1146,17 @@ int main(int argc, char **argv) {
   combo(b, "Taskbar location", NULL, "bar", "position", "bottom", TRUE, "bottom", "Bottom", "top", "Top", NULL);
   spin(b, "Height", "In pixels (default 40)", "bar", "height", 40, 28, 64, FALSE);
   sw(b, "Show taskbar on all displays", "Off: only on the laptop screen (or the first one)", "bar", "all_displays", TRUE, FALSE);
+  section(b, "Apps on the taskbar");
+  sw(b, "Show labels", "Off: only icons, like Windows", "bar", "labels", TRUE, FALSE);
+  sw(b, "Combine buttons", "Windows of the same app share one button", "bar", "combine", FALSE, FALSE);
   section(b, "Start button");
   start_button(b);
   section(b, "Clock");
   sw(b, "24-hour clock", NULL, "bar", "clock_24h", FALSE, FALSE);
   sw(b, "Show the date", NULL, "bar", "show_date", TRUE, FALSE);
   section(b, "Buttons");
+  sw(b, "Battery percentage", "Next to the battery icon", "bar", "battery_percent", TRUE, FALSE);
+  sw(b, "Always show all icons in the notification area", "Off: drag icons in or out of the ^ box, like Windows", "bar", "tray_all", FALSE, FALSE);
   sw(b, "Bluetooth", NULL, "bar", "show_bluetooth", TRUE, FALSE);
   sw(b, "Keyboard language", "Only when you use more than one", "bar", "show_layout", TRUE, FALSE);
   sw(b, "Power", NULL, "bar", "show_power", TRUE, FALSE);

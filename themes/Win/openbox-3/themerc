@@ -55,4 +55,3 @@ osd.border.color: #454545
 osd.label.bg: parentrelative
 osd.label.text.color: #ffffff
 menu.items.padding.x: 24
-# a la izquierda: espacio vacio que abre el menu de la ventana (menu.xbm y menu_hover.xbm en blanco: sin resaltar)

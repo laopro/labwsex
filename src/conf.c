@@ -67,6 +67,10 @@ void settings_load(void) {
   S.show_layout = flag("bar", "show_layout", true);
   S.show_power = flag("bar", "show_power", true);
   S.show_desk = flag("bar", "show_desktop_button", true);
+  S.tray_all = flag("bar", "tray_all", false); /* como Windows 10: los iconos nuevos van a la cajita */
+  S.bat_pct = flag("bar", "battery_percent", true); /* el % junto al icono de la bateria */
+  S.task_labels = flag("bar", "labels", true);  /* apagado: solo iconos, como Windows */
+  S.task_group = flag("bar", "combine", false); /* las ventanas de la misma app en un solo boton */
   const char *st = get("bar", "start_text"); /* vacio = sin texto; sin la clave = "Start" */
   snprintf(S.start_text, sizeof S.start_text, "%s", st ? st : "Start");
   static const char *const MK[] = {"ram", "cpu", "net"}, *const MD[] = {"RAM", "CPU", "NET"};

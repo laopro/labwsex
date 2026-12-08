@@ -9,12 +9,14 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { K_NONE, K_START, K_TASK, K_PIN, K_METER, K_TRAY, K_DRIVES, K_NET, K_BT, K_VOL, K_LAYOUT, K_BAT, K_CLOCK, K_POWER, K_NOTIF, K_DESK };
+enum { K_NONE, K_START, K_TASK, K_PIN, K_METER, K_TRAY, K_DRIVES, K_NET, K_BT, K_VOL, K_LAYOUT, K_BAT, K_CLOCK, K_POWER, K_NOTIF, K_DESK, K_TRAYBOX };
 typedef struct { int x, w, kind, idx; } Hit;
 typedef struct { Hit hit[96]; int n, hk, hi; } BarData;
 
 /* ---------- estado de los modulos ---------- */
 static char clock_s[64], net_s[32], vol_s[32], bat_s[32], layout_s[8];
+/* iconos del tema para Wi-Fi, volumen y bateria: el de panel del tema (Papirus) y si no, el simbolico estandar */
+static char net_ic[2][48], vol_ic[2][48], bat_ic[2][48], bat_pct_s[8];
 static bool bat_low, have_bat;
 static char *layouts[4];
 static int nlayouts;
@@ -25,7 +27,7 @@ static int nleds;
 typedef struct Win {
   struct wl_list link;
   struct zwlr_foreign_toplevel_handle_v1 *h;
-  char *title, *app_id, *icon;
+  char *title, *app_id, *icon, *name; /* name: el de la app (.desktop), para el boton agrupado */
   char *desk; /* su archivo .desktop ("firefox.desktop"), para los anclados */
   bool max, min, active, full;
   int hidden; /* mostrar escritorio: 1 estaba visible, 2 ademas activa */
@@ -34,7 +36,10 @@ typedef struct Win {
 } Win;
 static struct wl_list wins;
 /* arrastrar un boton para reordenar; el clic izquierdo actua al soltar */
-static struct { Win *w; int x0; bool moved; } drag;
+static struct { Win *w; int x0, hx, hw; bool moved; } drag;
+static struct { int idx, hx; uint32_t button; } tdrag = {-1}; /* icono de la bandeja apretado (se usa al soltar) */
+static struct { Win *w; sd_event_source *t; bool open, in; Surf *bar; int x, wd; } gh; /* lista de un grupo al pasar el raton */
+static void gh_in(bool in);
 /* arrastrar un anclado (o una ventana de una app anclada) cambia el orden de los anclados */
 static struct { int p, x0; bool moved; } pdrag = {-1};
 static int nwins;
@@ -214,6 +219,7 @@ void menu_close(void) {
   if (!M.open) return;
   sub_close();
   M.open = false;
+  gh.open = gh.in = false;
   list_free(&M.top);
   for (int i = 0; i < M.nall; i++) free(M.all[i].label);
   free(M.all);
@@ -241,6 +247,7 @@ static void list_paint(Surf *f, Ctx *c) {
     if (hot) fill(c, 3, y, f->w - 6, ITEM_H, C_MENU_HOT); /* Windows 10: gris al pasar, no color */
     uint32_t col = hot ? C_WHITE : (!it->enabled || it->header) ? C_DIM : C_FG;
     if (it->toggle && it->checked) text_draw(c, F_NORMAL, 10, y, ITEM_H, 0, col, "✓");
+    if (it->icon) { pixman_image_t *ic = icon_get(it->icon, 16 * c->s, NULL); if (ic) icon_draw(c, ic, 10, y + (ITEM_H - 16) / 2, 16); }
     text_draw(c, it->header ? F_BOLD : F_NORMAL, 32 + it->indent * 12, y, ITEM_H, f->w - 48 - it->indent * 12 - (it->submenu ? 16 : 0), col, it->label);
     if (it->submenu) text_draw(c, F_NORMAL, f->w - 22, y, ITEM_H, 0, col, "›");
   }
@@ -304,6 +311,7 @@ static void list_run(MList *l, int i) {
 }
 static void list_motion(Surf *f, int x, int y) {
   MList *l = f == &M.sub.surf ? &M.sub : &M.top;
+  gh_in(true);
   int h = list_at(l, y);
   if (h != l->hover) { l->hover = h; surf_dirty(f); }
   if (l == &M.top && h >= 0 && !l->items[h].sep) { /* como Windows: pasar por "New ›" lo abre; pasar por otro lo cierra */
@@ -313,6 +321,7 @@ static void list_motion(Surf *f, int x, int y) {
 }
 static void list_leave(Surf *f) {
   MList *l = f == &M.sub.surf ? &M.sub : &M.top;
+  gh_in(false);
   l->hover = -1;
   surf_dirty(f);
 }
@@ -373,8 +382,9 @@ static void menu_open(Surf *bar, int ax, int ay, int aw, int ah, bool up, MItem 
   for (int i = 0; i < M.top.n; i++) if (M.top.items[i].indent) w = MIN(480, w + 12 * M.top.items[i].indent);
   list_surf(&M.top);
   set_layer();
+  bool hov = G.popup_nograb;
   surf_popup(&M.top.surf, bar, ax, ay, aw, ah, w, h, up);
-  kb_acquire(); /* Esc y flechas */
+  if (!hov) kb_acquire(); /* Esc y flechas (la lista que sale al pasar el raton no le quita el teclado a la ventana) */
 }
 void menu_show(Surf *bar, int ax, int aw, MItem *items, int n, MenuFn fn, void *data, void (*free_data)(void *)) {
   menu_open(bar, ax, 0, aw, BAR_H, !S.bar_top, items, n, fn, data, free_data);
@@ -466,6 +476,68 @@ static void task_menu(Surf *bar, Win *w, int x, int width) {
   it[n++] = (MItem){strdup(""), 0, false, true};
   it[n++] = (MItem){strdup("Close window"), A_CLOSE, true};
   menu_show(bar, x, width, it, n, task_action, w, NULL);
+}
+static Win *win_at(int idx);
+/* ---------- agrupar: las ventanas de una misma app comparten boton ---------- */
+static const char *gkey(Win *w) { return w->desk ? w->desk : w->app_id; }
+static bool same_app(Win *a, Win *b) { return a == b || (gkey(a) && gkey(b) && !strcmp(gkey(a), gkey(b))); }
+static int group_count(Win *w) {
+  int n = 0;
+  Win *o;
+  wl_list_for_each(o, &wins, link) n += same_app(o, w);
+  return n;
+}
+static Win *group_active(Win *w) {
+  Win *o;
+  wl_list_for_each(o, &wins, link) if (o->active && same_app(o, w)) return o;
+  return w;
+}
+static void group_pick(int id, void *data) { /* id: numero en la lista de ventanas */
+  Win *w = win_at(id);
+  if (w) activate(w);
+}
+/* la lista sale al pasar el raton por un grupo y se va al salir de el y de la lista (como las miniaturas de Windows) */
+static void group_menu(Surf *bar, Win *lead, int x, int width);
+static void gh_cancel(void) { if (gh.t) { sd_event_source_disable_unref(gh.t); gh.t = NULL; } }
+static int gh_fire(sd_event_source *s, uint64_t t, void *u) {
+  sd_event_source_unref(s);
+  gh.t = NULL;
+  if (u) { /* abrir */
+    Win *o;
+    bool ok = false;
+    wl_list_for_each(o, &wins, link) ok |= o == gh.w;
+    if (!ok || group_count(gh.w) < 2 || M.open) return 0;
+    G.popup_nograb = true;
+    group_menu(gh.bar, gh.w, gh.x, gh.wd);
+    gh.open = M.open;
+  } else if (gh.open && !gh.in) menu_close();
+  return 0;
+}
+static void gh_hover(Surf *bar, Win *lead, int x, int wd) { /* lead: el grupo bajo el raton (NULL: nada) */
+  if (lead && gh.open && lead == gh.w) { gh_cancel(); return; }
+  gh_cancel();
+  if (lead) {
+    if (M.open && !gh.open) return; /* hay otro menu abierto */
+    if (gh.open) menu_close();
+    gh.w = lead; gh.bar = bar; gh.x = x; gh.wd = wd;
+    gh.t = timer_after(gh.open ? 0 : 400, gh_fire, (void *)1);
+  } else if (gh.open) gh.t = timer_after(300, gh_fire, NULL);
+}
+static void gh_in(bool in) {
+  if (!gh.open) return;
+  gh.in = in;
+  gh_cancel();
+  if (!in) gh.t = timer_after(300, gh_fire, NULL);
+}
+static void group_menu(Surf *bar, Win *lead, int x, int width) { /* clic en un grupo: sus ventanas, como Windows */
+  int n = group_count(lead), k = 0, i = 0;
+  MItem *it = calloc(n, sizeof *it);
+  Win *o;
+  wl_list_for_each(o, &wins, link) {
+    if (k < n && same_app(o, lead)) { it[k] = (MItem){strdup(o->title && *o->title ? o->title : "Window"), i, true}; it[k++].icon = o->icon; }
+    i++;
+  }
+  menu_show(bar, x, width, it, k, group_pick, NULL, NULL);
 }
 /* clic derecho en una anclada cerrada: abrirla o quitarla */
 static void pin_action(int id, void *data) {
@@ -582,10 +654,11 @@ static void t_title(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, const ch
 static void t_app_id(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, const char *id) {
   Win *w = d;
   if (w->app_id && !strcmp(w->app_id, id)) return;
-  free(w->app_id); free(w->icon); free(w->desk);
+  free(w->app_id); free(w->icon); free(w->desk); free(w->name);
   w->chg = true;
   w->app_id = strdup(id);
   w->icon = desktop_lookup(id, "Icon");
+  w->name = desktop_lookup(id, "Name");
   if (!w->icon) w->icon = strdup(id);
   char *path = desktop_lookup(id, "path"), *b = path ? strrchr(path, '/') : NULL;
   w->desk = b ? strdup(b + 1) : NULL;
@@ -648,7 +721,7 @@ static void t_closed(void *d, struct zwlr_foreign_toplevel_handle_v1 *h) {
   wl_list_remove(&w->link);
   nwins--;
   zwlr_foreign_toplevel_handle_v1_destroy(w->h);
-  free(w->title); free(w->app_id); free(w->icon); free(w->desk); free(w);
+  free(w->title); free(w->app_id); free(w->icon); free(w->desk); free(w->name); free(w);
   bar_dirty_all();
 }
 static void t_parent(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct zwlr_foreign_toplevel_handle_v1 *p) {}
@@ -786,6 +859,10 @@ void bar_refresh_battery(void) {
           int c = atoi(cap);
           bool chg = st && (!strcmp(st, "Charging") || !strcmp(st, "Full"));
           snprintf(s, sizeof s, "%s %d%%", chg ? "Chg" : "Bat", c);
+          int lv = CLAMP((c + 5) / 10 * 10, 0, 100);
+          snprintf(bat_ic[0], sizeof bat_ic[0], "battery-%03d%s", lv, chg ? "-charging" : "");
+          snprintf(bat_ic[1], sizeof bat_ic[1], "battery-level-%d%s-symbolic", lv, chg ? "-charging" : "");
+          snprintf(bat_pct_s, sizeof bat_pct_s, "%d%%", c);
           low = !chg && c <= MAX(S.bat_low, 15);
           battery_warn(c, chg);
           found = true;
@@ -845,14 +922,28 @@ void bar_refresh_net(void) {
       if (pct >= 0) snprintf(s, sizeof s, "Wifi %d%%", pct); else snprintf(s, sizeof s, "Wifi");
     }
   }
-  if (strcmp(s, net_s)) { snprintf(net_s, sizeof net_s, "%s", s); bar_dirty_all(); }
+  if (strcmp(s, net_s)) {
+    snprintf(net_s, sizeof net_s, "%s", s);
+    int pct = !strncmp(s, "Wifi ", 5) ? atoi(s + 5) : -1;
+    const char *q = pct < 0 ? "good" : pct >= 75 ? "excellent" : pct >= 50 ? "good" : pct >= 25 ? "ok" : pct > 5 ? "weak" : "none";
+    const char *base = !strcmp(s, "Offline") ? "network-offline" : !strcmp(s, "Wired") ? "network-wired" : NULL;
+    if (base) { snprintf(net_ic[0], sizeof net_ic[0], "%s", base); snprintf(net_ic[1], sizeof net_ic[1], "%s-symbolic", base); }
+    else { snprintf(net_ic[0], sizeof net_ic[0], "network-wireless-signal-%s", q); snprintf(net_ic[1], sizeof net_ic[1], "network-wireless-signal-%s-symbolic", q); }
+    bar_dirty_all();
+  }
 }
 void bar_set_volume(int pct, int muted) {
   char s[32];
   if (pct < 0) snprintf(s, sizeof s, "Vol");
   else if (muted) snprintf(s, sizeof s, "Muted");
   else snprintf(s, sizeof s, "Vol %d%%", pct);
-  if (strcmp(s, vol_s)) { snprintf(vol_s, sizeof vol_s, "%s", s); bar_dirty_all(); }
+  if (strcmp(s, vol_s)) {
+    snprintf(vol_s, sizeof vol_s, "%s", s);
+    const char *q = muted || pct == 0 ? "muted" : pct < 0 || pct >= 66 ? "high" : pct >= 33 ? "medium" : "low";
+    snprintf(vol_ic[0], sizeof vol_ic[0], "audio-volume-%s-panel", q); /* Papirus: la version de panel */
+    snprintf(vol_ic[1], sizeof vol_ic[1], "audio-volume-%s-symbolic", q);
+    bar_dirty_all();
+  }
 }
 static void vol_got(const char *out, int st, void *u) {
   /* wpctl: "Volume: 0.45 [MUTED]"; pactl: "...  45% ..." y "Mute: yes" */
@@ -979,8 +1070,61 @@ static void xkb_env(void) {
   }
   free(s);
 }
+/* Bluetooth encendido o apagado (BlueZ): se pregunta al iniciar y luego solo se escuchan sus cambios */
+static int bt_on = -1; /* -1: sin adaptador / sin BlueZ */
+static void bt_set(int on) { if (on != bt_on) { bt_on = on; bar_dirty_all(); } }
+static int bt_props(sd_bus_message *m) { /* a{sv} -> Powered, o -1 si no viene */
+  int on = -1;
+  if (sd_bus_message_enter_container(m, 'a', "{sv}") < 0) return -1;
+  while (sd_bus_message_enter_container(m, 'e', "sv") > 0) {
+    const char *k;
+    sd_bus_message_read(m, "s", &k);
+    int b;
+    if (!strcmp(k, "Powered") && sd_bus_message_read(m, "v", "b", &b) >= 0) on = !!b;
+    else sd_bus_message_skip(m, "v");
+    sd_bus_message_exit_container(m);
+  }
+  sd_bus_message_exit_container(m);
+  return on;
+}
+static int bt_changed(sd_bus_message *m, void *u, sd_bus_error *e) {
+  const char *ifc;
+  if (sd_bus_message_read(m, "s", &ifc) < 0 || strcmp(ifc, "org.bluez.Adapter1")) return 0;
+  int on = bt_props(m);
+  if (on >= 0) bt_set(on);
+  return 0;
+}
+static int bt_got(sd_bus_message *m, void *u, sd_bus_error *e) {
+  int on = -1;
+  if (sd_bus_message_is_method_error(m, NULL) || sd_bus_message_enter_container(m, 'a', "{oa{sa{sv}}}") < 0) { bt_set(-1); return 0; }
+  while (on < 0 && sd_bus_message_enter_container(m, 'e', "oa{sa{sv}}") > 0) {
+    sd_bus_message_skip(m, "o");
+    sd_bus_message_enter_container(m, 'a', "{sa{sv}}");
+    while (sd_bus_message_enter_container(m, 'e', "sa{sv}") > 0) {
+      const char *ifc;
+      sd_bus_message_read(m, "s", &ifc);
+      if (!strcmp(ifc, "org.bluez.Adapter1")) on = bt_props(m);
+      else sd_bus_message_skip(m, "a{sv}");
+      sd_bus_message_exit_container(m);
+    }
+    sd_bus_message_exit_container(m);
+    sd_bus_message_exit_container(m);
+  }
+  bt_set(on < 0 ? -1 : on);
+  return 0;
+}
+static void bt_query(void) { if (G.sys) sd_bus_call_method_async(G.sys, NULL, "org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", bt_got, NULL, ""); }
+static int bt_owner(sd_bus_message *m, void *u, sd_bus_error *e) { bt_query(); return 0; } /* BlueZ arranco o se fue */
+static void bt_watch(void) {
+  if (!G.sys) return;
+  sd_bus_match_signal(G.sys, NULL, "org.bluez", NULL, "org.freedesktop.DBus.Properties", "PropertiesChanged", bt_changed, NULL);
+  sd_bus_add_match(G.sys, NULL, "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.bluez'", bt_owner, NULL);
+  sd_bus_add_match(G.sys, NULL, "type='signal',sender='org.bluez',interface='org.freedesktop.DBus.ObjectManager'", bt_owner, NULL); /* adaptador conectado o quitado */
+  bt_query();
+}
 void tasks_init(void) {
   wl_list_init(&wins);
+  bt_watch();
   if (G.ftm) zwlr_foreign_toplevel_manager_v1_add_listener(G.ftm, &FTM_EV, NULL);
   xkb_env();
   const char *l = getenv("XKB_DEFAULT_LAYOUT");
@@ -1210,7 +1354,7 @@ static int meters_mod(Ctx *c, BarData *b, int right) {
     const char *t = S.meter_text[i];
     int tw = *t ? text_width(c, F_NORMAL, t) + 5 : 0, w = 6 + tw + 12, x = right - w;
     if (hot(b, K_METER, i)) fill(c, x, 0, w, BAR_H, C_HOVER);
-    int bh = BAR_H - 16, by = 8, fh = bh * meter_v[i] / 100;
+    int bh = BAR_H - 10, by = 5, fh = bh * meter_v[i] / 100;
     fill(c, x + 6, by, 6, bh, 0xff3a3a3a);
     fill(c, x + 6, by + bh - fh, 6, fh, meter_v[i] >= 90 ? C_RED : C_ACCENT_HI);
     if (*t) text_draw(c, F_NORMAL, x + 6 + 6 + 5, 0, BAR_H, 0, C_FG, t);
@@ -1229,6 +1373,64 @@ static int icon_mod(Ctx *c, BarData *b, int right, int pad, const char *icon, in
   hit_add(b, x, w, kind, 0);
   return x - 4;
 }
+/* orden de Wi-Fi, Bluetooth, volumen, idioma y bateria (de izquierda a derecha): se arrastran para acomodarlos */
+#define NSTAT 5
+static int sorder[NSTAT] = {K_NET, K_BT, K_VOL, K_LAYOUT, K_BAT};
+static bool sorder_read;
+static struct { int kind, x0, hx, hw, last; bool moved; } sdrag = {K_NONE}; /* last: con el que se acaba de cambiar (evita que tiemble) */
+static const char *const SNAME[] = {[K_NET] = "net", [K_BT] = "bt", [K_VOL] = "vol", [K_LAYOUT] = "layout", [K_BAT] = "bat"};
+static bool is_stat(int k) { return k == K_NET || k == K_BT || k == K_VOL || k == K_LAYOUT || k == K_BAT; }
+static void sorder_load(void) {
+  if (sorder_read) return;
+  sorder_read = true;
+  char *p = path_join(G.cfg, "status-order"), *t = read_file(p, NULL);
+  free(p);
+  int o[NSTAT], n = 0;
+  for (char *l = t, *e; l && *l && n < NSTAT; l = e) {
+    e = l + strcspn(l, "\n");
+    if (*e) *e++ = 0;
+    for (int k = K_NET; k <= K_BAT; k++)
+      if (SNAME[k] && !strcmp(l, SNAME[k])) { bool dup = false; for (int j = 0; j < n; j++) dup |= o[j] == k; if (!dup) o[n++] = k; }
+  }
+  free(t);
+  if (n == NSTAT) memcpy(sorder, o, sizeof o); /* un archivo raro o viejo: el orden de fabrica */
+}
+static void sorder_save(void) {
+  char *p = path_join(G.cfg, "status-order");
+  FILE *f = fopen(p, "we");
+  if (f) { for (int i = 0; i < NSTAT; i++) fprintf(f, "%s\n", SNAME[sorder[i]]); fclose(f); }
+  free(p);
+}
+static void sorder_move(int kind, int to) { /* kind pasa al lugar de "to" */
+  int a = -1, z = -1;
+  for (int i = 0; i < NSTAT; i++) { if (sorder[i] == kind) a = i; if (sorder[i] == to) z = i; }
+  if (a < 0 || z < 0 || a == z) return;
+  int t = sorder[a];
+  if (a < z) memmove(&sorder[a], &sorder[a + 1], (z - a) * sizeof *sorder);
+  else memmove(&sorder[z + 1], &sorder[z], (a - z) * sizeof *sorder);
+  sorder[z] = t;
+  bar_dirty_all();
+}
+/* icono del tema (y texto opcional) para Wi-Fi, Bluetooth, volumen y bateria; si el tema no tiene ninguno, el texto */
+static int status_mod(Ctx *c, BarData *b, int right, char ic[2][48], const char *text, const char *fallback, int kind, uint32_t bg) {
+  int is = BAR_H >= 36 ? 22 : 16;
+  pixman_image_t *img = NULL;
+  for (int i = 0; i < 2 && !img; i++) img = *ic[i] ? icon_get(ic[i], is * c->s, NULL) : NULL;
+  if (!img) return text_mod(c, b, right, 9, fallback, kind, bg);
+  { /* los de panel usan currentColor: se pintan del color del texto, como los simbolicos (respeta la transparencia) */
+    uint32_t *d = pixman_image_get_data(img);
+    int n = pixman_image_get_width(img) * pixman_image_get_height(img);
+    for (int i = 0; d && i < n; i++) { uint32_t a = d[i] >> 24, v = 0xe6 * a / 255; d[i] = a << 24 | v << 16 | v << 8 | v; }
+  }
+  int tw = text && *text ? text_width(c, F_NORMAL, text) + 6 : 0, w = is + tw + 16, x = right - w;
+  if (bg) fill(c, x, 0, w, BAR_H, bg);
+  else if (shown(kind)) fill(c, x, 0, w, BAR_H, C_ACTIVE);
+  else if (hot(b, kind, 0)) fill(c, x, 0, w, BAR_H, C_HOVER);
+  icon_draw(c, img, x + 8, (BAR_H - is) / 2, is);
+  if (tw) text_draw(c, F_NORMAL, x + 8 + is + 6, 0, BAR_H, 0, C_FG, text);
+  hit_add(b, x, w, kind, 0);
+  return x - 2;
+}
 static void bar_paint(Surf *f, Ctx *c) {
   BarData *b = f->data;
   b->n = 0;
@@ -1244,11 +1446,16 @@ static void bar_paint(Surf *f, Ctx *c) {
   r = notif_mod(c, b, r);
   if (S.show_power) r = text_mod(c, b, r, 9, "Power", K_POWER, 0);
   r = clock_mod(c, b, r);
-  if (have_bat) r = text_mod(c, b, r, 9, bat_s, K_BAT, bat_low ? C_RED : 0);
-  if (*layout_s && S.show_layout) r = text_mod(c, b, r, 9, layout_s, K_LAYOUT, 0);
-  r = text_mod(c, b, r, 9, vol_s, K_VOL, 0);
-  if (S.show_bt) r = text_mod(c, b, r, 9, "BT", K_BT, 0);
-  r = text_mod(c, b, r, 9, net_s, K_NET, 0);
+  static char bt_ic[2][2][48] = {{"bluetooth-disabled", "bluetooth-disabled-symbolic"}, {"bluetooth-active", "bluetooth-active-symbolic"}};
+  sorder_load();
+  for (int k = NSTAT - 1; k >= 0; k--) /* de derecha a izquierda, en el orden que dejo el usuario */
+    switch (sorder[k]) {
+    case K_BAT: if (have_bat) r = status_mod(c, b, r, bat_ic, S.bat_pct ? bat_pct_s : NULL, bat_s, K_BAT, bat_low ? C_RED : 0); break;
+    case K_LAYOUT: if (*layout_s && S.show_layout) r = text_mod(c, b, r, 9, layout_s, K_LAYOUT, 0); break;
+    case K_VOL: r = status_mod(c, b, r, vol_ic, NULL, vol_s, K_VOL, 0); break;
+    case K_BT: if (S.show_bt) r = status_mod(c, b, r, bt_ic[bt_on == 1], NULL, "BT", K_BT, 0); break;
+    case K_NET: r = status_mod(c, b, r, net_ic, NULL, net_s, K_NET, 0); break;
+    }
   r = meters_mod(c, b, r); /* a la izquierda del Wi-Fi */
   if (mount_count()) r = icon_mod(c, b, r, 10, "drive-removable-media-symbolic", K_DRIVES, false);
   int nt = tray_count();
@@ -1257,6 +1464,16 @@ static void bar_paint(Surf *f, Ctx *c) {
     tray_paint(c, x, BAR_H);
     for (int i = 0; i < nt; i++) hit_add(b, x + 9 + i * 26 - 4, 26, K_TRAY, i);
     r = x - 4;
+  }
+  if (tray_hidden()) { /* la flechita ^ de Windows 10: los demas iconos estan en la cajita */
+    int w = 24, x = r - w;
+    if (tray_box_open()) fill(c, x, 0, w, BAR_H, C_ACTIVE);
+    else if (hot(b, K_TRAYBOX, 0)) fill(c, x, 0, w, BAR_H, C_HOVER);
+    pixman_image_t *img = icon_get(S.bar_top ? "pan-down-symbolic" : "pan-up-symbolic", 16 * c->s, NULL);
+    if (img) icon_draw(c, img, x + 4, (BAR_H - 16) / 2, 16);
+    else text_draw(c, F_NORMAL, x + 7, 0, BAR_H, 0, C_FG, S.bar_top ? "v" : "^");
+    hit_add(b, x, w, K_TRAYBOX, 0);
+    r = x - 2;
   }
   /* izquierda: Inicio y ventanas */
   /* boton de Inicio: icono y/o texto a gusto (Settings > Taskbar); sin nada, "Start" */
@@ -1273,10 +1490,19 @@ static void bar_paint(Surf *f, Ctx *c) {
   int x = sw + 2, avail = r - x;
   Slot sl[64];
   int ns = slots(sl, 64), nw = 0, np = 0;
+  if (S.task_group) { /* agrupar: queda el primer boton de cada app */
+    int m = 0;
+    for (int k = 0; k < ns; k++) {
+      bool dup = false;
+      for (int j = 0; j < m && sl[k].w; j++) dup |= sl[j].w && same_app(sl[j].w, sl[k].w);
+      if (!dup) sl[m++] = sl[k];
+    }
+    ns = m;
+  }
   for (int k = 0; k < ns; k++) { if (sl[k].w) nw++; else np++; }
   if (!ns) return;
-  const int PINW = 48;
-  int w = nw ? CLAMP((avail - np * (PINW + 2)) / nw - 2, 38, 190) : 0;
+  const int PINW = 48, GAP = S.task_labels ? 2 : 0; /* solo iconos: botones pegados, como Windows */
+  int w = !S.task_labels ? PINW : nw ? CLAMP((avail - np * (PINW + GAP)) / nw - GAP, 38, 190) : 0;
   for (int k = 0; k < ns; k++) {
     Win *win = sl[k].w;
     if (!win) { /* anclada y cerrada: solo el icono, sin raya */
@@ -1286,24 +1512,37 @@ static void bar_paint(Surf *f, Ctx *c) {
       if (!ic) ic = icon_get("application-x-executable", 24 * c->s, NULL);
       icon_draw(c, ic, x + (PINW - 24) / 2, (BAR_H - 24) / 2, 24);
       hit_add(b, x, PINW, K_PIN, sl[k].pin);
-      x += PINW + 2;
+      x += PINW + GAP;
       continue;
     }
     if (x + w > r) break;
     int i = sl[k].idx;
     /* Windows 10: sin fondo; la activa mas clara con raya completa, las demas con raya corta */
-    bool h = hot(b, K_TASK, i) || win == drag.w;
-    if (win->active) fill(c, x, 0, w, BAR_H, h ? 0xff454545 : C_ACTIVE);
+    int gn = S.task_group ? group_count(win) : 1;
+    Win *cur = gn > 1 ? group_active(win) : win; /* la que se muestra: la activa del grupo, o la primera */
+    bool h = hot(b, K_TASK, i) || win == drag.w, act = cur->active;
+    if (act) fill(c, x, 0, w, BAR_H, h ? 0xff454545 : C_ACTIVE);
     else if (h) fill(c, x, 0, w, BAR_H, C_HOVER);
-    if (win->active) fill(c, x, BAR_H - 2, w, 2, C_ACCENT_HI);
-    else fill(c, x + 6, BAR_H - 2, w - 12, 2, C_ACCENT_HI);
-    pixman_image_t *ic = icon_get(win->icon, 20 * c->s, NULL);
-    if (!ic) ic = icon_get("application-x-executable", 20 * c->s, NULL);
-    int ix = w >= 70 ? x + 8 : x + (w - 20) / 2;
-    icon_draw(c, ic, ix, (BAR_H - 20) / 2, 20);
-    if (w >= 70) text_draw(c, F_NORMAL, x + 36, 0, BAR_H - 2, w - 44, C_FG, win->title ? win->title : "");
+    if (act) fill(c, x, BAR_H - 2, w, 2, C_ACCENT_HI);
+    else fill(c, gn > 1 ? x : x + 4, BAR_H - 2, gn > 1 ? w : w - 8, 2, C_ACCENT_HI); /* agrupada: raya completa, cortada por las capas */
+    if (gn > 1) { /* varias ventanas: boton "apilado" como Windows 10, una capa por ventana de mas (hasta 2) */
+      int nl = MIN(gn - 1, 2), fw = w - 5 * nl; /* fw: ancho de la capa de enfrente */
+      if (!act && !h) fill(c, x, 0, fw, BAR_H - 2, 0xff262626); /* sin foco tambien se ve como tarjeta, tenue */
+      for (int l = 0; l < nl; l++) {
+        int lx = x + fw + l * 5;
+        fill(c, lx, 0, 2, BAR_H, C_BAR);
+        fill(c, lx + 2, 0, 3, BAR_H - 2, act || h ? (l ? 0xff383838 : 0xff404040) : (l ? 0xff1c1c1c : 0xff222222));
+        fill(c, lx + 2, BAR_H - 2, 3, 2, C_ACCENT_HI);
+      }
+    }
+    int is = S.task_labels ? 20 : 24;
+    pixman_image_t *ic = icon_get(win->icon, is * c->s, NULL);
+    if (!ic) ic = icon_get("application-x-executable", is * c->s, NULL);
+    bool lab = S.task_labels && w >= 70;
+    icon_draw(c, ic, lab ? x + 8 : x + (w - is) / 2, (BAR_H - is) / 2, is);
+    if (lab) text_draw(c, F_NORMAL, x + 36, 0, BAR_H - 2, w - 44 - (gn > 1 ? 10 : 0), C_FG, gn > 1 && cur->name ? cur->name : cur->title ? cur->title : "");
     hit_add(b, x, w, K_TASK, i);
-    x += w + 2;
+    x += w + GAP;
   }
 }
 static Hit *hit_at(BarData *b, int x) {
@@ -1371,6 +1610,15 @@ static int pin_under(Hit *t) { /* que anclado hay bajo el raton (su boton o una 
 }
 static void bar_motion(Surf *f, int x, int y) {
   BarData *b = f->data;
+  if (sdrag.kind != K_NONE) {
+    if (!sdrag.moved && abs(x - sdrag.x0) < 8) return;
+    sdrag.moved = true;
+    Hit *t = hit_at(b, x);
+    int tk = t && is_stat(t->kind) ? t->kind : K_NONE;
+    if (tk != K_NONE && tk != sdrag.kind && tk != sdrag.last) { sorder_move(sdrag.kind, tk); sdrag.last = tk; }
+    else if (tk != sdrag.last) sdrag.last = K_NONE;
+    return;
+  }
   if (pdrag.p >= 0) {
     if (!pdrag.moved && abs(x - pdrag.x0) < 8) return;
     pdrag.moved = true;
@@ -1397,10 +1645,12 @@ static void bar_motion(Surf *f, int x, int y) {
   }
   Hit *h = hit_at(b, x);
   int k = h ? h->kind : K_NONE, i = h ? h->idx : 0;
+  if (S.task_group) { Win *gw = k == K_TASK ? win_at(i) : NULL; gh_hover(f, gw && group_count(gw) > 1 ? gw : NULL, h ? h->x : 0, h ? h->w : 0); }
   if (k != b->hk || i != b->hi) { b->hk = k; b->hi = i; surf_dirty(f); tip_hover(f, k == K_METER ? i : -1, h ? h->x + h->w / 2 : 0); }
 }
 static void bar_leave(Surf *f) {
   BarData *b = f->data;
+  if (S.task_group) gh_hover(f, NULL, 0, 0);
   if (b->hk) { b->hk = K_NONE; surf_dirty(f); }
   tip_hide();
 }
@@ -1417,6 +1667,8 @@ static void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   BarData *b = f->data;
   Hit *h = hit_at(b, x);
   tip_hide();
+  if (M.open && !gh.open) { menu_close(); return; } /* como Windows: un clic en la barra cierra el menu abierto */
+  if (tray_box_open() && (!h || h->kind != K_TRAYBOX)) { tray_box(f, 0, 0); return; } /* y la cajita */
   if (!h) { if (button == BTN_RIGHT) empty_menu(f, x); return; }
   bool left = button == BTN_LEFT;
   switch (h->kind) {
@@ -1424,9 +1676,9 @@ static void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   case K_TASK: {
     Win *w = win_at(h->idx);
     if (!w) break;
-    if (left) { drag.w = w; drag.x0 = x; drag.moved = false; }
+    if (left) { drag.w = w; drag.x0 = x; drag.hx = h->x; drag.hw = h->w; drag.moved = false; }
     else if (button == BTN_MIDDLE) zwlr_foreign_toplevel_handle_v1_close(w->h);
-    else if (button == BTN_RIGHT) task_menu(f, w, h->x, h->w);
+    else if (button == BTN_RIGHT) task_menu(f, S.task_group ? group_active(w) : w, h->x, h->w);
     break;
   }
   case K_PIN:
@@ -1435,12 +1687,12 @@ static void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
     else if (left) { pdrag.p = h->idx; pdrag.x0 = x; pdrag.moved = false; } /* abre al soltar si no se arrastro */
     else tpin_launch(h->idx);
     break;
-  case K_TRAY: tray_press(f, h->x, h->idx, button); break;
+  case K_TRAY: tdrag.idx = h->idx; tdrag.hx = h->x; tdrag.button = button; break; /* se usa al soltar: arrastrar arriba lo manda a la cajita */
+  case K_TRAYBOX: if (left) tray_box(f, h->x, h->w); break;
   case K_DRIVES: mount_menu(f, h->x, h->w); break;
-  case K_NET: if (left) pane_toggle(PANE_NET, f, h->x, h->w); break;
-  case K_BT: if (left) pane_toggle(PANE_BT, f, h->x, h->w); break;
-  case K_VOL: if (left) pane_toggle(PANE_VOL, f, h->x, h->w); break;
-  case K_BAT: if (left) pane_toggle(PANE_BAT, f, h->x, h->w); break;
+  case K_NET: case K_BT: case K_VOL: case K_LAYOUT: case K_BAT: /* al soltar: abre su panel, o se acomodo arrastrando */
+    if (left) { sdrag.kind = h->kind; sdrag.x0 = x; sdrag.hx = h->x; sdrag.hw = h->w; sdrag.moved = false; sdrag.last = K_NONE; }
+    break;
   case K_POWER: if (left) panel("power"); break;
   case K_NOTIF: if (left) pane_toggle(PANE_NOTIF, f, h->x, h->w); break;
   case K_CLOCK: if (left) pane_toggle(PANE_CAL, f, h->x, h->w); break;
@@ -1449,6 +1701,24 @@ static void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   }
 }
 static void bar_release(Surf *f, int x, int y, uint32_t button) {
+  if (button == BTN_LEFT && tray_box_drop()) return;
+  if (sdrag.kind != K_NONE) {
+    int k = sdrag.kind;
+    sdrag.kind = K_NONE;
+    if (button != BTN_LEFT) return;
+    if (sdrag.moved) { sorder_save(); return; }
+    int pk = k == K_NET ? PANE_NET : k == K_BT ? PANE_BT : k == K_VOL ? PANE_VOL : k == K_BAT ? PANE_BAT : -1;
+    if (pk >= 0) pane_toggle(pk, f, sdrag.hx, sdrag.hw);
+    return;
+  } /* icono de la cajita soltado en la barra: se queda en la barra */
+  if (tdrag.idx >= 0) {
+    int i = tdrag.idx;
+    tdrag.idx = -1;
+    bool up = S.bar_top ? y > BAR_H : y < 0; /* soltado fuera de la barra, hacia la cajita */
+    if (up && button == BTN_LEFT) tray_hide(i);
+    else if (!up) { Hit *h = hit_at(f->data, x); if (h && h->kind == K_TRAY && h->idx == i) tray_press(f, tdrag.hx, i, tdrag.button); }
+    return;
+  }
   if (pdrag.p >= 0) {
     int p = pdrag.p;
     bool moved = pdrag.moved;
@@ -1463,6 +1733,7 @@ static void bar_release(Surf *f, int x, int y, uint32_t button) {
   drag.w = NULL;
   if (!w || button != BTN_LEFT) return;
   if (moved) { if (tpin_of(w->desk) >= 0) tpins_save(); bar_dirty_all(); return; }
+  if (S.task_group && group_count(w) > 1) { if (!gh.open) group_menu(f, w, drag.hx, drag.hw); return; }
   if (w->active && !w->min) zwlr_foreign_toplevel_handle_v1_set_minimized(w->h);
   else activate(w);
 }

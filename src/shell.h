@@ -49,7 +49,7 @@
 struct Settings {
   uint32_t accent, accent_hi;
   int bar_h, font_px;
-  bool bar_top, bar_all, clock24, show_date, show_bt, show_layout, show_power, show_desk;
+  bool bar_top, bar_all, clock24, show_date, show_bt, show_layout, show_power, show_desk, task_labels, task_group, bat_pct, tray_all;
   int lock_min, suspend_min, screen_min, screen_min_bat, suspend_min_bat, saver; /* con cargador / con bateria; saver: % del ahorro de bateria */
   bool dim_idle; /* oscurecer la pantalla 30 s antes de bloquear/suspender */
   int bat_low, bat_crit, hib_after; /* % y minutos; 0 = no */
@@ -135,6 +135,7 @@ struct G {
   struct xdg_wm_base *wm;
   struct wp_viewporter *vp;
   struct zwlr_foreign_toplevel_manager_v1 *ftm;
+  bool popup_nograb; /* el siguiente popup sin agarre (sale al pasar el raton, no con clic) */
   uint32_t extl_name, opm_name; /* ext_foreign_toplevel_list: se pide solo al recortar una ventana */
   bool on_bat; /* laptop desenchufada: pantalla y suspension antes */ /* ext_foreign_toplevel_list: se pide solo al recortar una ventana */
   struct wl_seat *seat;
@@ -218,6 +219,7 @@ typedef struct MItem {
   int id;
   bool enabled, sep, toggle, checked, header;
   int indent;
+  const char *icon; /* opcional: icono a la izquierda (no se libera) */
   bool submenu; /* abre a un lado los que le siguen con mas sangria (como "New ›" en Windows) */
 } MItem;
 typedef void (*MenuFn)(int id, void *data);
@@ -270,6 +272,11 @@ int tray_width(void);
 void tray_paint(Ctx *c, int x, int h);
 void tray_press(Surf *bar, int x, int idx, uint32_t button);
 void tray_scroll(int idx, int dir);
+int tray_hidden(void);                           /* cuantos van en la cajita (la flechita ^) */
+void tray_box(Surf *bar, int x, int w);         /* abre o cierra la cajita */
+bool tray_box_open(void);
+bool tray_box_drop(void);                        /* se solto sobre la barra un icono arrastrado desde la cajita */
+void tray_hide(int idx);                         /* el icono idx de la barra pasa a la cajita */
 
 /* notify.c */
 void notify_init(void);

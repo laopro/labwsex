@@ -397,7 +397,8 @@ void surf_popup(Surf *f, Surf *parent, int ax, int ay, int aw, int ah, int w, in
   xdg_positioner_destroy(p);
   xdg_popup_add_listener(f->xp, &XP_EV, f);
   zwlr_layer_surface_v1_get_popup(parent->ls, f->xp);
-  xdg_popup_grab(f->xp, G.seat, G.serial);
+  if (!G.popup_nograb) xdg_popup_grab(f->xp, G.seat, G.serial);
+  G.popup_nograb = false;
   wl_surface_commit(f->s);
   wl_list_remove(&f->link);
   wl_list_insert(&G.surfs, &f->link);

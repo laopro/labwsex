@@ -53,7 +53,7 @@ Tu configuracion anterior se copia a `~/.config/labwc-ligero-respaldo-FECHA`. Pa
 
 | | |
 |---|---|
-| Barra | Inicio, ventanas abiertas con menu de clic derecho, bandeja, unidades USB, wifi, bluetooth, volumen, teclado, bateria, reloj, apagar, notificaciones, mostrar escritorio |
+| Barra | Inicio, ventanas (con texto o solo iconos, agrupadas o no, como Windows), bandeja con cajita ^ (arrastra iconos dentro o fuera), unidades USB, iconos del tema para wifi, bluetooth, volumen y bateria (con %, reordenables arrastrando), teclado, reloj, apagar, notificaciones, mostrar escritorio |
 | Paneles | Wi-Fi, Bluetooth, sonido (salida/entrada), bateria + brillo + perfil, notificaciones: dentro de la barra, en C, sin abrir programas |
 | Menus | Inicio con buscador (las apps mas usadas primero), energia y Win+V con miniaturas: tambien dentro de la barra |
 | Alt+Tab | Cuadros horizontales con vista de la ventana, icono y nombre de la app |
