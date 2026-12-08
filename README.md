@@ -78,6 +78,8 @@ Tu configuracion anterior se copia a `~/.config/labwc-ligero-respaldo-FECHA`. Pa
 | Win+flechas | Acomodar ventanas (mitades y esquinas) |
 | Win+Espacio | Cambiar distribucion de teclado (si hay mas de una) |
 | Ctrl+Shift+Esc | Administrador de tareas |
+| Ctrl+Shift+↑/↓ | Volumen |
+| Ctrl+Shift+Espacio / ←/→ | Pausa / cancion anterior o siguiente |
 
 ## Ajustes
 
