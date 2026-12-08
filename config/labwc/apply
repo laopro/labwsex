@@ -56,17 +56,24 @@ t=$d/themerc-override
 [ -f "$t" ] || : > "$t"
 setk() { if grep -q "^$1:" "$t"; then sed -i "s|^$1:.*|$1: $2|" "$t"; else echo "$1: $2" >> "$t"; fi; }
 setk osd.window-switcher.style-thumbnail.width.max 90%
-setk osd.window-switcher.style-thumbnail.padding 10
-setk osd.window-switcher.style-thumbnail.item.width 170
-setk osd.window-switcher.style-thumbnail.item.height 160
+setk osd.window-switcher.style-thumbnail.padding 14
+setk osd.window-switcher.style-thumbnail.item.width 230
+setk osd.window-switcher.style-thumbnail.item.height 170
 setk osd.window-switcher.style-thumbnail.item.padding 10
-setk osd.window-switcher.style-thumbnail.item.icon.size 40
+setk osd.window-switcher.style-thumbnail.item.icon.size 24
 setk osd.window-switcher.style-thumbnail.item.active.bg.color "#3a3a3a"
 setk osd.window-switcher.style-thumbnail.item.active.border.color "#$accent"
 setk osd.window-switcher.style-thumbnail.item.active.border.width 2
 setk osd.window-switcher.style-classic.item.active.bg.color "#3a3a3a"
 setk osd.window-switcher.style-classic.item.active.border.color "#$accent"
 setk menu.items.active.bg.color "#414141"   # Windows 10: gris al pasar
+
+# ---- tema GTK "Win" (aspecto de Windows 10; solo en esta sesion): el color de acento ----
+gt=$HOME/.themes/Win/gtk-3.0
+if [ -f "$gt/gtk.css" ]; then
+  printf '@define-color accent #%s;\n@define-color accent_color #%s;\n@define-color accent_bg_color #%s;\n' "$accent" "$accent" "$accent" > "$gt/accent.css"
+  grep -q '^GTK_THEME=' "$env" || echo 'GTK_THEME=Win' >> "$env"
+fi
 
 # ---- GTK: solo si no hay KDE (KDE comparte estos archivos y se deja como esta) ----
 if ! command -v plasmashell >/dev/null; then

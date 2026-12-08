@@ -42,7 +42,7 @@
     <keybind key="W-S-Right"><action name="MoveToOutput" direction="right" wrap="yes"/></keybind>
     <keybind key="W-C-t"><action name="ToggleAlwaysOnTop"/></keybind>
     <!-- atajos de Windows -->
-    <keybind key="W-p"><action name="ForEach"><query identifier="labwc-settings"/><then><action name="Focus"/><action name="Raise"/></then><none><action name="Execute" command="@CFG@/bin/labwc-settings Display"/></none></action></keybind>
+    <keybind key="W-p"><action name="Execute" command="@CFG@/panel pane proj"/></keybind>
     <keybind key="W-i"><action name="ForEach"><query identifier="labwc-settings"/><then><action name="Focus"/><action name="Raise"/></then><none><action name="Execute" command="@CFG@/bin/labwc-settings"/></none></action></keybind>
     <keybind key="W-Pause"><action name="ForEach"><query identifier="labwc-settings"/><then><action name="Focus"/><action name="Raise"/></then><none><action name="Execute" command="@CFG@/bin/labwc-settings About"/></none></action></keybind>
     <keybind key="W-a"><action name="Execute" command="@CFG@/panel pane notif"/></keybind>
@@ -52,7 +52,6 @@
     <keybind key="W-x"><action name="Execute" command="@CFG@/panel power"/></keybind>
     <keybind key="W-s"><action name="Execute" command="@CFG@/panel start"/></keybind>
     <keybind key="W-r"><action name="Execute" command="@CFG@/panel start"/></keybind>
-    <keybind key="W-m"><action name="ToggleShowDesktop"/></keybind>
     <keybind key="W-Tab"><action name="NextWindow"/></keybind>
     <keybind key="W-Print"><action name="Execute" command="@CFG@/shot.sh full"/></keybind>
     <keybind key="W-1"><action name="Execute" command="@CFG@/panel task 1"/></keybind>
@@ -64,11 +63,6 @@
     <keybind key="W-7"><action name="Execute" command="@CFG@/panel task 7"/></keybind>
     <keybind key="W-8"><action name="Execute" command="@CFG@/panel task 8"/></keybind>
     <keybind key="W-9"><action name="Execute" command="@CFG@/panel task 9"/></keybind>
-    <keybind key="C-S-Up"><action name="Execute" command="@CFG@/osd vol up"/></keybind>
-    <keybind key="C-S-Down"><action name="Execute" command="@CFG@/osd vol down"/></keybind>
-    <keybind key="C-S-space"><action name="Execute" command="playerctl play-pause"/></keybind>
-    <keybind key="C-S-Right"><action name="Execute" command="playerctl next"/></keybind>
-    <keybind key="C-S-Left"><action name="Execute" command="playerctl previous"/></keybind>
   </keyboard>
   <snapping>
     <range inner="10" outer="10"/>
@@ -102,6 +96,6 @@
     <device category="default"><pointerSpeed>0</pointerSpeed><disableWhileTyping>no</disableWhileTyping></device>
   </libinput>
   <windowSwitcher>
-    <osd show="yes" style="thumbnail" output="focused" thumbnailLabelFormat="%n" />
+    <osd show="yes" style="thumbnail" output="focused" thumbnailLabelFormat="%T" />
   </windowSwitcher>
 </labwc_config>

@@ -2,11 +2,12 @@
 # labwc-shell: barra, ventanas, bandeja, avisos, fondo, automontaje, inactividad y portapapeles (sin GTK)
 PKGS = gtk+-3.0 json-glib-1.0 gio-unix-2.0
 SPKGS = wayland-client pixman-1 libsystemd xkbcommon
-FLAGS = -O2 -flto -pipe -Wall -Wno-unused-parameter -Wno-deprecated-declarations
+FLAGS = -Os -flto -pipe -Wall -Wno-unused-parameter -Wno-deprecated-declarations
 LINK = -s -Wl,-O1,--as-needed
 PROTOS = wlr-foreign-toplevel:wlr-foreign-toplevel-management-unstable-v1 wlr-layer-shell:wlr-layer-shell-unstable-v1 \
          viewporter:viewporter xdg-shell:xdg-shell ext-idle-notify:ext-idle-notify-v1 ext-data-control:ext-data-control-v1 \
-         cursor-shape:cursor-shape-v1 tablet:tablet-unstable-v2
+         cursor-shape:cursor-shape-v1 tablet:tablet-unstable-v2 \
+         wlr-output-power:wlr-output-power-management-unstable-v1
 GEN_H = $(foreach p,$(PROTOS),$(word 1,$(subst :, ,$(p))).h)
 GEN_C = $(GEN_H:.h=.c)
 SRC = main.c conf.c draw.c bar.c tray.c notify.c mount.c misc.c pane.c launcher.c screens.c snip.c desk.c

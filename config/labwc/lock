@@ -22,4 +22,11 @@ case $bg in
         set -- "$@" -i "$img" -s fill
       fi ;;
 esac
+# aspecto de Windows 10: letra del sistema, aro del color de acento, rojo si la contrasena es incorrecta
+ac=$(awk -F= '/^\[/{s=$0} s=="[appearance]" && $1=="accent"{print $2; exit}' "$d/settings.ini" 2>/dev/null); ac=${ac#\#}; ac=${ac:-0078d4}
+set -- "$@" --font "Noto Sans" --font-size 22 --indicator-radius 64 --indicator-thickness 5 \
+  --inside-color 00000099 --inside-clear-color 00000099 --inside-ver-color 00000099 --inside-wrong-color 00000099 \
+  --ring-color "$ac" --ring-clear-color 8a8a8a --ring-ver-color "$ac" --ring-wrong-color e81123 \
+  --key-hl-color ffffff --bs-hl-color e81123 --line-uses-inside --separator-color 00000000 \
+  --text-color ffffff --text-clear-color ffffff --text-ver-color ffffff --text-wrong-color ffffff
 exec swaylock "$@"

@@ -4,7 +4,6 @@
 #include "shell.h"
 #include <ctype.h>
 #include <dirent.h>
-#include <pwd.h>
 #include <fcntl.h>
 #include <locale.h>
 #include <sys/stat.h>
@@ -44,7 +43,7 @@ static struct {
   int drag, dx, dy, px, py;        /* mosaico que se arrastra (-1 ninguno), donde se agarro y donde va */
   bool pressing, moving;
   int resizing;                    /* 1 ancho (columnas), 2 alto */
-  bool grid, rail, kbd;     /* cuadricula de letras, barra lateral abierta, se movio con el teclado */
+  bool grid, kbd;           /* cuadricula de letras, se movio con el teclado */
   int hz, hi;               /* bajo el puntero: zona e indice */
   int pop_n, pop_x, pop_y, pop_app, pop_id[6]; /* menu chico dentro del Inicio (energia, anclar) */
   const char *pop_lbl[6];
@@ -65,7 +64,6 @@ static int row_h(void) { return L.mode == L_CLIP ? CLIP_ROW_H : ROW_H; }
 static bool has_search(void) { return L.mode == L_APPS || L.mode == L_CLIP; }
 static int list_y(void) { return PAD + (has_search() ? SEARCH_H + 6 : 0) + (L.msg[0] ? MSG_H : 0); }
 #define RAIL_W 48
-#define RAIL_OPEN_W 220
 #define SROW 36
 #define TILE 100
 #define TGAP 4
@@ -469,12 +467,9 @@ static void l_paint(Surf *f, Ctx *c) {
  * Todo se dibuja en la misma superficie (los menus chicos de energia y anclar tambien): nada de procesos ni ventanas
  * extra, y al cerrar se suelta la lista, los anclados y los iconos. */
 enum { Z_NONE, Z_LIST, Z_RAIL, Z_TILE, Z_GRID, Z_POP };
-enum { R_MENU, R_USER, R_DOCS, R_PICS, R_SETTINGS, R_POWER, R_N };
-static const char *const RAIL[R_N][2] = {
-    {"Start", "open-menu-symbolic"},          {NULL, "avatar-default-symbolic"},
-    {"Documents", "folder-documents-symbolic"}, {"Pictures", "folder-pictures-symbolic"},
-    {"Settings", "preferences-system-symbolic"}, {"Power", "system-shutdown-symbolic"},
-};
+/* barra lateral: solo iconos (usuario, Settings y apagar), sin menu que se despliega */
+enum { R_USER, R_SETTINGS, R_POWER, R_N };
+static const char *const RAIL[R_N] = {"avatar-default-symbolic", "preferences-system-symbolic", "system-shutdown-symbolic"};
 static void pwr_run(int i) {
   const char *cmd = PWR[i][2];
   if (cmd[0] == '@') { launcher_close(); power_do(cmd + 1); return; }
@@ -559,6 +554,20 @@ static void start_build(void) {
       int *u = malloc(MAX(1, n) * sizeof *u), k = 0;
       for (int i = 0; i < n; i++) if (L.apps[ix[i]].uses > 0) u[k++] = ix[i];
       qsort(u, k, sizeof *u, cmp_uses);
+      if (!k) { /* recien instalado: navegador, archivos, terminal, editor y Settings, como Windows trae sus fijas */
+        static const char *seed[][5] = {
+          {"firefox.desktop", "librewolf.desktop", "chromium.desktop", "brave-browser.desktop", "google-chrome.desktop"},
+          {"org.kde.dolphin.desktop", "thunar.desktop", "pcmanfm.desktop", "org.gnome.Nautilus.desktop", "nemo.desktop"},
+          {"foot.desktop", "org.kde.konsole.desktop", "Alacritty.desktop", "kitty.desktop", "org.gnome.Console.desktop"},
+          {"org.kde.kate.desktop", "org.xfce.mousepad.desktop", "org.gnome.TextEditor.desktop", "org.kde.kwrite.desktop", "gedit.desktop"},
+          {"labwc-settings.desktop"}};
+        for (int g = 0; g < 5; g++)
+          for (int j = 0; j < 5 && seed[g][j]; j++) {
+            int f = -1;
+            for (int i = 0; i < n && f < 0; i++) if (!strcmp(L.apps[ix[i]].id, seed[g][j])) f = ix[i];
+            if (f >= 0) { u[k++] = f; break; }
+          }
+      }
       if (k) ent_add(-1, '*');
       for (int i = 0; i < MIN(k, 5); i++) ent_add(u[i], 0);
       free(u);
@@ -593,20 +602,6 @@ static void start_move(int d) {
   L.kbd = true;
   start_scroll_to(e);
   surf_dirty(&L.surf);
-}
-static void open_dir(const char *key, const char *fallback) { /* carpeta de user-dirs.dirs (traducida) */
-  char *ud = path_join(G.cfg, "../user-dirs.dirs"), *s = read_file(ud, NULL), *v = s ? strstr(s, key) : NULL, *dir = NULL;
-  if (v) {
-    v += strlen(key);
-    char *e = strchr(v, '"');
-    if (e) *e = 0;
-    dir = !strncmp(v, "$HOME", 5) ? path_join(G.home, v + 5 + (v[5] == '/')) : strdup(v);
-  }
-  if (!dir) dir = path_join(G.home, fallback);
-  char *f = path_join(G.cfg, "files");
-  const char *a[] = {f, dir, NULL};
-  spawn(a, -1);
-  free(f); free(dir); free(s); free(ud);
 }
 static void pop_open(int x, int y, int app) {
   L.pop_n = 0;
@@ -645,14 +640,11 @@ static void pop_act(int k) {
 static int rail_y(int i);
 static void rail_act(int i) {
   switch (i) {
-  case R_MENU: L.rail = !L.rail; surf_dirty(&L.surf); return;
   case R_USER: case R_POWER: pop_open(RAIL_W, rail_y(i) + 48, i == R_USER ? -2 : -1); return;
-  case R_DOCS: launcher_close(); open_dir("XDG_DOCUMENTS_DIR=\"", "Documents"); return;
-  case R_PICS: launcher_close(); open_dir("XDG_PICTURES_DIR=\"", "Pictures"); return;
   case R_SETTINGS: launcher_close(); open_settings(NULL); return;
   }
 }
-static int rail_y(int i) { return i == R_MENU ? PAD : L.surf.h - PAD - (R_N - i) * 48; }
+static int rail_y(int i) { return L.surf.h - PAD - (R_N - i) * 48; }
 /* que hay en x,y */
 static int start_hit(int x, int y, int *idx) {
   *idx = -1;
@@ -660,7 +652,7 @@ static int start_hit(int x, int y, int *idx) {
     if (x >= L.pop_x && x < L.pop_x + 180 && y >= L.pop_y + 1 && y < L.pop_y + 1 + L.pop_n * SROW) { *idx = (y - L.pop_y - 1) / SROW; return Z_POP; }
     return Z_NONE;
   }
-  if (x < (L.rail ? RAIL_OPEN_W : RAIL_W)) {
+  if (x < RAIL_W) {
     for (int i = 0; i < R_N; i++) if (y >= rail_y(i) && y < rail_y(i) + 48) { *idx = i; return Z_RAIL; }
     return Z_NONE;
   }
@@ -776,21 +768,11 @@ static void start_paint(Surf *f, Ctx *c) {
     tile_paint(c, t, x, y, L.hz == Z_TILE && L.hi == t);
   }
   if (L.moving) tile_paint(c, L.drag, L.px - L.dx, L.py - L.dy, true); /* el que va en la mano, encima */
-  /* barra lateral (abierta con la hamburguesa: con nombres, encima de la lista) */
-  int rw = L.rail ? RAIL_OPEN_W : RAIL_W;
-  if (L.rail) { fill(c, 0, 0, rw, f->h, C_MENU); fill(c, rw - 1, 0, 1, f->h, C_BORDER); }
+  /* barra lateral: iconos solos */
   for (int i = 0; i < R_N; i++) {
     int y = rail_y(i);
-    if (L.hz == Z_RAIL && L.hi == i) fill(c, 0, y, rw, 48, L.rail ? C_MENU_HOT : C_HOVER);
-    if (i == R_MENU) for (int k = 0; k < 3; k++) fill(c, (RAIL_W - 16) / 2, y + 18 + k * 5, 16, 1, C_FG); /* hamburguesa sin icono */
-    else draw_icon(c, RAIL[i][1], (RAIL_W - 16) / 2, y + 16, 16);
-    if (L.rail) {
-      const char *t = RAIL[i][0];
-      struct passwd *pw = i == R_USER ? getpwuid(getuid()) : NULL;
-      char nm[64];
-      if (pw) { snprintf(nm, sizeof nm, "%s", pw->pw_gecos && *pw->pw_gecos ? pw->pw_gecos : pw->pw_name); nm[strcspn(nm, ",")] = 0; t = nm; }
-      text_draw(c, i == R_MENU ? F_BOLD : F_NORMAL, RAIL_W, y, 48, rw - RAIL_W - 8, C_FG, t ? t : "");
-    }
+    if (L.hz == Z_RAIL && L.hi == i) fill(c, 0, y, RAIL_W, 48, C_HOVER);
+    draw_icon(c, RAIL[i], (RAIL_W - 16) / 2, y + 16, 16);
   }
   /* menu chico */
   if (L.pop_n) {
@@ -821,9 +803,8 @@ static void start_motion(int x, int y) {
 static void start_press(int x, int y, uint32_t button) {
   int i, z = start_hit(x, y, &i);
   bool right = button == 0x111;
-  if (!right && !L.pop_n && !L.rail && (L.resizing = edge_at(x, y))) return;
+  if (!right && !L.pop_n && (L.resizing = edge_at(x, y))) return;
   if (L.pop_n) { if (z == Z_POP && !right) pop_act(i); else { L.pop_n = 0; surf_dirty(&L.surf); } return; }
-  if (z != Z_RAIL && L.rail) { L.rail = false; surf_dirty(&L.surf); return; } /* clic fuera: se pliega */
   if (z == Z_NONE && L.grid && x < S.menu_width) { L.grid = false; surf_dirty(&L.surf); return; }
   switch (z) {
   case Z_RAIL: if (!right) rail_act(i); break;
@@ -884,7 +865,7 @@ static bool start_key(uint32_t sym, const char *utf8) {
     surf_dirty(&L.surf);
     return true;
   }
-  if (sym == XKB_KEY_Escape && (L.grid || L.rail)) { L.grid = L.rail = false; surf_dirty(&L.surf); return true; }
+  if (sym == XKB_KEY_Escape && L.grid) { L.grid = false; surf_dirty(&L.surf); return true; }
   switch (sym) {
   case XKB_KEY_Escape: launcher_close(); return true;
   case XKB_KEY_Return: case XKB_KEY_KP_Enter:
@@ -904,7 +885,7 @@ static bool start_key(uint32_t sym, const char *utf8) {
   } else if (!kb_ctrl() && utf8 && (unsigned char)utf8[0] >= 0x20 && utf8[0] != 0x7f && n + strlen(utf8) < sizeof L.q - 1) {
     strcat(L.q, utf8);
   } else return true;
-  L.grid = L.rail = false;
+  L.grid = false;
   start_build();
   surf_dirty(&L.surf);
   return true;
@@ -1049,7 +1030,7 @@ static void open_mode(int mode) {
   L.msg[0] = 0;
   L.sel = L.top = 0;
   L.hover = -1;
-  L.grid = L.rail = L.kbd = false;
+  L.grid = L.kbd = false;
   L.pop_n = L.ttop = L.resizing = 0;
   L.drag = -1;
   L.pressing = L.moving = false;
@@ -1094,7 +1075,7 @@ void shell_command(const char *what) {
              : !strcmp(what, "shutdown") ? L_SHUTDOWN : !strcmp(what, "clip") ? L_CLIP : 0;
   bool was = L.open, same = L.open && L.mode == mode;
   bool any = was || pane_open() || snip_open();
-  if (!strcmp(what, "snip")) { snip_start(false); return; } /* captura con lo que este abierto; se cierra al congelar */
+  if (!strcmp(what, "snip")) { snip_start(false); return; }
   snip_close();
   pane_close();
   launcher_close();

@@ -630,7 +630,7 @@ static void o_done(void *d, struct wl_output *wo) {
   Output *o = d;
   if (!o->wall.s) wall_create(o);
   screens_changed();
-  if (!o->bar.s) bar_create(o);
+  if (!o->bar.s) bars_sync();
   else if (o->bar.scale != o->scale) {
     o->bar.scale = o->scale; o->bar.dirty = true;
     o->wall.scale = o->scale;
@@ -657,6 +657,7 @@ static void global(void *d, struct wl_registry *r, uint32_t name, const char *if
   else if (IS(xdg_wm_base)) { G.wm = BIND(xdg_wm_base, 3); /* 3: un popup puede cambiar de tamano (reposition) */ xdg_wm_base_add_listener(G.wm, &WM_EV, NULL); }
   else if (IS(wp_viewporter)) G.vp = BIND(wp_viewporter, 1);
   else if (IS(zwlr_foreign_toplevel_manager_v1)) G.ftm = BIND(zwlr_foreign_toplevel_manager_v1, 3);
+  else if (!strcmp(iface, "zwlr_output_power_manager_v1")) G.opm_name = name;
   else if (IS(wp_cursor_shape_manager_v1)) G.cursor = BIND(wp_cursor_shape_manager_v1, 1);
   else if (IS(ext_idle_notifier_v1)) G.idle = BIND(ext_idle_notifier_v1, 1);
   else if (IS(ext_data_control_manager_v1)) G.dctl = BIND(ext_data_control_manager_v1, 1);
@@ -689,6 +690,7 @@ static void global_remove(void *d, struct wl_registry *r, uint32_t name) {
     wl_list_remove(&o->link);
     free(o);
     screens_changed();
+    bars_sync(); /* si era la principal, la barra pasa a otra */
     desk_screen(); /* los iconos pasan a otra pantalla */
   }
 }

@@ -35,6 +35,8 @@ typedef struct Win {
 static struct wl_list wins;
 /* arrastrar un boton para reordenar; el clic izquierdo actua al soltar */
 static struct { Win *w; int x0; bool moved; } drag;
+/* arrastrar un anclado (o una ventana de una app anclada) cambia el orden de los anclados */
+static struct { int p, x0; bool moved; } pdrag = {-1};
 static int nwins;
 /* Tras activar una ventana arrastrando un archivo, el teclado no cambia hasta soltarlo (wlroots lo bloquea durante
  * el arrastre): se vuelve a pedir el foco cada poco hasta que ocurra algo mas (otra ventana activa, se cierra...). */
@@ -114,6 +116,16 @@ static int slots(Slot *out, int max) {
   wl_list_for_each(w, &wins, link) { if (n < max && (!ntpins || tpin_of(w->desk) < 0)) out[n++] = (Slot){w, -1, i}; i++; }
   return n;
 }
+/* el anclado p pasa al lugar del anclado que esta bajo el raton; devuelve su nuevo numero */
+static int tpin_move(int p, int to) {
+  if (p < 0 || to < 0 || p == to || p >= ntpins || to >= ntpins) return p;
+  TPin t = tpins[p];
+  if (p < to) memmove(&tpins[p], &tpins[p + 1], (to - p) * sizeof *tpins);
+  else memmove(&tpins[to + 1], &tpins[to], (p - to) * sizeof *tpins);
+  tpins[to] = t;
+  bar_dirty_all();
+  return to;
+}
 static void launch_desktop(const char *app_id);
 static void tpin_launch(int p) {
   char *k = tpin_key(tpins[p].id);
@@ -172,7 +184,6 @@ void bar_flag_changed(void) {
   if (panel_was_open && !open) { bar_refresh_volume(); bar_refresh_net(); } /* se cerro un panel: puede haber cambiado algo */
   panel_was_open = open;
 }
-bool any_menu_open(void) { return M.open || pane_open(); }
 void bar_set_layer(void) { set_layer(); }
 /* los renglones de M.all desde "from" hasta que la sangria baje de "lvl" (saltando lo que cuelga de submenus) */
 static void list_build(MList *l, int from, int lvl) {
@@ -675,8 +686,66 @@ static int crit_fire(sd_event_source *s, uint64_t t, void *u) {
   if (!bat_chg && S.bat_crit && bat_pct <= S.bat_crit && crit_word()) power_do(S.bat_action);
   return 0;
 }
+/* ahorro de bateria (Windows 10): al bajar de S.saver % sin cargador, perfil de bajo consumo y brillo 30 % menos;
+ * al conectar el cargador se devuelve lo que habia (si no lo cambiaste mientras) */
+static bool saver_on;
+static char saver_prof[24];
+static long saver_bl = -1, saver_set = -1;
+static char saver_dev[64];
+static long bl_read(char *dev, size_t dn, long *max) {
+  DIR *d = opendir("/sys/class/backlight");
+  struct dirent *e;
+  long cur = -1;
+  while (d && (e = readdir(d))) {
+    if (e->d_name[0] == '.') continue;
+    char p[300];
+    snprintf(p, sizeof p, "/sys/class/backlight/%s/brightness", e->d_name);
+    char *c = first_line(p);
+    snprintf(p, sizeof p, "/sys/class/backlight/%s/max_brightness", e->d_name);
+    char *m = first_line(p);
+    if (c && m) { cur = atol(c); *max = atol(m); snprintf(dev, dn, "%s", e->d_name); }
+    free(c); free(m);
+    if (cur >= 0) break;
+  }
+  if (d) closedir(d);
+  return cur;
+}
+static void bl_set(const char *dev, long v) {
+  sd_bus_call_method_async(G.sys, NULL, "org.freedesktop.login1", "/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session",
+                           "SetBrightness", NULL, NULL, "ssu", "backlight", dev, (uint32_t)v);
+}
+#define PPD "org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles", "org.freedesktop.UPower.PowerProfiles"
+static void saver_set_on(bool on) {
+  if (on == saver_on || !G.sys) return;
+  saver_on = on;
+  char *cur = NULL;
+  sd_bus_get_property_string(G.sys, PPD, "ActiveProfile", NULL, &cur);
+  long max = 0, bl;
+  char dev[64] = "";
+  if (on) {
+    snprintf(saver_prof, sizeof saver_prof, "%s", cur ? cur : "");
+    if (cur && strcmp(cur, "power-saver")) sd_bus_set_property(G.sys, PPD, "ActiveProfile", NULL, "s", "power-saver");
+    saver_bl = saver_set = -1;
+    if ((bl = bl_read(dev, sizeof dev, &max)) > 1 && max > 0) {
+      saver_bl = bl; saver_set = MAX(1, bl * 7 / 10);
+      snprintf(saver_dev, sizeof saver_dev, "%s", dev);
+      bl_set(dev, saver_set);
+    }
+    notify_local("battery-low", "Battery saver is on", "Brightness was lowered and the computer is saving power until you plug it in.");
+  } else {
+    if (cur && saver_prof[0] && !strcmp(cur, "power-saver") && strcmp(saver_prof, "power-saver"))
+      sd_bus_set_property(G.sys, PPD, "ActiveProfile", NULL, "s", saver_prof);
+    if (saver_bl > 0 && (bl = bl_read(dev, sizeof dev, &max)) >= 0 && labs(bl - saver_set) <= MAX(1, max / 100) && !strcmp(dev, saver_dev))
+      bl_set(dev, saver_bl); /* solo si no moviste el brillo */
+    saver_bl = saver_set = -1;
+  }
+  free(cur);
+}
 static void battery_warn(int pct, bool chg) {
   bat_pct = pct; bat_chg = chg;
+  if (G.on_bat != !chg) { G.on_bat = !chg; idle_reload(); } /* con bateria la pantalla se apaga y suspende antes */
+  if (!chg && S.saver && pct <= S.saver) saver_set_on(true);
+  else if (chg) saver_set_on(false);
   if (chg) {
     warned_low = warned_crit = false;
     if (crit_timer) { sd_event_source_disable_unref(crit_timer); crit_timer = NULL; }
@@ -897,9 +966,23 @@ static void watch_netlink(int proto, uint32_t groups, void *tag) {
   sd_event_add_io(G.ev, NULL, fd, EPOLLIN, on_netlink, tag);
 }
 
+/* si la barra se reinicio desde otro lado sin las variables del teclado, se leen de environment */
+static void xkb_env(void) {
+  if (getenv("XKB_DEFAULT_LAYOUT")) return;
+  char *p = path_join(G.cfg, "environment"), *s = read_file(p, NULL);
+  free(p);
+  for (char *l = s, *e; l && *l; l = e) {
+    e = l + strcspn(l, "\n");
+    if (*e) *e++ = 0;
+    char *eq = strchr(l, '=');
+    if (eq && !strncmp(l, "XKB_DEFAULT_", 12)) { *eq = 0; setenv(l, eq + 1, 0); }
+  }
+  free(s);
+}
 void tasks_init(void) {
   wl_list_init(&wins);
   if (G.ftm) zwlr_foreign_toplevel_manager_v1_add_listener(G.ftm, &FTM_EV, NULL);
+  xkb_env();
   const char *l = getenv("XKB_DEFAULT_LAYOUT");
   char *ls = strdup(l && *l ? l : "us"), *save, *t;
   for (t = strtok_r(ls, ",", &save); t && nlayouts < 4; t = strtok_r(NULL, ",", &save)) {
@@ -1280,12 +1363,26 @@ void bar_dnd_motion(Surf *f, int x, int y) {
 }
 void bar_dnd_end(void) { spring_stop(); }
 
+static int pin_under(Hit *t) { /* que anclado hay bajo el raton (su boton o una de sus ventanas) */
+  if (!t) return -1;
+  if (t->kind == K_PIN) return t->idx;
+  Win *w = t->kind == K_TASK ? win_at(t->idx) : NULL;
+  return w ? tpin_of(w->desk) : -1;
+}
 static void bar_motion(Surf *f, int x, int y) {
   BarData *b = f->data;
+  if (pdrag.p >= 0) {
+    if (!pdrag.moved && abs(x - pdrag.x0) < 8) return;
+    pdrag.moved = true;
+    pdrag.p = tpin_move(pdrag.p, pin_under(hit_at(b, x)));
+    return;
+  }
   if (drag.w) {
     if (!drag.moved && abs(x - drag.x0) < 8) return;
     drag.moved = true;
     Hit *t = hit_at(b, x);
+    int mp = tpin_of(drag.w->desk);
+    if (mp >= 0) { int to = pin_under(t); if (to >= 0 && to != mp) tpin_move(mp, to); return; } /* se mueve todo el grupo */
     Win *o = t && t->kind == K_TASK ? win_at(t->idx) : NULL;
     if (o && o != drag.w) { /* ocupar el lugar del boton que esta debajo */
       bool right = false;
@@ -1335,6 +1432,7 @@ static void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   case K_PIN:
     if (h->idx >= ntpins) break;
     if (button == BTN_RIGHT) pin_menu(f, h->idx, h->x, h->w);
+    else if (left) { pdrag.p = h->idx; pdrag.x0 = x; pdrag.moved = false; } /* abre al soltar si no se arrastro */
     else tpin_launch(h->idx);
     break;
   case K_TRAY: tray_press(f, h->x, h->idx, button); break;
@@ -1351,11 +1449,20 @@ static void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   }
 }
 static void bar_release(Surf *f, int x, int y, uint32_t button) {
+  if (pdrag.p >= 0) {
+    int p = pdrag.p;
+    bool moved = pdrag.moved;
+    pdrag.p = -1;
+    if (button != BTN_LEFT) return;
+    if (moved) tpins_save();
+    else if (p < ntpins) tpin_launch(p);
+    return;
+  }
   Win *w = drag.w;
   bool moved = drag.moved;
   drag.w = NULL;
   if (!w || button != BTN_LEFT) return;
-  if (moved) { bar_dirty_all(); return; }
+  if (moved) { if (tpin_of(w->desk) >= 0) tpins_save(); bar_dirty_all(); return; }
   if (w->active && !w->min) zwlr_foreign_toplevel_handle_v1_set_minimized(w->h);
   else activate(w);
 }
@@ -1384,6 +1491,26 @@ void bar_create(Output *o) {
              0, BAR_H, BAR_H, "panel");
   o->bar_up = false;
   set_layer();
+}
+/* barra en todas las pantallas o solo en la principal (la de la laptop; si no hay, la primera) */
+static Output *main_output(void) {
+  Output *o, *first = NULL;
+  wl_list_for_each(o, &G.outputs, link) {
+    if (!strncmp(o->conn, "eDP", 3) || !strncmp(o->conn, "LVDS", 4) || !strncmp(o->conn, "DSI", 3)) return o;
+    if (!first) first = o;
+  }
+  return first;
+}
+void bars_sync(void) {
+  Output *m = S.bar_all ? NULL : main_output(), *o;
+  wl_list_for_each(o, &G.outputs, link) {
+    bool want = !m || o == m;
+    if (want && !o->bar.s) bar_create(o);
+    else if (!want && o->bar.s) {
+      menu_close(); pane_close(); launcher_close(); snip_close();
+      bar_destroy(o);
+    }
+  }
 }
 void bars_rebuild(void) {
   menu_close();
@@ -1414,10 +1541,10 @@ void bar_key(const char *what) {
     else activate(w);
     return;
   }
-  static const char *names[] = {"bat", "net", "bt", "vol", "notif", "cal"};
-  static const int kinds[] = {K_BAT, K_NET, K_BT, K_VOL, K_NOTIF, K_CLOCK}, panes[] = {PANE_BAT, PANE_NET, PANE_BT, PANE_VOL, PANE_NOTIF, PANE_CAL};
+  static const char *names[] = {"bat", "net", "bt", "vol", "notif", "cal", "proj"};
+  static const int kinds[] = {K_BAT, K_NET, K_BT, K_VOL, K_NOTIF, K_CLOCK, -1}, panes[] = {PANE_BAT, PANE_NET, PANE_BT, PANE_VOL, PANE_NOTIF, PANE_CAL, PANE_PROJ};
   BarData *b = out->bar.data;
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < 7; i++) {
     if (strcmp(what + 5, names[i])) continue;
     int x = out->bar.w - 40, w = 40; /* si el boton esta oculto, se abre a la derecha */
     for (int k = 0; b && k < b->n; k++) if (b->hit[k].kind == kinds[i]) { x = b->hit[k].x; w = b->hit[k].w; }

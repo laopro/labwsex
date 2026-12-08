@@ -1,0 +1,66 @@
+#!/bin/sh
+# Win+P (Proyectar): solo PC / duplicar / extender / solo segunda pantalla.  project get|pc|dup|ext|second
+# "Duplicar" pone las dos pantallas en el mismo lugar del escritorio (labwc no tiene espejo de verdad).
+mode=${1:-get}
+command -v wlr-randr >/dev/null || { echo none; exit 1; }
+info=$(wlr-randr | awk '
+  /^[^ ]/ { if (n) print n, en, px, py, cur, pref, sc; n = $1; en = "no"; px = py = 0; cur = pref = ""; sc = 1 }
+  /^  Enabled:/ { en = $2 }
+  /^  Position:/ { split($2, p, ","); px = p[1]; py = p[2] }
+  /^  Scale:/ { sc = $2 }
+  /^    [0-9]+x[0-9]+ px/ { m = $3 ~ /^[0-9.]+$/ ? $1 "@" $3 : $1; if (/current/) cur = m; if (/preferred/ || pref == "") pref = m }
+  END { if (n) print n, en, px, py, cur, pref, sc }')
+inner=$(echo "$info" | awk '$1 ~ /^(eDP|LVDS|DSI)/ { print; exit }')
+[ -n "$inner" ] || inner=$(echo "$info" | head -n1)
+outer=$(echo "$info" | grep -vxF "$inner")
+IN=$(echo "$inner" | cut -d' ' -f1)
+if [ -z "$outer" ]; then echo none; [ "$mode" = get ]; exit; fi
+width() { # ancho logico de una pantalla: modo / escala
+  echo "$1" | awk '{ m = $5; if (m == "") m = $6; split(m, a, "x"); printf "%d\n", a[1] / ($7 > 0 ? $7 : 1) }'
+}
+# extender o duplicar con la pantalla de la laptop apagada: primero se prende para saber su tamano
+if [ "$mode" = ext ] || [ "$mode" = dup ]; then
+  if [ "$(echo "$inner" | cut -d' ' -f2)" != yes ] && [ -z "$PROJ_AGAIN" ]; then
+    wlr-randr --output "$IN" --on && PROJ_AGAIN=1 exec "$0" "$mode"
+  fi
+fi
+case $mode in
+get)
+  ien=$(echo "$inner" | cut -d' ' -f2)
+  oen=$(echo "$outer" | awk '$2 == "yes" { print; exit }')
+  if [ "$ien" != yes ]; then echo second
+  elif [ -z "$oen" ]; then echo pc
+  elif [ "$(echo "$oen" | cut -d' ' -f3,4)" = "$(echo "$inner" | cut -d' ' -f3,4)" ]; then echo dup
+  else echo ext; fi ;;
+pc)
+  c="wlr-randr --output $IN --on --pos 0,0"
+  for o in $(echo "$outer" | cut -d' ' -f1); do c="$c --output $o --off"; done
+  $c ;;
+second)
+  c="wlr-randr"
+  for o in $(echo "$outer" | cut -d' ' -f1); do c="$c --output $o --on --pos 0,0"; done
+  $c --output "$IN" --off ;;
+dup)
+  # la de afuera con la misma resolucion si la tiene; si no, la suya y queda recortada
+  ir=$(echo "$inner" | awk '{ m = $5; if (m == "") m = $6; split(m, a, "@"); print a[1] }')
+  [ -n "$ir" ] || ir=none
+  c="wlr-randr --output $IN --on --pos 0,0"
+  for o in $(echo "$outer" | cut -d' ' -f1); do
+    m=$(wlr-randr | awk -v o="$o" -v r="$ir" '/^[^ ]/ { f = $1 == o } f && $1 == r && /px/ { print ($3 ~ /^[0-9.]+$/ ? $1 "@" $3 : $1); exit }')
+    c="$c --output $o --on --pos 0,0${m:+ --mode $m}"
+  done
+  $c ;;
+ext)
+  x=$(width "$inner")
+  c="wlr-randr --output $IN --on --pos 0,0"
+  for o in $(echo "$outer" | cut -d' ' -f1); do
+    l=$(echo "$outer" | grep "^$o ")
+    pref=$(echo "$l" | cut -d' ' -f6)
+    c="$c --output $o --on --pos $x,0${pref:+ --mode $pref}"
+    x=$((x + $(width "$l")))
+  done
+  $c ;;
+esac
+# lo que Settings > Display guardo (resolucion, acomodo) se vuelve a aplicar al extender
+[ "$mode" = ext ] && [ -x "${0%/*}/monitors" ] && "${0%/*}/monitors" >/dev/null 2>&1
+exit 0

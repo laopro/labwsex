@@ -174,7 +174,7 @@ if [ -e "$CFG/labwc/environment" ]; then
     case $l in *=*) k=${l%%=*}; grep -q "^$k=" "$CFG/labwc/environment" || echo "$l" >> "$CFG/labwc/environment" ;; esac
   done < config/labwc/environment
 else put config/labwc/environment "$CFG/labwc/environment"; fi
-for f in themes/Win/openbox-3/*; do put "$f" "$HOME/.themes/Win/openbox-3/${f##*/}"; done
+for f in themes/Win/openbox-3/* themes/Win/gtk-3.0/*; do put "$f" "$HOME/.themes/Win/${f#themes/Win/}"; done
 for f in applications/*.desktop; do put "$f" "$DATA/applications/${f##*/}"; done
 [ -d extras/icons ] && { mkdir -p "$HOME/.icons"; cp -rn extras/icons/. "$HOME/.icons/"; }
 # comando para actualizar: labwsex update
@@ -226,9 +226,6 @@ fz="$CFG/labwc/fuzzel.ini"
 [ -f "$fz" ] && [ "$(hash "$fz")" = "$(recorded "$fz")" ] && rm -f "$fz"
 if grep -qs 'bin/labwc-popup wallpaper' "$CFG/labwc/menu.xml"; then sed -i 's|bin/labwc-popup wallpaper|bin/labwc-settings wallpaper|' "$CFG/labwc/menu.xml"; fi
 
-# foot con auto-scroll suave al seleccionar (si no se puede compilar, se queda el foot normal)
-say "Ajustando la terminal..."
-run "$CFG/labwc/foot-scroll" || warn "No se pudo compilar foot con el scroll suave; se usa el normal."
 
 # ---------- aplicar ajustes (teclado, raton, GTK) ----------
 "$CFG/labwc/apply" >/dev/null 2>&1 || true

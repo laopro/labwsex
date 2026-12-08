@@ -1,9 +1,9 @@
 osd.window-switcher.style-thumbnail.width.max: 90%
-osd.window-switcher.style-thumbnail.padding: 10
-osd.window-switcher.style-thumbnail.item.width: 170
-osd.window-switcher.style-thumbnail.item.height: 160
+osd.window-switcher.style-thumbnail.padding: 14
+osd.window-switcher.style-thumbnail.item.width: 230
+osd.window-switcher.style-thumbnail.item.height: 170
 osd.window-switcher.style-thumbnail.item.padding: 10
-osd.window-switcher.style-thumbnail.item.icon.size: 40
+osd.window-switcher.style-thumbnail.item.icon.size: 24
 osd.window-switcher.style-thumbnail.item.active.bg.color: #3a3a3a
 osd.window-switcher.style-thumbnail.item.active.border.color: #0078d4
 osd.window-switcher.style-thumbnail.item.active.border.width: 2

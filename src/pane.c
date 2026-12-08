@@ -310,6 +310,38 @@ static void cal_rows(void) {
   add(R_SEP, 0, NULL, NULL);
   add(R_CAL, 2, NULL, NULL);
 }
+/* ---------- Proyectar (Win+P): lo hace el script "project" con wlr-randr ---------- */
+static char proj_mode[12]; /* el modo actual: pc, dup, ext, second, none; vacio mientras se pregunta */
+static const char *PROJ[][3] = {{"pc", "PC screen only", "computer"}, {"dup", "Duplicate", "edit-copy"},
+                                {"ext", "Extend", "video-display"}, {"second", "Second screen only", "video-display"}};
+static void proj_rows(void) {
+  add(R_TITLE, 0, "Project", NULL);
+  if (!strcmp(proj_mode, "none")) add(R_TEXT, 0, "Only one screen is connected", NULL);
+  for (int i = 0; i < 4; i++) {
+    Row *r = add(R_ITEM, 1 + i, PROJ[i][1], NULL);
+    snprintf(r->icon, sizeof r->icon, "%s", PROJ[i][2]);
+    r->on = !strcmp(proj_mode, PROJ[i][0]);
+  }
+}
+static void proj_got(const char *out, int status, void *data) {
+  snprintf(proj_mode, sizeof proj_mode, "%.*s", (int)strcspn(out ? out : "", "\n"), out ? out : "");
+  rebuild();
+}
+static void proj_query(void) {
+  char *p = path_join(G.cfg, "project");
+  const char *v[] = {p, "get", NULL};
+  proj_mode[0] = 0;
+  capture(v, proj_got, NULL);
+  free(p);
+}
+static void proj_act(Row *r, int part) {
+  if (r->id < 1 || r->id > 4 || !strcmp(proj_mode, "none")) return;
+  char *p = path_join(G.cfg, "project");
+  const char *v[] = {p, PROJ[r->id - 1][0], NULL};
+  spawn(v, -1);
+  free(p);
+  pane_close();
+}
 static void cal_month(int *y, int *m) { /* el mes que se ve */
   time_t t = time(NULL);
   struct tm tm;
@@ -1268,8 +1300,11 @@ static void pane_paint(Surf *f, Ctx *c) {
       if (r->on) fill(c, PAD - 6, y + 10, 3, h - 20, C_ACCENT);
       int ix = r->icon[0] ? 32 : 4, tw = w - ix - (r->trash ? 28 : 0);
       if (r->icon[0]) draw_icon(c, r->icon, PAD + 2, y + (h - 20) / 2, 20);
-      text_draw(c, r->on ? F_BOLD : F_NORMAL, PAD + ix, y + 4, 20, tw, C_FG, r->text);
-      text_draw(c, F_NORMAL, PAD + ix, y + 22, 18, tw, C_DIM, r->sub);
+      if (!r->sub[0]) text_draw(c, r->on ? F_BOLD : F_NORMAL, PAD + ix, y, h, tw, C_FG, r->text);
+      else {
+        text_draw(c, r->on ? F_BOLD : F_NORMAL, PAD + ix, y + 4, 20, tw, C_FG, r->text);
+        text_draw(c, F_NORMAL, PAD + ix, y + 22, 18, tw, C_DIM, r->sub);
+      }
       if (r->trash) text_draw(c, F_NORMAL, PW - PAD - 18, y, h, 20, hot ? C_FG : C_DIM, "×");
       break;
     }
@@ -1307,6 +1342,7 @@ static void act(Row *r, int part) {
   case PANE_BT: bt_act(r, part); break;
   case PANE_NET: wifi_act(r, part); break;
   case PANE_CAL: cal_act(r, part); break;
+  case PANE_PROJ: proj_act(r, part); break;
   }
 }
 /* que parte de la fila: 1 = boton principal / enlace / icono, 2 = boton secundario */
@@ -1411,6 +1447,7 @@ static void build_rows(void) {
   case PANE_BT: bt_rows(); break;
   case PANE_NET: wifi_rows(); break;
   case PANE_CAL: cal_rows(); break;
+  case PANE_PROJ: proj_rows(); break;
   }
   lay();
 }
@@ -1485,6 +1522,7 @@ void pane_toggle(int kind, Surf *bar, int ax, int aw) {
   P.open = true; /* los constructores pueden llamar rebuild */
   if (kind == PANE_NET) wifi_query(false);
   if (kind == PANE_NOTIF) notify_seen();
+  if (kind == PANE_PROJ) proj_query();
   build_rows();
   if (!P.n) { P.open = false; free(P.r); P.r = NULL; return; }
   P.h = want_h(); /* lo que no cabe se desplaza con la rueda */

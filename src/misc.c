@@ -1,5 +1,6 @@
 /* Fondo de pantalla, bloqueo/suspension por inactividad y guardado del portapapeles */
 #include "shell.h"
+#include "wlr-output-power.h"
 #include <dirent.h>
 #include <fcntl.h>
 #include <malloc.h>
@@ -269,16 +270,54 @@ static void dim_idled(void *d, struct ext_idle_notification_v1 *n) {
 static void dim_resumed(void *d, struct ext_idle_notification_v1 *n) { undim(); }
 static const struct ext_idle_notification_v1_listener DIM_EV = {dim_idled, dim_resumed};
 static struct ext_idle_notification_v1 *idle_dim;
-static struct ext_idle_notification_v1 *idle_lock, *idle_sleep;
+static struct ext_idle_notification_v1 *idle_lock, *idle_sleep, *idle_scr;
+/* apagar las pantallas sin uso (lo que mas gasta en una laptop); se prenden al mover el raton o una tecla */
+static struct zwlr_output_power_manager_v1 *opm;
+static struct zwlr_output_power_v1 *opw[8];
+static int nopw;
+static void op_mode(void *d, struct zwlr_output_power_v1 *p, uint32_t m) {}
+static void op_failed(void *d, struct zwlr_output_power_v1 *p) {}
+static const struct zwlr_output_power_v1_listener OP_EV = {op_mode, op_failed};
+static void screens_power(bool on) {
+  if (!on) {
+    if (opm || !G.opm_name || !G.reg) return;
+    opm = wl_registry_bind(G.reg, G.opm_name, &zwlr_output_power_manager_v1_interface, 1);
+    Output *o;
+    wl_list_for_each(o, &G.outputs, link) {
+      if (nopw >= 8) break;
+      opw[nopw] = zwlr_output_power_manager_v1_get_output_power(opm, o->wl);
+      zwlr_output_power_v1_add_listener(opw[nopw], &OP_EV, NULL);
+      zwlr_output_power_v1_set_mode(opw[nopw], ZWLR_OUTPUT_POWER_V1_MODE_OFF);
+      nopw++;
+    }
+  } else {
+    if (!opm) return;
+    for (int i = 0; i < nopw; i++) {
+      zwlr_output_power_v1_set_mode(opw[i], ZWLR_OUTPUT_POWER_V1_MODE_ON);
+      zwlr_output_power_v1_destroy(opw[i]);
+    }
+    nopw = 0;
+    zwlr_output_power_manager_v1_destroy(opm);
+    opm = NULL;
+  }
+  wl_display_flush(G.dpy);
+}
+static void scr_idled(void *d, struct ext_idle_notification_v1 *n) { screens_power(false); }
+static void scr_resumed(void *d, struct ext_idle_notification_v1 *n) { screens_power(true); }
+static const struct ext_idle_notification_v1_listener SCR_EV = {scr_idled, scr_resumed};
+static int min_nz(int a, int b) { return a && b ? MIN(a, b) : MAX(a, b); }
 void idle_reload(void) { /* minutos de ajustes; 0 = nunca */
   if (idle_lock) ext_idle_notification_v1_destroy(idle_lock);
   if (idle_sleep) ext_idle_notification_v1_destroy(idle_sleep);
   if (idle_dim) ext_idle_notification_v1_destroy(idle_dim);
-  idle_lock = idle_sleep = idle_dim = NULL;
+  if (idle_scr) ext_idle_notification_v1_destroy(idle_scr);
+  idle_lock = idle_sleep = idle_dim = idle_scr = NULL;
+  screens_power(true);
   resumed(NULL, NULL); resumed((void *)1, NULL);
   undim();
   if (!G.idle || !G.seat) return;
-  int first = S.lock_min && S.suspend_min ? MIN(S.lock_min, S.suspend_min) : MAX(S.lock_min, S.suspend_min);
+  int sus = G.on_bat ? S.suspend_min_bat : S.suspend_min, scr = G.on_bat ? S.screen_min_bat : S.screen_min; /* como Windows: con bateria, antes */
+  int first = min_nz(min_nz(S.lock_min, sus), scr);
   if (S.dim_idle && first) {
     idle_dim = ext_idle_notifier_v1_get_idle_notification(G.idle, first * 60000 - 30000, G.seat);
     ext_idle_notification_v1_add_listener(idle_dim, &DIM_EV, NULL);
@@ -287,8 +326,12 @@ void idle_reload(void) { /* minutos de ajustes; 0 = nunca */
     idle_lock = ext_idle_notifier_v1_get_idle_notification(G.idle, S.lock_min * 60000, G.seat);
     ext_idle_notification_v1_add_listener(idle_lock, &IDLE_EV, NULL);
   }
-  if (S.suspend_min) {
-    idle_sleep = ext_idle_notifier_v1_get_idle_notification(G.idle, S.suspend_min * 60000, G.seat);
+  if (scr) {
+    idle_scr = ext_idle_notifier_v1_get_idle_notification(G.idle, scr * 60000, G.seat);
+    ext_idle_notification_v1_add_listener(idle_scr, &SCR_EV, NULL);
+  }
+  if (sus) {
+    idle_sleep = ext_idle_notifier_v1_get_idle_notification(G.idle, sus * 60000, G.seat);
     ext_idle_notification_v1_add_listener(idle_sleep, &IDLE_EV, (void *)1);
   }
 }

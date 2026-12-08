@@ -60,6 +60,7 @@ void settings_load(void) {
   const char *pos = get("bar", "position");
   S.bar_top = pos && !strcmp(pos, "top");
   S.bar_h = num("bar", "height", 40, 28, 64);
+  S.bar_all = flag("bar", "all_displays", true);
   S.clock24 = flag("bar", "clock_24h", false);
   S.show_date = flag("bar", "show_date", true);
   S.show_bt = flag("bar", "show_bluetooth", true);
@@ -84,6 +85,10 @@ void settings_load(void) {
   S.lock_min = num("power", "lock_minutes", 10, 0, 600);
   S.dim_idle = flag("power", "dim_before_lock", true);
   S.suspend_min = num("power", "suspend_minutes", 30, 0, 600);
+  S.suspend_min_bat = num("power", "suspend_minutes_battery", 15, 0, 600);
+  S.screen_min = num("power", "screen_off_minutes", 10, 0, 600);
+  S.screen_min_bat = num("power", "screen_off_minutes_battery", 5, 0, 600);
+  S.saver = num("battery", "saver", 20, 0, 50);
   S.bat_low = num("battery", "low", 15, 0, 50);
   S.bat_crit = num("battery", "critical", 5, 0, 30);
   S.hib_after = num("power", "hibernate_after", 0, 0, 1440);
@@ -107,9 +112,12 @@ void settings_load(void) {
   if (old.font_px != S.font_px) fonts_reset();
   if (strcmp(old.icon_theme, S.icon_theme)) icons_reset();
   if (old.bar_top != S.bar_top || old.bar_h != S.bar_h) { bars_rebuild(); desk_screen(); }
+  if (old.bar_all != S.bar_all) bars_sync();
   if (old.desk_icons != S.desk_icons || old.desk_trash != S.desk_trash) desk_reload();
   else if (old.font_px != S.font_px || old.accent != S.accent || strcmp(old.icon_theme, S.icon_theme)) desk_redraw();
-  if (old.lock_min != S.lock_min || old.suspend_min != S.suspend_min || old.dim_idle != S.dim_idle) idle_reload();
+  if (old.lock_min != S.lock_min || old.suspend_min != S.suspend_min || old.dim_idle != S.dim_idle || old.suspend_min_bat != S.suspend_min_bat ||
+      old.screen_min != S.screen_min || old.screen_min_bat != S.screen_min_bat)
+    idle_reload();
   if (memcmp(old.meter, S.meter, sizeof S.meter)) bar_meters_changed();
   if (old.notif_top != S.notif_top || old.accent != S.accent || old.font_px != S.font_px) notify_settings_changed();
   bar_dirty_all();

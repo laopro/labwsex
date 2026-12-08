@@ -1,0 +1,69 @@
+/* Win: apps GTK con aspecto de Windows 10 en modo oscuro (solo dentro de la sesion labwc: GTK_THEME=Win en environment).
+ * Base Adwaita oscuro; encima, todo plano y recto como Windows. El acento lo escribe "apply" en accent.css. */
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");
+@import url("accent.css");
+
+/* sin sombras ni esquinas en las ventanas que se dibujan su propio marco: menos memoria y como Windows */
+decoration, decoration:backdrop { border-radius: 0; box-shadow: 0 0 0 1px #454545; margin: 0; }
+window.csd, window.solid-csd, .titlebar, headerbar { border-radius: 0; }
+headerbar { background: #202020; background-image: none; border: none; box-shadow: none; min-height: 32px; padding: 0 4px; }
+headerbar:backdrop { background: #2b2b2b; }
+headerbar .title { font-weight: normal; }
+
+window, dialog, .background, messagedialog .dialog-action-area { background-color: #202020; color: #fff; }
+.sidebar, placessidebar, placessidebar list, stacksidebar list { background-color: #171717; border: none; }
+.view, treeview.view, iconview, textview text, list { background-color: #1f1f1f; }
+row:hover { background-color: #2b2b2b; }
+
+/* botones y cajas de texto: rectos, gris, borde claro al pasar el raton */
+button, combobox button, spinbutton button {
+  border-radius: 0; background: #333; background-image: none; border: 2px solid transparent;
+  box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; color: #fff;
+}
+button:hover { background: #333; border-color: #858585; }
+button:active, button:checked { background: #666; }
+button.flat, headerbar button, toolbar button, .titlebutton, placessidebar button, popover button.flat {
+  background: transparent; border-color: transparent;
+}
+button.flat:hover, headerbar button:hover, toolbar button:hover { background: #3a3a3a; border-color: transparent; }
+button.titlebutton.close:hover { background: #e81123; }
+button.suggested-action, button.default:not(.flat) { background: @accent; color: #fff; }
+button.suggested-action:hover { border-color: #fff; }
+button.destructive-action { background: #c42b1c; color: #fff; }
+.linked > button, .linked > entry, .linked > combobox > box > button { border-radius: 0; }
+entry, spinbutton { border-radius: 0; background: #1f1f1f; border: 2px solid #999; box-shadow: none; color: #fff; }
+entry:focus, spinbutton:focus { border-color: @accent; box-shadow: none; }
+
+/* menus, globos y avisos como los de Windows */
+menu, .menu, .context-menu, popover, popover.background {
+  background: #2b2b2b; border: 1px solid #7a7a7a; border-radius: 0; box-shadow: none; padding: 4px 0;
+}
+menuitem, modelbutton { padding: 6px 24px; border-radius: 0; }
+menuitem:hover, modelbutton:hover { background: #414141; }
+tooltip, tooltip.background { background: #2b2b2b; border: 1px solid #767676; border-radius: 0; box-shadow: none; }
+tooltip * { color: #fff; }
+notebook > header, notebook > header tab { border-radius: 0; }
+notebook > header tab:checked { box-shadow: inset 0 -2px @accent; }
+
+/* lo elegido, en el color de acento */
+selection, *:selected, row:selected, treeview.view:selected, iconview:selected, .view:selected, flowboxchild:selected {
+  background-color: @accent; color: #fff;
+}
+check, radio { border-radius: 0; border: 2px solid #ccc; background: transparent; background-image: none; box-shadow: none; }
+radio { border-radius: 10px; }
+check:checked, radio:checked { background: @accent; border-color: @accent; color: #fff; }
+switch { border-radius: 10px; background: transparent; border: 2px solid #ccc; box-shadow: none; }
+switch slider { border-radius: 5px; background: #ccc; border: none; box-shadow: none; min-width: 10px; min-height: 10px; margin: 1px 3px; }
+switch:checked { background: @accent; border-color: @accent; }
+switch:checked slider { background: #fff; }
+switch image { color: transparent; }
+scale trough { min-height: 2px; background: #999; border: none; border-radius: 0; }
+scale highlight { background: @accent; border: none; border-radius: 0; }
+scale slider { min-width: 8px; min-height: 22px; margin: -10px 0; background: @accent; border: none; border-radius: 4px; box-shadow: none; }
+progressbar progress, levelbar block.filled { background: @accent; border-radius: 0; border: none; }
+progressbar trough, levelbar trough { border-radius: 0; }
+scrollbar slider { border-radius: 0; background: #858585; min-width: 4px; min-height: 4px; }
+scrollbar { background: transparent; border: none; }
+
+/* sin animaciones (como todo el escritorio): menos CPU y bateria; la ruedita de "cargando" si se mueve */
+*:not(spinner) { transition: none; animation: none; }

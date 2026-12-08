@@ -49,8 +49,8 @@
 struct Settings {
   uint32_t accent, accent_hi;
   int bar_h, font_px;
-  bool bar_top, clock24, show_date, show_bt, show_layout, show_power, show_desk;
-  int lock_min, suspend_min;
+  bool bar_top, bar_all, clock24, show_date, show_bt, show_layout, show_power, show_desk;
+  int lock_min, suspend_min, screen_min, screen_min_bat, suspend_min_bat, saver; /* con cargador / con bateria; saver: % del ahorro de bateria */
   bool dim_idle; /* oscurecer la pantalla 30 s antes de bloquear/suspender */
   int bat_low, bat_crit, hib_after; /* % y minutos; 0 = no */
   char bat_action[16];             /* suspend, hibernate, poweroff, none */
@@ -135,6 +135,8 @@ struct G {
   struct xdg_wm_base *wm;
   struct wp_viewporter *vp;
   struct zwlr_foreign_toplevel_manager_v1 *ftm;
+  uint32_t opm_name;
+  bool on_bat; /* laptop desenchufada: pantalla y suspension antes */ /* ext_foreign_toplevel_list: se pide solo al recortar una ventana */
   struct wl_seat *seat;
   struct wl_data_device_manager *ddm;
   struct wl_pointer *pointer;
@@ -209,8 +211,8 @@ void bar_refresh_net(void);
 void bar_refresh_battery(void);
 void bar_flag_changed(void);
 void bars_rebuild(void);
+void bars_sync(void);
 void tasks_init(void);
-bool any_menu_open(void);
 typedef struct MItem {
   char *label;
   int id;
@@ -233,7 +235,7 @@ bool menu_is_open(void);
 void menu_key(uint32_t sym); /* flechas, Enter y Esc en los menus emergentes */ /* "task N" / "pane ..." */
 
 /* pane.c: paneles dentro de la barra (sin GTK) */
-enum { PANE_BAT = 1, PANE_NET, PANE_BT, PANE_VOL, PANE_NOTIF, PANE_CAL };
+enum { PANE_BAT = 1, PANE_NET, PANE_BT, PANE_VOL, PANE_NOTIF, PANE_CAL, PANE_PROJ };
 void pane_tick(void); /* el reloj cambio de minuto */
 void pane_key(uint32_t sym, const char *utf8);
 void kb_acquire(void);

@@ -607,3 +607,4 @@ pixman_image_t *icon_from_memory(const uint8_t *buf, size_t len, int px) {
   stbi_image_free(rgba);
   return img;
 }
+

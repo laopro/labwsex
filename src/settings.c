@@ -441,6 +441,8 @@ static void power_page(GtkWidget *b) {
   gboolean hib = logind_yes("CanHibernate");
   if (has_battery()) {
     section(b, "Battery");
+    combo(b, "Battery saver", "Lower brightness and power use until you plug in", "battery", "saver", "20", FALSE, "0", "Off", "10", "At 10%",
+          "20", "At 20%", "30", "At 30%", "50", "At 50%", NULL);
     combo(b, "Low battery warning", NULL, "battery", "low", "15", FALSE, "0", "Off", "10", "At 10%", "15", "At 15%", "20", "At 20%", "25", "At 25%",
           "30", "At 30%", NULL);
     combo(b, "Critical battery level", NULL, "battery", "critical", "5", FALSE, "0", "Off", "3", "3%", "5", "5%", "7", "7%", "10", "10%", NULL);
@@ -1143,6 +1145,7 @@ int main(int argc, char **argv) {
   section(b, "Position");
   combo(b, "Taskbar location", NULL, "bar", "position", "bottom", TRUE, "bottom", "Bottom", "top", "Top", NULL);
   spin(b, "Height", "In pixels (default 40)", "bar", "height", 40, 28, 64, FALSE);
+  sw(b, "Show taskbar on all displays", "Off: only on the laptop screen (or the first one)", "bar", "all_displays", TRUE, FALSE);
   section(b, "Start button");
   start_button(b);
   section(b, "Clock");
@@ -1194,8 +1197,18 @@ int main(int argc, char **argv) {
   sw(b, "Dim the screen before", "Lowers the brightness 30 seconds before locking or sleeping", "power", "dim_before_lock", TRUE, FALSE);
   combo(b, "Lock the screen after", "Videos playing keep it awake", "power", "lock_minutes", "10", FALSE, "0", "Never", "5", "5 minutes", "10", "10 minutes",
         "15", "15 minutes", "30", "30 minutes", "60", "1 hour", NULL);
-  combo(b, "Sleep after", NULL, "power", "suspend_minutes", "30", FALSE, "0", "Never", "15", "15 minutes", "30", "30 minutes", "60", "1 hour", "120",
-        "2 hours", NULL);
+  gboolean bat = has_battery();
+  combo(b, bat ? "Turn off the screen after (on battery)" : "Turn off the screen after", "Saves the most battery. Move the mouse to turn it on",
+        "power", bat ? "screen_off_minutes_battery" : "screen_off_minutes", bat ? "5" : "10", FALSE, "0", "Never", "1", "1 minute", "2", "2 minutes",
+        "3", "3 minutes", "5", "5 minutes", "10", "10 minutes", "15", "15 minutes", "30", "30 minutes", NULL);
+  if (bat)
+    combo(b, "Turn off the screen after (plugged in)", NULL, "power", "screen_off_minutes", "10", FALSE, "0", "Never", "5", "5 minutes", "10",
+          "10 minutes", "15", "15 minutes", "30", "30 minutes", "60", "1 hour", NULL);
+  if (bat)
+    combo(b, "Sleep after (on battery)", NULL, "power", "suspend_minutes_battery", "15", FALSE, "0", "Never", "5", "5 minutes", "10", "10 minutes",
+          "15", "15 minutes", "30", "30 minutes", "60", "1 hour", NULL);
+  combo(b, bat ? "Sleep after (plugged in)" : "Sleep after", NULL, "power", "suspend_minutes", "30", FALSE, "0", "Never", "15", "15 minutes", "30",
+        "30 minutes", "60", "1 hour", "120", "2 hours", NULL);
   power_page(b);
 
   /* Pantallas */
