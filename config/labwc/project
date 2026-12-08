@@ -1,6 +1,6 @@
 #!/bin/sh
 # Win+P (Proyectar): solo PC / duplicar / extender / solo segunda pantalla.  project get|pc|dup|ext|second
-# "Duplicar" pone las dos pantallas en el mismo lugar del escritorio (labwc no tiene espejo de verdad).
+# "Duplicar": las dos en el mismo lugar y la de afuera escalada al tamano de la laptop -> se ve lo mismo en las dos, sin costo extra.
 mode=${1:-get}
 command -v wlr-randr >/dev/null || { echo none; exit 1; }
 info=$(wlr-randr | awk '
@@ -38,16 +38,16 @@ pc)
   $c ;;
 second)
   c="wlr-randr"
-  for o in $(echo "$outer" | cut -d' ' -f1); do c="$c --output $o --on --pos 0,0"; done
+  for o in $(echo "$outer" | cut -d' ' -f1); do c="$c --output $o --on --pos 0,0 --scale 1"; done
   $c --output "$IN" --off ;;
 dup)
-  # la de afuera con la misma resolucion si la tiene; si no, la suya y queda recortada
-  ir=$(echo "$inner" | awk '{ m = $5; if (m == "") m = $6; split(m, a, "@"); print a[1] }')
-  [ -n "$ir" ] || ir=none
+  # la de afuera en su resolucion nativa (nitida) y escalada para que mida lo mismo que la de la laptop
+  lw=$(width "$inner")
   c="wlr-randr --output $IN --on --pos 0,0"
   for o in $(echo "$outer" | cut -d' ' -f1); do
-    m=$(wlr-randr | awk -v o="$o" -v r="$ir" '/^[^ ]/ { f = $1 == o } f && $1 == r && /px/ { print ($3 ~ /^[0-9.]+$/ ? $1 "@" $3 : $1); exit }')
-    c="$c --output $o --on --pos 0,0${m:+ --mode $m}"
+    pref=$(echo "$outer" | grep "^$o " | cut -d' ' -f6)
+    sc=$(echo "${pref%%@*}" | awk -F x -v l="$lw" '{ printf "%.4f", (l > 0 ? $1 / l : 1) }')
+    c="$c --output $o --on --pos 0,0${pref:+ --mode $pref} --scale $sc"
   done
   $c ;;
 ext)
@@ -56,8 +56,8 @@ ext)
   for o in $(echo "$outer" | cut -d' ' -f1); do
     l=$(echo "$outer" | grep "^$o ")
     pref=$(echo "$l" | cut -d' ' -f6)
-    c="$c --output $o --on --pos $x,0${pref:+ --mode $pref}"
-    x=$((x + $(width "$l")))
+    c="$c --output $o --on --pos $x,0${pref:+ --mode $pref} --scale 1"
+    x=$((x + ${pref%%x*}))
   done
   $c ;;
 esac

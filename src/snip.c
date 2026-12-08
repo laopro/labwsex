@@ -1,7 +1,8 @@
 /* Recortador de pantalla (Win+Shift+S) como el de Windows 10: congela la imagen de cada pantalla (grim) y
- * arriba una barrita con recorte rectangular y de pantalla completa.
+ * arriba una barrita con recorte rectangular, de ventana y de pantalla completa.
  * Todo se libera al cerrar. shot.sh copia, guarda y avisa. */
 #include "shell.h"
+#include "ext-toplevel-list.h"
 #include <unistd.h>
 #include <zlib.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
@@ -9,13 +10,16 @@
 #define MAX_SHOTS 8
 #define BTN 46          /* botones de la barrita */
 #define SEP 9           /* hueco antes de la x */
-#define TB_W (3 * BTN + SEP)
+#define TB_W (4 * BTN + SEP)
 #define TB_H 46
 #define TB_Y 0          /* pegada arriba, como Windows 10 */
-enum { M_RECT, M_FULL, M_CLOSE };
+#define CELL 16         /* rejilla de "que parte de la ventana se ve" */
+enum { M_RECT, M_WIN, M_FULL, M_CLOSE };
 static int mode = M_RECT; /* el ultimo que se uso, como Windows */
 
 typedef struct Shot Shot;
+typedef struct { Shot *s; int x, y, w, h, vw, vh, tx, ty; float q; uint8_t *vis; } WRect; /* tx, ty: marco y barra de titulo */ /* ventana encontrada (pixeles reales) */
+typedef struct { struct ext_foreign_toplevel_handle_v1 *h; char id[96]; } WHandle;
 struct Shot {
   Surf surf; /* primero: los eventos llegan con el Surf */
   Output *o;
@@ -32,8 +36,11 @@ static struct {
   Shot *at; /* donde se arrastra */
   int x0, y0, x1, y1;
   int hbtn;          /* boton de la barrita bajo el raton, -1 ninguno */
+  WRect *wr; int nwr, hwin; /* ventanas y la que esta bajo el raton */
+  WHandle *wh; int nwh, wpend; bool wbusy;
   struct ext_foreign_toplevel_list_v1 *list;
-} P = {.hbtn = -1};
+} P = {.hbtn = -1, .hwin = -1};
+static void win_cleanup(void);
 
 bool snip_open(void) { return P.open; }
 
@@ -49,6 +56,9 @@ void snip_close(void) {
     unlink(s->path);
   }
   memset(P.s, 0, sizeof P.s);
+  win_cleanup();
+  for (int i = 0; i < P.nwr; i++) free(P.wr[i].vis);
+  free(P.wr); P.wr = NULL; P.nwr = 0; P.hwin = -1;
   P.hbtn = -1;
   P.n = P.pending = 0;
   P.open = P.grabbing = P.drag = false;
@@ -149,6 +159,7 @@ static void glyph(Ctx *c, int k, int x, int y) { /* 20x20 */
     for (int i = 0; i < 18; i += 3) { fill(c, x + 1 + i, y + 4, 2, 1, w); fill(c, x + 1 + i, y + 15, 2, 1, w); }
     for (int i = 0; i < 12; i += 3) { fill(c, x + 1, y + 4 + i, 1, 2, w); fill(c, x + 18, y + 4 + i, 1, 2, w); }
     break;
+  case M_WIN: box(c, x + 1, y + 3, 18, 14, w); fill(c, x + 1, y + 3, 18, 3, w); break; /* ventana con barra de titulo */
   case M_FULL: box(c, x + 1, y + 2, 18, 13, w); fill(c, x + 9, y + 15, 2, 3, w); fill(c, x + 5, y + 18, 10, 1, w); break; /* monitor */
   case M_CLOSE: line(c, x + 4, y + 4, x + 15, y + 15, 1, w); line(c, x + 15, y + 4, x + 4, y + 15, 1, w); break;
   }
@@ -171,6 +182,7 @@ static void toolbar(Ctx *c, Surf *f) {
     glyph(c, i, bx + (BTN - 20) / 2, TB_Y + (TB_H - 20) / 2);
   }
   fill(c, tx + btn_x(M_CLOSE) - SEP / 2 - 1, TB_Y + 10, 1, TB_H - 20, 0xff5a5a5a);
+  if (mode == M_WIN && P.wbusy) text_draw(c, F_NORMAL, tx, TB_Y + TB_H + 6, 24, TB_W, C_WHITE, "Finding windows...");
 }
 static void dim_outside(Ctx *c, Surf *f, int x, int y, int w, int h, uint32_t dim) {
   fill(c, 0, 0, f->w, y, dim);
@@ -196,7 +208,13 @@ static void paint(Surf *f, Ctx *c) {
     label(c, CLAMP(x + w - 110, 0, f->w - 110), ly, 110, 26, C_MENU, t);
     return;
   }
-  fill(c, 0, 0, f->w, f->h, dim);
+  if (mode == M_WIN && P.hwin >= 0 && P.wr[P.hwin].s == s) { /* la ventana bajo el raton, clara */
+    WRect *r = &P.wr[P.hwin];
+    int x = (r->x - r->tx) * f->w / s->w, y = (r->y - r->ty) * f->h / s->h, w = (r->w + 2 * r->tx) * f->w / s->w, h = (r->h + r->ty + r->tx) * f->h / s->h;
+    int x0 = MAX(0, x), y0 = MAX(0, y), x1 = MIN(f->w, x + w), y1 = MIN(f->h, y + h);
+    dim_outside(c, f, x0, y0, x1 - x0, y1 - y0, dim);
+    box(c, x0, y0, x1 - x0, y1 - y0, C_ACCENT_HI);
+  } else fill(c, 0, 0, f->w, f->h, dim);
   if (!P.drag) toolbar(c, f);
 }
 static void image_fit(Shot *s) { /* la imagen en pixeles reales -> el buffer de la superficie */
@@ -208,9 +226,145 @@ static void image_fit(Shot *s) { /* la imagen en pixeles reales -> el buffer de 
   pixman_image_set_filter(s->img, W == s->w ? PIXMAN_FILTER_NEAREST : PIXMAN_FILTER_BILINEAR, NULL, 0);
 }
 
+/* ---------- ventana: cada ventana se captura aparte (grim -T) y se busca en la imagen congelada ---------- */
+static uint32_t *ppm_read(const char *path, int *pw, int *ph);
+static void win_cleanup(void) {
+  for (int i = 0; i < P.nwh; i++) if (P.wh[i].h) ext_foreign_toplevel_handle_v1_destroy(P.wh[i].h);
+  free(P.wh); P.wh = NULL; P.nwh = 0;
+  if (P.list) { ext_foreign_toplevel_list_v1_destroy(P.list); P.list = NULL; }
+  P.wbusy = false; P.wpend = 0;
+}
+/* donde esta la ventana en la pantalla: se buscan "bordes" de la ventana (pixeles distintos al de al lado:
+ * letras, iconos, marcos) que coincidan exacto; los fondos lisos no sirven para ubicarla */
+static void locate(Shot *s, const uint32_t *img, int iw, int ih) {
+  enum { MAXF = 256 };
+  int fx[MAXF], fy[MAXF], nf = 0;
+  size_t ne = 0; /* bordes: pixel distinto al de la izquierda y al de arriba (letras, iconos) */
+#define EDGE(x, y) ((x) > 0 && (y) > 0 && img[(size_t)(y) * iw + (x)] != img[(size_t)(y) * iw + (x) - 1] && img[(size_t)(y) * iw + (x)] != img[(size_t)((y) - 1) * iw + (x)])
+  for (int y = 1; y < ih; y++)
+    for (int x = 1; x < iw; x++) ne += EDGE(x, y);
+  size_t step = MAX(1, ne / MAXF), k2 = 0;
+  for (int y = 1; y < ih && nf < MAXF; y++)
+    for (int x = 1; x < iw && nf < MAXF; x++)
+      if (EDGE(x, y) && k2++ % step == 0) { fx[nf] = x; fy[nf] = y; nf++; }
+#undef EDGE
+  if (nf < 8) return;
+  int best = 0, bx = 0, by = 0;
+  float bq = 0; /* que parte de sus bordes se ve: la de enfrente se ve completa */
+  for (int t = 0; t < 16 && best < nf; t++) { /* puntos de partida repartidos, por si parte esta tapada */
+    int a = t * nf / 16;
+    uint32_t col = img[(size_t)fy[a] * iw + fx[a]];
+    int tries = 0;
+    for (size_t k = 0; k < (size_t)s->w * s->h && tries < 20000; k++) {
+      if (s->px[k] != col) continue;
+      tries++;
+      int ox = (int)(k % s->w) - fx[a], oy = (int)(k / s->w) - fy[a], in = 0, hit = 0;
+      for (int i = 0; i < nf; i++) {
+        int sx = ox + fx[i], sy = oy + fy[i];
+        if (sx < 0 || sy < 0 || sx >= s->w || sy >= s->h) continue;
+        in++;
+        hit += s->px[(size_t)sy * s->w + sx] == img[(size_t)fy[i] * iw + fx[i]];
+      }
+      /* una ventana casi tapada coincide en pocos bordes, pero que 8 bordes exactos caigan juntos por azar casi no pasa */
+      if (hit >= MIN(8, nf) && hit * 10 >= in * 2 && hit > best) { best = hit; bx = ox; by = oy; bq = (float)hit / in; }
+    }
+  }
+  if (!best) return;
+  WRect r = {s, bx, by, iw, ih, (iw + CELL - 1) / CELL, (ih + CELL - 1) / CELL, 0, 0, bq, NULL};
+  /* lo que labwc dibuja alrededor (barra de titulo y marco) tambien va, como en Windows */
+  int top = 0, cx = CLAMP(bx + iw / 2, 0, s->w - 1);
+  while (top < 40 && by - top - 1 >= 0) {
+    uint32_t p = s->px[(size_t)(by - top - 1) * s->w + cx] & 0xffffff;
+    if (p != 0x202020 && p != 0x2b2b2b && p != 0x454545 && p != 0x333333) break;
+    top++;
+  }
+  int side = bx > 0 && by < s->h && ((s->px[(size_t)by * s->w + bx - 1] & 0xffffff) == 0x454545 || (s->px[(size_t)by * s->w + bx - 1] & 0xffffff) == 0x333333);
+  r.vis = calloc((size_t)r.vw * r.vh, 1);
+  for (int j = 0; r.vis && j < r.vh; j++)
+    for (int i = 0; i < r.vw; i++) { /* se ve la celda si casi todos sus pixeles coinciden (muestreo 4x4) */
+      int ok = 0, n = 0;
+      for (int v = 0; v < 4; v++)
+        for (int u = 0; u < 4; u++) {
+          int x = MIN(iw - 1, i * CELL + u * CELL / 4 + 2), y = MIN(ih - 1, j * CELL + v * CELL / 4 + 2), sx = bx + x, sy = by + y;
+          if (sx < 0 || sy < 0 || sx >= s->w || sy >= s->h) continue;
+          n++;
+          ok += s->px[(size_t)sy * s->w + sx] == img[(size_t)y * iw + x];
+        }
+      r.vis[j * r.vw + i] = n && ok * 4 >= n * 3;
+    }
+  r.tx = side; r.ty = top; /* la rejilla sigue contando desde el contenido */
+  P.wr = realloc(P.wr, (P.nwr + 1) * sizeof *P.wr);
+  P.wr[P.nwr++] = r;
+}
+static void win_grabbed(int status, void *data) {
+  int k = (int)(intptr_t)data >> 8;
+  if ((((int)(intptr_t)data) & 0xff) != (P.gen & 0xff) || !P.open) return;
+  char path[300];
+  snprintf(path, sizeof path, "%s/labwc-snip-win-%d.ppm", G.rt, k);
+  int w = 0, h = 0;
+  uint32_t *img = ppm_read(path, &w, &h);
+  unlink(path);
+  if (img && w > 16 && h > 16) for (int i = 0; i < P.n; i++) locate(&P.s[i], img, w, h);
+  free(img);
+  if (--P.wpend <= 0) { win_cleanup(); dirty_all(); }
+}
+static void tl_closed(void *d, struct ext_foreign_toplevel_handle_v1 *h) {}
+static void tl_done(void *d, struct ext_foreign_toplevel_handle_v1 *h) {}
+static void tl_str(void *d, struct ext_foreign_toplevel_handle_v1 *h, const char *v) {}
+static void tl_id(void *d, struct ext_foreign_toplevel_handle_v1 *h, const char *id) {
+  WHandle *w = &P.wh[(intptr_t)d];
+  snprintf(w->id, sizeof w->id, "%s", id);
+}
+static const struct ext_foreign_toplevel_handle_v1_listener TL_EV = {tl_closed, tl_done, tl_str, tl_str, tl_id};
+static void l_toplevel(void *d, struct ext_foreign_toplevel_list_v1 *l, struct ext_foreign_toplevel_handle_v1 *h) {
+  P.wh = realloc(P.wh, (P.nwh + 1) * sizeof *P.wh);
+  P.wh[P.nwh] = (WHandle){h, ""};
+  ext_foreign_toplevel_handle_v1_add_listener(h, &TL_EV, (void *)(intptr_t)P.nwh);
+  P.nwh++;
+}
+static void l_finished(void *d, struct ext_foreign_toplevel_list_v1 *l) {}
+static const struct ext_foreign_toplevel_list_v1_listener LIST_EV = {l_toplevel, l_finished};
+static void listed(void *d, struct wl_callback *cb, uint32_t t) { /* ya llegaron todas: capturar cada una */
+  wl_callback_destroy(cb);
+  if ((int)(intptr_t)d != P.gen || !P.open) return;
+  for (int i = 0; i < P.nwh; i++) {
+    if (!P.wh[i].id[0]) continue;
+    char path[300];
+    snprintf(path, sizeof path, "%s/labwc-snip-win-%d.ppm", G.rt, i);
+    const char *v[] = {"grim", "-t", "ppm", "-T", P.wh[i].id, path, NULL};
+    pid_t pid = spawn(v, -1);
+    if (pid > 0) { P.wpend++; wait_child(pid, win_grabbed, (void *)(intptr_t)(i << 8 | (P.gen & 0xff))); }
+  }
+  if (!P.wpend) win_cleanup();
+  dirty_all();
+}
+static const struct wl_callback_listener SYNC_EV = {listed};
+static void win_find(void) {
+  if (P.wr || P.wbusy || !G.extl_name) return;
+  P.wbusy = true;
+  P.list = wl_registry_bind(G.reg, G.extl_name, &ext_foreign_toplevel_list_v1_interface, 1);
+  ext_foreign_toplevel_list_v1_add_listener(P.list, &LIST_EV, NULL);
+  wl_callback_add_listener(wl_display_sync(G.dpy), &SYNC_EV, (void *)(intptr_t)P.gen);
+}
+static int win_at(Surf *f, int x, int y) { /* la ventana que se ve en ese punto */
+  Shot *s = f->data;
+  int px = x * s->w / f->w, py = y * s->h / f->h;
+  int pick = -1;
+  for (int i = 0; i < P.nwr; i++) {
+    WRect *r = &P.wr[i];
+    if (r->s != s || px < r->x - r->tx || py < r->y - r->ty || px >= r->x + r->w + r->tx || py >= r->y + r->h + r->tx) continue;
+    int cx = CLAMP(px - r->x, 0, r->w - 1) / CELL, cy = CLAMP(py - r->y, 0, r->h - 1) / CELL;
+    /* en el marco o la barra lo decide la celda de contenido mas cercana; si dos se ven ahi (fondos iguales), la mas completa */
+    if (r->vis[cy * r->vw + cx] && (pick < 0 || r->q > P.wr[pick].q)) pick = i;
+  }
+  return pick;
+}
+
 /* ---------- raton y teclado ---------- */
 static void set_mode(int m) {
   mode = m;
+  P.hwin = -1;
+  if (m == M_WIN) win_find();
   dirty_all();
 }
 static void press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
@@ -221,15 +375,23 @@ static void press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   if (b == M_FULL) { save(s, 0, 0, s->w, s->h); return; }
   if (b >= 0) { set_mode(b); return; }
   if (b == -2) return;
+  if (mode == M_WIN) {
+    int i = win_at(f, x, y);
+    if (i < 0) return;
+    WRect *r = &P.wr[i];
+    int x0 = MAX(0, r->x - r->tx), y0 = MAX(0, r->y - r->ty);
+    save(s, x0, y0, MIN(s->w, r->x + r->w + r->tx) - x0, MIN(s->h, r->y + r->h + r->tx) - y0);
+    return;
+  }
   P.drag = true; P.at = s;
   P.x0 = P.x1 = x; P.y0 = P.y1 = y;
   dirty_all();
 }
 static void motion(Surf *f, int x, int y) {
   if (!P.drag) {
-    int b = tb_hit(f, x, y);
+    int b = tb_hit(f, x, y), w = mode == M_WIN && b == -1 ? win_at(f, x, y) : -1;
     if (b < 0) b = -1;
-    if (b != P.hbtn) { P.hbtn = b; dirty_all(); }
+    if (b != P.hbtn || w != P.hwin) { P.hbtn = b; P.hwin = w; dirty_all(); }
     return;
   }
   if (P.at != f->data) return;
@@ -247,7 +409,7 @@ static void release(Surf *f, int x, int y, uint32_t button) {
   int iw = MIN(s->w - ix, (w * s->w + f->w - 1) / f->w), ih = MIN(s->h - iy, (h * s->h + f->h - 1) / f->h);
   save(s, ix, iy, iw, ih);
 }
-static void leave(Surf *f) { if (P.hbtn >= 0) { P.hbtn = -1; dirty_all(); } }
+static void leave(Surf *f) { if (P.hbtn >= 0 || P.hwin >= 0) { P.hbtn = P.hwin = -1; dirty_all(); } }
 void snip_key(uint32_t sym) {
   if (sym == XKB_KEY_Escape) snip_close();
   else if (sym == XKB_KEY_Return && P.at) save(P.at, 0, 0, P.at->w, P.at->h);
@@ -291,6 +453,7 @@ static void show(void) {
   if (!ok) { snip_close(); notify_local("dialog-error", "Screenshot failed", "Could not capture the screen (grim)"); return; }
   P.grabbing = false;
   P.open = true;
+  if (mode == M_WIN) win_find();
   for (int i = 0; i < P.n; i++) {
     Shot *s = &P.s[i];
     surf_init(&s->surf);

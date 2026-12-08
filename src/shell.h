@@ -135,7 +135,7 @@ struct G {
   struct xdg_wm_base *wm;
   struct wp_viewporter *vp;
   struct zwlr_foreign_toplevel_manager_v1 *ftm;
-  uint32_t opm_name;
+  uint32_t extl_name, opm_name; /* ext_foreign_toplevel_list: se pide solo al recortar una ventana */
   bool on_bat; /* laptop desenchufada: pantalla y suspension antes */ /* ext_foreign_toplevel_list: se pide solo al recortar una ventana */
   struct wl_seat *seat;
   struct wl_data_device_manager *ddm;

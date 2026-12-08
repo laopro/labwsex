@@ -6,7 +6,7 @@ FLAGS = -Os -flto -pipe -Wall -Wno-unused-parameter -Wno-deprecated-declarations
 LINK = -s -Wl,-O1,--as-needed
 PROTOS = wlr-foreign-toplevel:wlr-foreign-toplevel-management-unstable-v1 wlr-layer-shell:wlr-layer-shell-unstable-v1 \
          viewporter:viewporter xdg-shell:xdg-shell ext-idle-notify:ext-idle-notify-v1 ext-data-control:ext-data-control-v1 \
-         cursor-shape:cursor-shape-v1 tablet:tablet-unstable-v2 \
+         cursor-shape:cursor-shape-v1 tablet:tablet-unstable-v2 ext-toplevel-list:ext-foreign-toplevel-list-v1 \
          wlr-output-power:wlr-output-power-management-unstable-v1
 GEN_H = $(foreach p,$(PROTOS),$(word 1,$(subst :, ,$(p))).h)
 GEN_C = $(GEN_H:.h=.c)
