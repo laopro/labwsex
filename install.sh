@@ -51,7 +51,7 @@ if [ $PKGS = 1 ]; then
       networkmanager bluez bluez-utils pipewire wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
       udisks2 gvfs polkit upower power-profiles-daemon papirus-icon-theme noto-fonts xdg-user-dirs swappy bluetui
       base-devel pkgconf gtk3 libpulse json-glib wayland fcft pixman systemd-libs libxkbcommon
-      meson ninja tllist libutf8proc wayland-protocols curl"
+     "
     # pipewire-pulse choca con pulseaudio: solo si no esta pulseaudio
     pacman -Qq pulseaudio >/dev/null 2>&1 || LIST="$LIST pipewire-pulse"
     got() { pacman -Qq "$1" >/dev/null 2>&1 || pacman -Qqg "$1" >/dev/null 2>&1; }
@@ -75,7 +75,7 @@ if [ $PKGS = 1 ]; then
       NetworkManager-tui bluez pipewire-pulseaudio wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
       udisks2 gvfs polkit upower power-profiles-daemon papirus-icon-theme google-noto-sans-fonts xdg-user-dirs swappy
       gcc make pkgconf-pkg-config gtk3-devel pulseaudio-utils json-glib-devel wayland-devel fcft-devel pixman-devel systemd-devel libxkbcommon-devel zlib-devel
-      meson ninja-build utf8proc-devel wayland-protocols-devel fontconfig-devel curl"
+      fontconfig-devel"
     got() { rpm -q --whatprovides "$1" >/dev/null 2>&1; }
     have() { dnf -q list "$1" >/dev/null 2>&1; }
     inst() { root dnf install -y "$@"; }
@@ -85,7 +85,7 @@ if [ $PKGS = 1 ]; then
       pcmanfm l3afpad swayimg mpv zathura xarchiver zip 7zip network-manager bluez pipewire-pulse wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr
       xdg-desktop-portal-gtk udisks2 gvfs polkitd upower power-profiles-daemon papirus-icon-theme fonts-noto-core xdg-user-dirs swappy
       build-essential pkg-config libgtk-3-dev pulseaudio-utils libjson-glib-dev libwayland-dev libfcft-dev libpixman-1-dev libsystemd-dev libxkbcommon-dev zlib1g-dev libgtk-3-bin
-      meson ninja-build libutf8proc-dev wayland-protocols libfontconfig-dev curl"
+      libfontconfig-dev"
     got() { dpkg -s "$1" >/dev/null 2>&1; }
     [ $UPD = 1 ] || root apt-get update >/dev/null
     have() { apt-cache show "$1" >/dev/null 2>&1; }

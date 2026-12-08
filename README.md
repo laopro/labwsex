@@ -60,8 +60,9 @@ Tu configuracion anterior se copia a `~/.config/labwc-ligero-respaldo-FECHA`. Pa
 | Escritorio | Fondo (imagen o color), clic derecho: terminal, administrador de tareas, cambiar fondo |
 | Discos | Montaje automatico de USB y particiones; Windows con inicio rapido se abre en solo lectura |
 | Portapapeles | Historial tipo Win+V con imagenes, anclar, pegado automatico |
-| Captura | Win+Shift+S (area) e Impr Pant (pantalla), al portapapeles y a Pictures/Screenshots |
-| Otros | Indicador de volumen/brillo, bloqueo a los 10 min, suspension a los 30, grabar pantalla (OBS) |
+| Captura | Win+Shift+S (recorte de area o pantalla completa, como Windows 10) e Impr Pant, al portapapeles y a Pictures/Screenshots |
+| Energia | Pantalla apagada a los 5 min con bateria (10 con cargador), suspension a los 15 (30), ahorro de bateria al 20 %, bloqueo a los 10 min |
+| Otros | Indicador de volumen/brillo, Win+P para proyector o segunda pantalla, apps GTK con aspecto de Windows 10, grabar pantalla (OBS) |
 
 ## Atajos
 
