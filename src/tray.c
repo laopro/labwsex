@@ -30,37 +30,37 @@ static void item_free(Item *it) {
   free(it);
 }
 static bool has_icon(Item *it) { return (it->icon && *it->icon) || (it->att_icon && *it->att_icon) || it->pix; }
-/* ---------- en la barra o en la cajita: ~/.config/labwc/tray-shown tiene los que van en la barra ---------- */
-static char *shown_txt;
-static bool shown_read;
+/* ---------- en la barra o en la cajita: por defecto todos van en la barra; ~/.config/labwc/tray-hidden lista los que tu mandaste a la cajita ---------- */
+static char *hid_txt;
+static bool hid_read;
 static const char *item_id(Item *it) { return it->id && *it->id ? it->id : it->icon && *it->icon ? it->icon : it->key; }
 static bool on_bar(Item *it) {
   if (S.tray_all) return true;
-  if (!shown_read) { char *p = path_join(G.cfg, "tray-shown"); shown_txt = read_file(p, NULL); free(p); shown_read = true; }
+  if (!hid_read) { char *p = path_join(G.cfg, "tray-hidden"); hid_txt = read_file(p, NULL); free(p); hid_read = true; }
   const char *id = item_id(it);
   size_t l = strlen(id);
-  for (const char *p = shown_txt; p && *p;) {
+  for (const char *p = hid_txt; p && *p;) {
     const char *e = p + strcspn(p, "\n");
-    if ((size_t)(e - p) == l && !strncmp(p, id, l)) return true;
+    if ((size_t)(e - p) == l && !strncmp(p, id, l)) return false;
     p = *e ? e + 1 : e;
   }
-  return false;
+  return true;
 }
 static void set_on_bar(Item *it, bool on) {
   if (on_bar(it) == on) return;
   const char *id = item_id(it);
   size_t l = strlen(id);
-  char *n = malloc((shown_txt ? strlen(shown_txt) : 0) + l + 2), *d = n;
-  for (const char *p = shown_txt; p && *p;) { /* copiar sin el, y al final agregarlo si va en la barra */
+  char *n = malloc((hid_txt ? strlen(hid_txt) : 0) + l + 2), *d = n;
+  for (const char *p = hid_txt; p && *p;) { /* copiar sin el, y al final agregarlo si va a la cajita */
     const char *e = p + strcspn(p, "\n");
     if (!((size_t)(e - p) == l && !strncmp(p, id, l)) && e > p) { memcpy(d, p, e - p); d += e - p; *d++ = '\n'; }
     p = *e ? e + 1 : e;
   }
-  if (on) { memcpy(d, id, l); d += l; *d++ = '\n'; }
+  if (!on) { memcpy(d, id, l); d += l; *d++ = '\n'; }
   *d = 0;
-  free(shown_txt);
-  shown_txt = n;
-  char *p = path_join(G.cfg, "tray-shown"), *tmp = path_join(G.cfg, ".tray-shown.tmp");
+  free(hid_txt);
+  hid_txt = n;
+  char *p = path_join(G.cfg, "tray-hidden"), *tmp = path_join(G.cfg, ".tray-hidden.tmp");
   FILE *f = fopen(tmp, "we");
   if (f) { fputs(n, f); fclose(f); rename(tmp, p); }
   free(p); free(tmp);

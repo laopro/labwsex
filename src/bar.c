@@ -35,6 +35,16 @@ typedef struct Win {
   bool chg;    /* cambio algo mas que el titulo desde el ultimo "done" */
 } Win;
 static struct wl_list wins;
+static Win *last_min, *last_lost; /* la ultima ventana que se minimizo estando activa: Win+Flecha arriba la trae de vuelta */
+static uint64_t min_ms;
+static uint64_t mono_ms(void);
+/* "panel up" mira este archivo: si existe hay una ventana por restaurar; si no, Win+Arriba hace lo de siempre */
+static void restore_mark(Win *w) {
+  last_min = w;
+  char *p = path_join(G.rt, "labwc-restore");
+  if (w) { FILE *f = fopen(p, "we"); if (f) fclose(f); } else unlink(p);
+  free(p);
+}
 /* arrastrar un boton para reordenar; el clic izquierdo actua al soltar */
 static struct { Win *w; int x0, hx, hw; bool moved; } drag;
 static struct { int idx, hx; uint32_t button; } tdrag = {-1}; /* icono de la bandeja apretado (se usa al soltar) */
@@ -669,6 +679,7 @@ static void t_state(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct w
   Win *w = d;
   uint32_t *s;
   w->chg = true;
+  bool was_active = w->active, was_min = w->min;
   w->max = w->min = w->active = w->full = false;
   wl_array_for_each(s, a) {
     if (*s == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_MAXIMIZED) w->max = true;
@@ -676,6 +687,10 @@ static void t_state(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct w
     if (*s == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED) w->active = true;
     if (*s == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_FULLSCREEN) w->full = true;
   }
+  if (was_active && !w->active) last_lost = w;
+  if (w->min && !was_min && (was_active || last_lost == w)) { restore_mark(w); min_ms = mono_ms(); }
+  else if (last_min && last_min != w && w->active && !was_active && mono_ms() - min_ms > 500) restore_mark(NULL); /* ya tocaste otra ventana (el enfoque automatico justo al minimizar no cuenta) */
+  else if (last_min == w && !w->min) restore_mark(NULL);
   if (w->active && w->app_id) { /* Win+V lo usa para pegar con el atajo correcto */
     static char *last;
     if (!last || strcmp(last, w->app_id)) {
@@ -711,6 +726,8 @@ static void t_done(void *d, struct zwlr_foreign_toplevel_handle_v1 *h) {
   if (!title_t) title_t = timer_after(2000 - (now - title_ms), title_fire, NULL);
 }
 static void t_closed(void *d, struct zwlr_foreign_toplevel_handle_v1 *h) {
+  if (last_min == d) restore_mark(NULL);
+  if (last_lost == d) last_lost = NULL;
   Win *w = d;
   if (M.open && M.data == w) menu_close();
   if (drag.w == w) drag.w = NULL;
@@ -1124,6 +1141,7 @@ static void bt_watch(void) {
 }
 void tasks_init(void) {
   wl_list_init(&wins);
+  restore_mark(NULL);
   bt_watch();
   if (G.ftm) zwlr_foreign_toplevel_manager_v1_add_listener(G.ftm, &FTM_EV, NULL);
   xkb_env();
@@ -1805,6 +1823,12 @@ void bar_key(const char *what) {
   Output *o, *out = NULL;
   wl_list_for_each(o, &G.outputs, link) if (o->bar.ls) { out = o; break; }
   if (!out) return;
+  if (!strcmp(what, "up")) { /* Win+Flecha arriba con una ventana recien minimizada: restaurarla */
+    Win *w, *m = last_min;
+    restore_mark(NULL);
+    wl_list_for_each(w, &wins, link) if (w == m && m->min) { activate(m); break; }
+    return;
+  }
   if (!strncmp(what, "task ", 5)) { /* Win+1..9: el N-esimo boton, anclados incluidos */
     Slot sl[64];
     int n = slots(sl, 64), k = atoi(what + 5) - 1;

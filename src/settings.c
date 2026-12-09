@@ -1157,7 +1157,7 @@ int main(int argc, char **argv) {
   sw(b, "Show the date", NULL, "bar", "show_date", TRUE, FALSE);
   section(b, "Buttons");
   sw(b, "Battery percentage", "Next to the battery icon", "bar", "battery_percent", TRUE, FALSE);
-  sw(b, "Always show all icons in the notification area", "Off: drag icons in or out of the ^ box, like Windows", "bar", "tray_all", FALSE, FALSE);
+  sw(b, "Always show all icons in the notification area", "Off: you can drag icons into the ^ box to hide them", "bar", "tray_all", FALSE, FALSE);
   sw(b, "Bluetooth", NULL, "bar", "show_bluetooth", TRUE, FALSE);
   sw(b, "Keyboard language", "Only when you use more than one", "bar", "show_layout", TRUE, FALSE);
   sw(b, "Power", NULL, "bar", "show_power", TRUE, FALSE);

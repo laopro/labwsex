@@ -1073,7 +1073,7 @@ void shell_command(const char *what) {
   if (!strncmp(what, "desk ", 5)) { desk_command(what + 5); return; }
   if (!strcmp(what, "layout")) { bar_layout_changed(); return; }
   if (!strcmp(what, "volume")) { bar_refresh_volume(); return; } /* lo avisa "osd" tras las teclas */
-  if (!strncmp(what, "task ", 5)) { bar_key(what); return; }
+  if (!strncmp(what, "task ", 5) || !strcmp(what, "up")) { bar_key(what); return; }
   if (!strncmp(what, "pane ", 5)) { snip_close(); launcher_close(); menu_close(); bar_key(what); return; }
   int mode = !strcmp(what, "menu") || !strcmp(what, "start") ? L_APPS : !strcmp(what, "power") ? L_POWER
              : !strcmp(what, "shutdown") ? L_SHUTDOWN : !strcmp(what, "clip") ? L_CLIP : 0;
