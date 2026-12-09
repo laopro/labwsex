@@ -1478,14 +1478,17 @@ static void bar_paint(Surf *f, Ctx *c) {
   /* izquierda: Inicio y ventanas */
   /* boton de Inicio: icono y/o texto a gusto (Settings > Taskbar); sin nada, "Start" */
   int is = CLAMP(BAR_H - 12, 16, 32);
-  pixman_image_t *si = icon_get(S.start_icon, is * c->s, NULL);
+  /* el boton se ajusta al logo: sin margenes vacios y con su proporcion (hasta 3:1) */
+  pixman_image_t *si = logo_get(S.start_icon, is * c->s, 3 * is * c->s);
+  int lw = si ? (pixman_image_get_width(si) + c->s - 1) / c->s : 0;
+  int lh = si ? (pixman_image_get_height(si) + c->s - 1) / c->s : 0;
   const char *stx = *S.start_text || !si ? (*S.start_text ? S.start_text : "Start") : NULL;
   int tw = stx ? text_width(c, F_NORMAL, stx) : 0;
-  int sw = 32 + (si ? is : 0) + (si && stx ? 8 : 0) + tw;
+  int sw = stx ? 32 + lw + (si ? 8 : 0) + tw : MAX(48, lw + 20); /* solo el logo: boton de 48 como Windows 10, o lo que mida el logo */
   /* Windows 10: el boton de Inicio no tiene fondo; gris al pasar o con el menu abierto */
   if (hot(b, K_START, 0) || launcher_open()) fill(c, 0, 0, sw, BAR_H, launcher_open() ? C_ACTIVE : C_HOVER);
-  if (si) icon_draw(c, si, 16, (BAR_H - is) / 2, is);
-  if (stx) text_draw(c, F_NORMAL, 16 + (si ? is + 8 : 0), 0, BAR_H, 0, C_WHITE, stx);
+  if (si) icon_draw(c, si, stx ? 16 : (sw - lw) / 2, (BAR_H - lh) / 2, MAX(lw, lh));
+  if (stx) text_draw(c, F_NORMAL, 16 + (si ? lw + 8 : 0), 0, BAR_H, 0, C_WHITE, stx);
   hit_add(b, 0, sw, K_START, 0);
   int x = sw + 2, avail = r - x;
   Slot sl[64];

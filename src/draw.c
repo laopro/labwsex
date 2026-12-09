@@ -547,6 +547,52 @@ pixman_image_t *icon_get(const char *name, int px, const char *extra) {
   return img;
 }
 
+/* Logo del boton de Inicio: sin los margenes transparentes y con su propia
+   proporcion (alto px, ancho hasta maxw), para que el boton mida lo que mide
+   el logo. Solo se guarda uno. */
+pixman_image_t *logo_get(const char *name, int px, int maxw) {
+  static pixman_image_t *img;
+  static char key[600];
+  char k[600];
+  snprintf(k, sizeof k, "%s|%d|%d", name ? name : "", px, maxw);
+  if (*key && !strcmp(k, key)) return img;
+  if (img) pixman_image_unref(img);
+  img = NULL;
+  snprintf(key, sizeof key, "%s", k);
+  if (!name || !*name || px < 1) return NULL;
+  enum { B = 256 }; /* se carga grande y luego se reduce: nitido aunque tenga margenes */
+  char *f = *name == '/' ? strdup(name) : icon_path(name, B, NULL);
+  pixman_image_t *big = f ? icon_load_file(f, B) : NULL;
+  free(f);
+  if (!big) return NULL;
+  uint32_t *d = pixman_image_get_data(big);
+  int x0 = B, y0 = B, x1 = -1, y1 = -1;
+  for (int y = 0; y < B; y++)
+    for (int x = 0; x < B; x++)
+      if ((d[y * B + x] >> 24) > 8) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+  if (x1 >= 0) {
+    int w = x1 - x0 + 1, h = y1 - y0 + 1, dh = px, dw = MAX(1, px * w / h);
+    if (dw > maxw) { dw = maxw; dh = MAX(1, maxw * h / w); }
+    pixman_image_t *sub = pixman_image_create_bits(PIXMAN_a8r8g8b8, w, h, d + y0 * B + x0, B * 4);
+    img = scaled(sub, w, h, dw, dh, PIXMAN_a8r8g8b8);
+    pixman_image_unref(sub);
+    if (img && strstr(name, "-symbolic")) { /* del color del texto, como en icon_get */
+      uint32_t *o = pixman_image_get_data(img);
+      for (int i = 0; i < dw * dh; i++) {
+        uint32_t a = o[i] >> 24;
+        o[i] = a << 24 | (0xe6 * a / 255) << 16 | (0xe6 * a / 255) << 8 | (0xe6 * a / 255);
+      }
+    }
+  }
+  pixman_image_unref(big);
+  return img;
+}
+
 /* ---------- archivos .desktop ---------- */
 static char *desktop_file(const char *id) {
   static const char *const SYS[] = {"/usr/local/share/applications", "/usr/share/applications", "/var/lib/flatpak/exports/share/applications", NULL};
