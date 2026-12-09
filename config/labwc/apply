@@ -123,6 +123,19 @@ if [ -d "$od" ]; then
   done
 fi
 
+# ---- mover/cambiar tamano con Alt + arrastrar (Settings > Personalization; apagado por defecto) ----
+if [ "$(val windows alt_drag false)" = true ]; then
+  ap='<action name="Focus"/><action name="Raise"/>'; ad='<action name="Move"/>'; adc='<action name="ToggleMaximize"/>'; ar='<action name="Resize"/>'
+else
+  ap='<action name="None"/>'; ad=$ap; adc=$ap; ar=$ap
+fi
+sed -i \
+  -e "s|^\( *\)<mousebind button=\"A-Left\" action=\"Press\">.*|\1<mousebind button=\"A-Left\" action=\"Press\">$ap</mousebind>|" \
+  -e "s|^\( *\)<mousebind button=\"A-Left\" action=\"Drag\">.*|\1<mousebind button=\"A-Left\" action=\"Drag\">$ad</mousebind>|" \
+  -e "s|^\( *\)<mousebind button=\"A-Left\" action=\"DoubleClick\">.*|\1<mousebind button=\"A-Left\" action=\"DoubleClick\">$adc</mousebind>|" \
+  -e "s|^\( *\)<mousebind button=\"A-Right\" action=\"Press\">.*|\1<mousebind button=\"A-Right\" action=\"Press\">$ap</mousebind>|" \
+  -e "s|^\( *\)<mousebind button=\"A-Right\" action=\"Drag\">.*|\1<mousebind button=\"A-Right\" action=\"Drag\">$ar</mousebind>|" "$d/rc.xml"
+
 # ---- recargar labwc (teclado, touchpad, cursor) ----
 [ $ok_rc = 1 ] && rec "$d/rc.xml"
 [ -n "${LABWC_PID:-}" ] && labwc --reconfigure 2>/dev/null

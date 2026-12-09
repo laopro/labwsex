@@ -78,13 +78,13 @@
     <context name="Frame">
       <mousebind button="W-Left" action="Press"><action name="None"/></mousebind>
       <mousebind button="W-Left" action="Drag"><action name="None"/></mousebind>
-      <mousebind button="A-Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
-      <mousebind button="A-Left" action="Drag"><action name="Move"/></mousebind>
-      <mousebind button="A-Left" action="DoubleClick"><action name="ToggleMaximize"/></mousebind>
+      <mousebind button="A-Left" action="Press"><action name="None"/></mousebind>
+      <mousebind button="A-Left" action="Drag"><action name="None"/></mousebind>
+      <mousebind button="A-Left" action="DoubleClick"><action name="None"/></mousebind>
       <mousebind button="W-Right" action="Press"><action name="None"/></mousebind>
       <mousebind button="W-Right" action="Drag"><action name="None"/></mousebind>
-      <mousebind button="A-Right" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
-      <mousebind button="A-Right" action="Drag"><action name="Resize"/></mousebind>
+      <mousebind button="A-Right" action="Press"><action name="None"/></mousebind>
+      <mousebind button="A-Right" action="Drag"><action name="None"/></mousebind>
     </context>
     <context name="Root">
       <mousebind button="Left" action="Press"><action name="Unfocus"/></mousebind>
