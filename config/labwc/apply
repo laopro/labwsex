@@ -92,6 +92,37 @@ if ! command -v plasmashell >/dev/null; then
   fi
 fi
 
+# ---- barra de titulo de las ventanas: alto, botones, iconos y texto a juego (Settings > Personalization) ----
+th=$(val appearance title_h 30); case $th in ''|*[!0-9]*) th=30 ;; esac
+[ "$th" -lt 20 ] && th=20; [ "$th" -gt 48 ] && th=48
+tw=$((th*19/12)); is=$((th/3)); [ "$is" -lt 8 ] && is=8; tpt=$(((th*10+15)/30)); [ "$tpt" -lt 8 ] && tpt=8
+setk window.button.height "$th"; setk window.button.width "$tw"
+sed -i '/<font place=/d' "$d/rc.xml"
+sed -i "s|^\( *<font><name>\([^<]*\)</name>.*</font>\)\$|\1\n    <font place=\"ActiveWindow\"><name>\2</name><size>$tpt</size></font>\n    <font place=\"InactiveWindow\"><name>\2</name><size>$tpt</size></font>|" "$d/rc.xml"
+od=$HOME/.themes/Win/openbox-3
+if [ -d "$od" ]; then
+  # iconos xbm (1 bit) al tamano que toca: minimizar, maximizar, restaurar y cerrar
+  awk -v s="$is" -v dir="$od" '
+    function px(x,y){ if(x>=0&&x<s&&y>=0&&y<s) g[x,y]=1 }
+    function rect(x0,y0,x1,y1,  x,y){ for(x=x0;x<=x1;x++){px(x,y0);px(x,y1)} for(y=y0;y<=y1;y++){px(x0,y);px(x1,y)} }
+    function out(n,  x,y,b,v,bytes,w){ w=int((s+7)/8); f=dir "/" n ".xbm"
+      printf "#define %s_width %d\n#define %s_height %d\nstatic unsigned char %s_bits[] = {\n  ", n,s,n,s,n > f
+      for(y=0;y<s;y++) for(b=0;b<w;b++){ v=0; for(x=0;x<8;x++) if(g[b*8+x,y]) v+=2^x
+        printf "0x%02x%s", v, (y==s-1&&b==w-1)?" };\n":", " > f }
+      close(f); delete g }
+    BEGIN{
+      for(x=0;x<s;x++) px(x,int(s/2)); out("iconify")
+      rect(0,0,s-1,s-1); out("max")
+      q=s-3; rect(0,2,q,s-1); for(x=2;x<s;x++) px(x,0); for(y=0;y<=q;y++) px(s-1,y); for(x=q;x<s;x++) px(x,q); px(2,1); out("max_toggled")
+      for(i=0;i<s;i++){ px(i,i); px(s-1-i,i) } out("close") }'
+  # cerrar en rojo al pasar el raton (activa e inactiva)
+  m=$((th/2)); a=$((tw/2-is/2)); z=$((tw/2+is/2)); y0=$((th/2-is/2)); y1=$((th/2+is/2))
+  for n in active inactive; do
+    printf '<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %s %s"><rect width="%s" height="%s" fill="#e81123"/><path d="M%s %sL%s %sM%s %sL%s %s" stroke="#fff" stroke-width="1.1" fill="none"/></svg>' \
+      "$tw" "$th" "$tw" "$th" "$tw" "$th" "$a" "$y0" "$z" "$y1" "$z" "$y0" "$a" "$y1" > "$od/close_hover-$n.svg"
+  done
+fi
+
 # ---- recargar labwc (teclado, touchpad, cursor) ----
 [ $ok_rc = 1 ] && rec "$d/rc.xml"
 [ -n "${LABWC_PID:-}" ] && labwc --reconfigure 2>/dev/null

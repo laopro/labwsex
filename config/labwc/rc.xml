@@ -6,6 +6,8 @@
     <cornerRadius>0</cornerRadius>
     <dropShadows>no</dropShadows>
     <font><name>Noto Sans</name><size>10</size></font>
+    <font place="ActiveWindow"><name>Noto Sans</name><size>10</size></font>
+    <font place="InactiveWindow"><name>Noto Sans</name><size>10</size></font>
     <titlebar><layout>icon:iconify,max,close</layout></titlebar>
   </theme>
   <desktops number="2"/>
