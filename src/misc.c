@@ -149,11 +149,34 @@ static const sd_bus_vtable SS_VT[] = {
     SD_BUS_METHOD("Inhibit", "ss", "u", m_inhibit, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("UnInhibit", "u", "", m_uninhibit, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_VTABLE_END};
+/* "Mostrar en la carpeta" de navegadores y descargas (FileManager1): sin esto DBus arranca Dolphin.
+ * Solo vive lo que vive la barra, asi que KDE no cambia. Se abre con el gestor de archivos predeterminado. */
+static int m_fm(sd_bus_message *m, void *u, sd_bus_error *e) {
+  bool items = !strcmp(sd_bus_message_get_member(m), "ShowItems"); /* archivos: se abre su carpeta */
+  char **uris = NULL;
+  if (sd_bus_message_read_strv(m, &uris) >= 0 && uris)
+    for (int i = 0; uris[i]; i++) {
+      char *s = items ? strrchr(uris[i], '/') : NULL;
+      if (s && s > uris[i] && s[-1] != '/') *s = 0;
+      if (!i) { const char *v[] = {"xdg-open", uris[0], NULL}; spawn(v, -1); }
+      free(uris[i]);
+    }
+  free(uris);
+  return sd_bus_reply_method_return(m, "");
+}
+static const sd_bus_vtable FM_VT[] = {
+    SD_BUS_VTABLE_START(0),
+    SD_BUS_METHOD("ShowFolders", "ass", "", m_fm, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("ShowItems", "ass", "", m_fm, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("ShowItemProperties", "ass", "", m_fm, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_VTABLE_END};
 static void screensaver_init(void) {
   if (!G.user) return;
   sd_bus_add_object_vtable(G.user, NULL, "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver", SS_VT, NULL);
   sd_bus_add_object_vtable(G.user, NULL, "/ScreenSaver", "org.freedesktop.ScreenSaver", SS_VT, NULL);
   sd_bus_request_name_async(G.user, NULL, "org.freedesktop.ScreenSaver", 0, NULL, NULL);
+  sd_bus_add_object_vtable(G.user, NULL, "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1", FM_VT, NULL);
+  sd_bus_request_name_async(G.user, NULL, "org.freedesktop.FileManager1", 0, NULL, NULL);
   sd_bus_match_signal(G.user, NULL, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameOwnerChanged", name_gone, NULL);
 }
 

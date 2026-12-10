@@ -890,14 +890,18 @@ static void clear_clip(GtkButton *b, gpointer u) {
 typedef struct { const char *title, *type; const char *const *all; } AppKind;
 static const char *const WEB[] = {"x-scheme-handler/http", "x-scheme-handler/https", "text/html", NULL};
 static const char *const DIRS[] = {"inode/directory", NULL};
-static const char *const TXT[] = {"text/plain", NULL};
+static const char *const TXT[] = {"text/plain", "text/markdown", "application/json", "application/x-yaml", "application/xml", "text/x-csrc",
+                                  "text/x-python", "text/x-shellscript", "application/x-shellscript", "text/x-log", "application/toml", NULL};
+static const char *const ARC[] = {"application/zip", "application/x-7z-compressed", "application/vnd.rar", "application/x-tar",
+                                  "application/x-compressed-tar", "application/x-xz-compressed-tar", "application/x-zstd-compressed-tar", NULL};
 static const char *const IMG[] = {"image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/svg+xml", NULL};
 static const char *const VID[] = {"video/mp4", "video/x-matroska", "video/webm", "video/quicktime", "video/x-msvideo", NULL};
 static const char *const AUD[] = {"audio/mpeg", "audio/flac", "audio/ogg", "audio/x-wav", "audio/mp4", NULL};
 static const char *const PDF[] = {"application/pdf", NULL};
 static const AppKind KINDS[] = {{"Web browser", "x-scheme-handler/https", WEB}, {"Files", "inode/directory", DIRS}, {"Text editor", "text/plain", TXT},
                                 {"Pictures", "image/png", IMG}, {"Videos", "video/mp4", VID}, {"Music", "audio/mpeg", AUD},
-                                {"PDF documents", "application/pdf", PDF}};
+                                {"PDF documents", "application/pdf", PDF},
+                                {"Compressed files", "application/zip", ARC}};
 static char *mime_path(void) { return g_build_filename(g_get_user_config_dir(), "labwc-mimeapps.list", NULL); }
 static void on_app(GtkAppChooserButton *b, const AppKind *k) {
   GAppInfo *a = gtk_app_chooser_get_app_info(GTK_APP_CHOOSER(b));

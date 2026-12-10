@@ -174,7 +174,7 @@ if [ -e "$CFG/labwc/environment" ]; then
     case $l in *=*) k=${l%%=*}; grep -q "^$k=" "$CFG/labwc/environment" || echo "$l" >> "$CFG/labwc/environment" ;; esac
   done < config/labwc/environment
 else put config/labwc/environment "$CFG/labwc/environment"; fi
-for f in themes/Win/openbox-3/* themes/Win/gtk-3.0/*; do put "$f" "$HOME/.themes/Win/${f#themes/Win/}"; done
+for f in themes/Win/openbox-3/* themes/Win/gtk-3.0/* themes/Win/gtk-4.0/*; do put "$f" "$HOME/.themes/Win/${f#themes/Win/}"; done
 for f in applications/*.desktop; do put "$f" "$DATA/applications/${f##*/}"; done
 [ -d extras/icons ] && { mkdir -p "$HOME/.icons"; cp -rn extras/icons/. "$HOME/.icons/"; }
 # comando para actualizar: labwsex update
