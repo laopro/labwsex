@@ -909,18 +909,27 @@ static void on_app(GtkAppChooserButton *b, const AppKind *k) {
   char *p = mime_path();
   GKeyFile *m = g_key_file_new();
   g_key_file_load_from_file(m, p, G_KEY_FILE_KEEP_COMMENTS, NULL);
-  for (int i = 0; k->all[i]; i++) {
+  GPtrArray *types = g_ptr_array_new();
+  for (int i = 0; k->all[i]; i++) g_ptr_array_add(types, (gpointer)k->all[i]);
+  /* fotos, videos, musica y texto: tambien todo lo demas de ese grupo que la app diga abrir */
+  const char *slash = strchr(k->type, '/'), **sup = g_app_info_get_supported_types(a);
+  if (sup && (g_str_has_prefix(k->type, "image/") || g_str_has_prefix(k->type, "video/") || g_str_has_prefix(k->type, "audio/") || g_str_has_prefix(k->type, "text/")))
+    for (int i = 0; sup[i]; i++)
+      if (!strncmp(sup[i], k->type, slash - k->type + 1) && strcmp(sup[i], "text/html")) g_ptr_array_add(types, (gpointer)sup[i]);
+  for (guint i = 0; i < types->len; i++) {
+    const char *type = g_ptr_array_index(types, i);
     /* el elegido primero; los anteriores quedan de respaldo */
-    char *old = g_key_file_get_string(m, "Default Applications", k->all[i], NULL), *v;
+    char *old = g_key_file_get_string(m, "Default Applications", type, NULL), *v;
     v = old && *old ? g_strdup_printf("%s;%s", g_app_info_get_id(a), old) : g_strdup(g_app_info_get_id(a));
     char **parts = g_strsplit(v, ";", -1);
     GString *s = g_string_new(NULL);
     GHashTable *seen = g_hash_table_new(g_str_hash, g_str_equal);
     for (int j = 0; parts[j]; j++)
       if (*parts[j] && !g_hash_table_contains(seen, parts[j])) { g_hash_table_add(seen, parts[j]); g_string_append_printf(s, "%s;", parts[j]); }
-    g_key_file_set_string(m, "Default Applications", k->all[i], s->str);
+    g_key_file_set_string(m, "Default Applications", type, s->str);
     g_hash_table_unref(seen); g_string_free(s, TRUE); g_strfreev(parts); g_free(old); g_free(v);
   }
+  g_ptr_array_free(types, TRUE);
   g_key_file_save_to_file(m, p, NULL);
   g_key_file_free(m); g_free(p); g_object_unref(a);
 }

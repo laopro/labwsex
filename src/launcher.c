@@ -15,7 +15,7 @@ enum { L_APPS = 1, L_POWER, L_SHUTDOWN, L_CLIP };
 
 typedef struct {
   char *id, *name, *generic, *exec, *icon, *keywords;
-  bool term;
+  bool term, setting; /* setting: una pagina de Settings, solo sale al buscar */
   int uses;
 } App;
 typedef struct {
@@ -136,6 +136,7 @@ static void load_desktop(const char *path, const char *id, const char *lang, con
     a->icon = icon; icon = NULL;
     a->keywords = kw; kw = NULL;
     a->term = term;
+    a->setting = false;
     a->uses = 0;
   }
   free(name); free(lname); free(lname2); free(gen); free(exec); free(icon); free(kw); free(only); free(not);
@@ -161,6 +162,38 @@ static char *counts_path(void) {
   free(base); free(dir);
   return p;
 }
+/* paginas de Settings en la busqueda del menu Inicio: {nombre, pagina, otras palabras (tambien en espanol)} */
+static void load_settings(void) {
+  static const char *const SET[][3] = {
+      {"Settings", "Personalization", "configuracion ajustes opciones"},
+      {"Accent color", "Personalization", "color acento tema theme apariencia personalizar"},
+      {"Wallpaper", "Personalization", "fondo de pantalla background lock screen bloqueo"},
+      {"Icons and mouse pointer", "Personalization", "iconos cursor puntero tema"},
+      {"Window title bar and text size", "Personalization", "barra de titulo tamano letra fuente font ventanas"},
+      {"Move windows with Alt", "Personalization", "mover ventanas arrastrar"},
+      {"Desktop icons", "Personalization", "iconos del escritorio papelera recycle bin"},
+      {"Taskbar", "Taskbar", "barra de tareas reloj clock bandeja tray bateria battery boton inicio"},
+      {"Keyboard", "Keyboard & mouse", "teclado idioma language layout distribucion"},
+      {"Mouse and touchpad", "Keyboard & mouse", "raton velocidad aceleracion scroll tap"},
+      {"Keyboard shortcuts", "Shortcuts", "atajos de teclado teclas keybinds"},
+      {"Start menu and Alt+Tab", "Start menu", "menu inicio cambiar de ventana"},
+      {"Power and sleep", "Power", "energia suspender apagar pantalla bloquear bateria"},
+      {"Display", "Display", "pantalla monitor resolucion escala scale refresh hz brillo"},
+      {"Notifications", "Notifications", "notificaciones no molestar do not disturb"},
+      {"Clipboard history", "Clipboard", "portapapeles historial copiar pegar"},
+      {"Default apps", "Default apps", "aplicaciones predeterminadas por defecto navegador browser abrir con"},
+      {"Updates and memory", "About", "actualizar version acerca de ram"},
+  };
+  for (size_t i = 0; i < sizeof SET / sizeof *SET; i++) {
+    L.apps = realloc(L.apps, (L.napps + 1) * sizeof *L.apps);
+    App *a = &L.apps[L.napps++];
+    char id[32], exec[128];
+    snprintf(id, sizeof id, "cfg:%zu", i);
+    snprintf(exec, sizeof exec, "\"$HOME\"/.config/labwc/bin/labwc-settings '%s'", SET[i][1]);
+    *a = (App){.id = strdup(id), .name = strdup(SET[i][0]), .generic = strdup("Settings"), .exec = strdup(exec),
+               .icon = strdup("preferences-system"), .keywords = strdup(SET[i][2]), .setting = true};
+  }
+}
 static void load_apps(void) {
   const char *lc = getenv("LC_MESSAGES");
   if (!lc || !*lc) lc = getenv("LC_ALL");
@@ -185,6 +218,7 @@ static void load_apps(void) {
     snprintf(p, sizeof p, "%s/applications", t);
     scan_dir(p, lang, lang2);
   }
+  load_settings();
   /* veces que se abrio cada app: las mas usadas salen primero */
   char *cp = counts_path(), *s = read_file(cp, NULL);
   char *sv3;
@@ -211,19 +245,20 @@ static void save_use(App *a) {
 static bool ci_starts(const char *s, const char *q) { return s && !strncasecmp(s, q, strlen(q)); }
 static bool ci_has(const char *s, const char *q) { return s && strcasestr(s, q); }
 static int app_score(App *a) {
-  if (!L.q[0]) return 1;
+  if (!L.q[0]) return a->setting ? 0 : 1;
   if (ci_starts(a->name, L.q)) return 100;
   for (const char *p = a->name; p && *p; p++) /* inicio de una palabra */
     if ((p == a->name || p[-1] == ' ' || p[-1] == '-') && ci_starts(p, L.q)) return 80;
   if (ci_has(a->name, L.q)) return 60;
   if (ci_has(a->generic, L.q) || ci_has(a->keywords, L.q)) return 40;
-  if (ci_has(a->exec, L.q)) return 20;
+  if (!a->setting && ci_has(a->exec, L.q)) return 20;
   return 0;
 }
 static int cmp_app(const void *x, const void *y) {
   App *a = &L.apps[*(const int *)x], *b = &L.apps[*(const int *)y];
   int sa = app_score(a), sb = app_score(b);
   if (sa != sb) return sb - sa;
+  if (a->setting != b->setting) return a->setting - b->setting; /* a igual coincidencia, primero las apps */
   if (S.menu_frequent && a->uses != b->uses) return b->uses - a->uses;
   return strcasecmp(a->name, b->name);
 }
