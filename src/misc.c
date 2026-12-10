@@ -325,6 +325,7 @@ static void screens_power(bool on) {
   }
   wl_display_flush(G.dpy);
 }
+bool screens_off(void) { return nopw > 0; }
 static void scr_idled(void *d, struct ext_idle_notification_v1 *n) { screens_power(false); }
 static void scr_resumed(void *d, struct ext_idle_notification_v1 *n) { screens_power(true); }
 static const struct ext_idle_notification_v1_listener SCR_EV = {scr_idled, scr_resumed};

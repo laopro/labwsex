@@ -35,6 +35,7 @@ typedef struct Win {
   bool chg;    /* cambio algo mas que el titulo desde el ultimo "done" */
 } Win;
 static struct wl_list wins;
+static bool on_battery; /* lo pone bar_refresh_battery */
 static Win *last_min, *last_lost; /* la ultima ventana que se minimizo estando activa: Win+Flecha arriba la trae de vuelta */
 static uint64_t min_ms;
 static uint64_t mono_ms(void);
@@ -721,6 +722,7 @@ static int title_fire(sd_event_source *s, uint64_t t, void *u) {
 }
 static void t_done(void *d, struct zwlr_foreign_toplevel_handle_v1 *h) {
   Win *w = d;
+  if (!w->chg && !S.task_labels) return; /* solo iconos: el titulo no se ve, no repintar */
   uint64_t now = mono_ms();
   if (w->chg || now - title_ms >= 2000) { w->chg = false; title_ms = now; bar_dirty_all(); return; }
   if (!title_t) title_t = timer_after(2000 - (now - title_ms), title_fire, NULL);
@@ -882,6 +884,7 @@ void bar_refresh_battery(void) {
           snprintf(bat_pct_s, sizeof bat_pct_s, "%d%%", c);
           low = !chg && c <= MAX(S.bat_low, 15);
           battery_warn(c, chg);
+          on_battery = st && !strcmp(st, "Discharging");
           found = true;
         }
         free(cap); free(st);
@@ -1180,6 +1183,7 @@ static char meter_tip[3][64]; /* el valor exacto, para el globo al pasar el rato
 static void tip_update(void);
 static void tip_hide(void);
 static sd_event_source *meter_t;
+
 static unsigned long long cpu_busy, cpu_all, net_bytes;
 static uint64_t net_ms;
 static unsigned long long read_ull(const char *s, const char *key) {
@@ -1252,8 +1256,13 @@ static int meter_fire(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_unref(s);
   meter_t = NULL;
   if (!S.meter[0] && !S.meter[1] && !S.meter[2]) return 0;
-  meter_sample();
-  meter_t = timer_after(2000, meter_fire, NULL);
+  /* nadie las ve con la pantalla apagada o algo a pantalla completa: no leer ni repintar. Con bateria, cada 5 s */
+  bool hidden = screens_off();
+  Win *w;
+  wl_list_for_each(w, &wins, link) if (w->full && w->active && !w->min) hidden = true;
+  if (!hidden) meter_sample();
+  meter_t = timer_after(hidden ? 10000 : on_battery ? 5000 : 2000, meter_fire, NULL);
+  sd_event_source_set_time_accuracy(meter_t, 500000); /* puede llegar 0.5 s tarde: se junta con otros despertares */
   return 0;
 }
 void bar_meters_changed(void) {

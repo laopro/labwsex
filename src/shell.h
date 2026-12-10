@@ -232,6 +232,7 @@ void bar_dnd_motion(Surf *bar, int x, int y); /* arrastre de archivos sobre la b
 void bar_dnd_end(void);
 void bar_key(const char *what);
 void bar_meters_changed(void);
+bool screens_off(void); /* apagadas por inactividad */
 bool taskbar_pinned(const char *desktop_id); /* "firefox.desktop" */
 void taskbar_pin(const char *desktop_id, bool on);
 bool menu_is_open(void);
