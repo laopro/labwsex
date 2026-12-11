@@ -601,7 +601,8 @@ void notify_local(const char *icon, const char *summary, const char *body) {
 static int take_name(sd_event_source *src, uint64_t t, void *u) {
   static int tries;
   if (src) sd_event_source_unref(src);
-  if (sd_bus_request_name(G.user, "org.freedesktop.Notifications", 0) >= 0 || ++tries > 5) return 0;
+  /* en la cola: en cuanto el otro suelte el nombre (se cierra o lo cerramos) pasa a ser nuestro solo */
+  if (sd_bus_request_name(G.user, "org.freedesktop.Notifications", SD_BUS_NAME_QUEUE) > 0 || ++tries > 5) return 0;
   uint32_t pid = 0;
   sd_bus_message *r = NULL;
   if (sd_bus_call_method(G.user, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixProcessID", NULL, &r, "s",
@@ -613,7 +614,7 @@ static int take_name(sd_event_source *src, uint64_t t, void *u) {
     snprintf(p, sizeof p, "/proc/%u/comm", pid);
     FILE *f = fopen(p, "re");
     if (f) { if (fgets(comm, sizeof comm, f)) comm[strcspn(comm, "\n")] = 0; fclose(f); }
-    if (!strcmp(comm, "mako") || strstr(comm, "plasma") || strstr(comm, "notif") || !strcmp(comm, "dunst") || !strcmp(comm, "swaync")) kill(pid, SIGTERM);
+    if (!strcmp(comm, "mako") || strstr(comm, "plasma") || strstr(comm, "notif") || !strcmp(comm, "dunst") || !strcmp(comm, "swaync") || !strcmp(comm, "fnott")) kill(pid, SIGTERM);
   }
   timer_after(400, take_name, NULL);
   return 0;
