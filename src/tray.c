@@ -201,6 +201,8 @@ static int item_signal(sd_bus_message *m, void *u, sd_bus_error *e) {
 }
 
 /* ---------- watcher ---------- */
+/* sin esta respuesta, si D-Bus rechaza la regla sd-bus cierra TODA la conexion (avisos, bandeja...) */
+static int match_ok(sd_bus_message *m, void *u, sd_bus_error *e) { return 0; }
 static void add_item(const char *bus, const char *path) {
   char *key;
   if (asprintf(&key, "%s%s", bus, path) < 0) return;
@@ -212,7 +214,7 @@ static void add_item(const char *bus, const char *path) {
   while (*tail) tail = &(*tail)->next;
   *tail = it;
   nitems++;
-  sd_bus_match_signal_async(G.user, &it->sig, bus, path, NULL, NULL, item_signal, NULL, it);
+  sd_bus_match_signal_async(G.user, &it->sig, bus, path, NULL, NULL, item_signal, match_ok, it);
   fetch(it);
   sd_bus_emit_signal(G.user, "/StatusNotifierWatcher", WATCHER, "StatusNotifierItemRegistered", "s", key);
 }

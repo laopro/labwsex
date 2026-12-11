@@ -862,8 +862,10 @@ int main(void) {
   if (!G.comp || !G.shm || !G.layer || !G.wm) { fprintf(stderr, "labwc-shell: compositor without layer-shell\n"); return 1; }
   settings_load();
   draw_init();
-  if (sd_bus_open_user(&G.user) >= 0) sd_bus_attach_event(G.user, G.ev, 0);
-  if (sd_bus_open_system(&G.sys) >= 0) sd_bus_attach_event(G.sys, G.ev, 0);
+  /* si una conexion D-Bus se pierde, salir con error: el vigilante reabre todo en 1 s (avisos, bandeja, bloqueo...)
+   * en vez de seguir vivo sin ellos y que D-Bus abra mako u otro en su lugar */
+  if (sd_bus_open_user(&G.user) >= 0) { sd_bus_attach_event(G.user, G.ev, 0); sd_bus_set_exit_on_disconnect(G.user, 1); }
+  if (sd_bus_open_system(&G.sys) >= 0) { sd_bus_attach_event(G.sys, G.ev, 0); sd_bus_set_exit_on_disconnect(G.sys, 1); }
 
   if (G.ddm && G.seat) wl_data_device_add_listener(wl_data_device_manager_get_data_device(G.ddm, G.seat), &DD_EV, NULL);
   tasks_init();
