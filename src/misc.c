@@ -79,6 +79,8 @@ void wall_create(Output *o) {
   if (G.vp) f->data = wp_viewporter_get_viewport(G.vp, f->s);
   wl_surface_commit(f->s);
 }
+/* sin respuesta propia, sd-bus cierra TODA la conexion si otro (Thunar, KDE) ya tiene el nombre */
+static int name_reply(sd_bus_message *m, void *u, sd_bus_error *e) { return 0; }
 void wall_reload(void) {
   Output *o;
   wl_list_for_each(o, &G.outputs, link) if (o->wall.configured) wall_draw(&o->wall);
@@ -176,9 +178,9 @@ static void screensaver_init(void) {
   if (!G.user) return;
   sd_bus_add_object_vtable(G.user, NULL, "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver", SS_VT, NULL);
   sd_bus_add_object_vtable(G.user, NULL, "/ScreenSaver", "org.freedesktop.ScreenSaver", SS_VT, NULL);
-  sd_bus_request_name_async(G.user, NULL, "org.freedesktop.ScreenSaver", 0, NULL, NULL);
+  sd_bus_request_name_async(G.user, NULL, "org.freedesktop.ScreenSaver", SD_BUS_NAME_QUEUE, name_reply, NULL);
   sd_bus_add_object_vtable(G.user, NULL, "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1", FM_VT, NULL);
-  sd_bus_request_name_async(G.user, NULL, "org.freedesktop.FileManager1", 0, NULL, NULL);
+  sd_bus_request_name_async(G.user, NULL, "org.freedesktop.FileManager1", SD_BUS_NAME_QUEUE, name_reply, NULL);
   sd_bus_match_signal(G.user, NULL, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameOwnerChanged", name_gone, NULL);
 }
 
