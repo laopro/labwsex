@@ -1,6 +1,6 @@
 #!/bin/sh
-# Abre el gestor de archivos mas ligero que este instalado
-for fm in pcmanfm pcmanfm-qt thunar nemo nautilus dolphin; do
+# Abre Thunar o, si no esta, el gestor de archivos mas ligero que este instalado
+for fm in thunar pcmanfm pcmanfm-qt nemo nautilus dolphin; do
   command -v $fm >/dev/null || continue
   case $fm in pcmanfm) exec pcmanfm -n "$@" ;; pcmanfm-qt) exec pcmanfm-qt -n "$@" ;; *) exec $fm "$@" ;; esac
 done

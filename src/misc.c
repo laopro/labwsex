@@ -1,7 +1,9 @@
 /* Fondo de pantalla, bloqueo/suspension por inactividad y guardado del portapapeles */
 #include "shell.h"
 #include "wlr-output-power.h"
+#include <ctype.h>
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <malloc.h>
 #include <sys/mman.h>
@@ -476,7 +478,7 @@ static void d_selection(void *d, struct ext_data_control_device_v1 *dv, struct e
     return;
   }
   if (restore_timer) { sd_event_source_disable_unref(restore_timer); restore_timer = NULL; }
-  if (has(f, MARK)) return; /* nuestra propia copia: ya esta en el historial */
+  if (has(f, MARK) || !cliphist) return; /* nuestra propia copia: ya esta en el historial */
   const char *mime = pick(f);
   if (!mime) { *last_id = 0; return; } /* contrasena u otra cosa: no ofrecer nada viejo en su lugar */
   int p[2];
@@ -510,7 +512,149 @@ static char *which(const char *name) {
   return r;
 }
 void clip_init(void) {
-  if (!G.dctl || !G.seat || !(cliphist = which("cliphist"))) return;
+  if (!G.dctl || !G.seat) return;
+  cliphist = which("cliphist"); /* sin cliphist no hay historial, pero copiar archivos del escritorio sigue sirviendo */
   dev = ext_data_control_manager_v1_get_data_device(G.dctl, G.seat);
   ext_data_control_device_v1_add_listener(dev, &DEV_EV, NULL);
+}
+
+/* ---------- archivos del escritorio: Ctrl+C / Ctrl+X / Ctrl+V, como cualquier gestor de archivos ---------- */
+typedef struct { char *gnome, *uris, *text; bool cut; } FileClip;
+static void fsrc_send(void *d, struct ext_data_control_source_v1 *src, const char *mime, int fd) {
+  FileClip *c = d;
+  const char *s = !strcmp(mime, "x-special/gnome-copied-files") ? c->gnome : !strcmp(mime, "text/uri-list") ? c->uris
+                : !strcmp(mime, "application/x-kde-cutselection") ? (c->cut ? "1" : "0") : !strcmp(mime, MARK) ? "" : c->text;
+  for (size_t n = strlen(s); n;) {
+    ssize_t w = write(fd, s, n);
+    if (w <= 0) break;
+    s += w; n -= w;
+  }
+  close(fd);
+}
+static void fsrc_cancelled(void *d, struct ext_data_control_source_v1 *src) {
+  FileClip *c = d;
+  free(c->gnome); free(c->uris); free(c->text); free(c);
+  ext_data_control_source_v1_destroy(src);
+}
+static const struct ext_data_control_source_v1_listener FSRC_EV = {fsrc_send, fsrc_cancelled};
+static void cat(char **s, size_t *n, const char *a, size_t k) {
+  *s = realloc(*s, *n + k + 1);
+  memcpy(*s + *n, a, k);
+  *n += k;
+  (*s)[*n] = 0;
+}
+void clip_files(char *const *paths, int n, bool cut) {
+  if (!dev || !n) return;
+  FileClip *c = calloc(1, sizeof *c);
+  size_t gl = 0, ul = 0, tl = 0;
+  c->cut = cut;
+  cat(&c->gnome, &gl, cut ? "cut" : "copy", cut ? 3 : 4);
+  for (int i = 0; i < n; i++) {
+    char u[4096 * 3 + 8] = "file://";
+    size_t k = 7;
+    for (const unsigned char *p = (const unsigned char *)paths[i]; *p && k < sizeof u - 4; p++)
+      if (isalnum(*p) || strchr("/-._~", *p)) u[k++] = *p;
+      else k += sprintf(u + k, "%%%02X", *p);
+    cat(&c->gnome, &gl, "\n", 1); cat(&c->gnome, &gl, u, k);
+    cat(&c->uris, &ul, u, k); cat(&c->uris, &ul, "\r\n", 2);
+    if (i) cat(&c->text, &tl, "\n", 1);
+    cat(&c->text, &tl, paths[i], strlen(paths[i]));
+  }
+  struct ext_data_control_source_v1 *src = ext_data_control_manager_v1_create_data_source(G.dctl);
+  ext_data_control_source_v1_add_listener(src, &FSRC_EV, c);
+  static const char *const T[] = {"x-special/gnome-copied-files", "text/uri-list", "application/x-kde-cutselection",
+                                  "text/plain;charset=utf-8", "text/plain", "UTF8_STRING", MARK, NULL};
+  for (int i = 0; T[i]; i++) if (cut || i != 2) ext_data_control_source_v1_offer(src, T[i]);
+  ext_data_control_device_v1_set_selection(dev, src);
+  if (restore_timer) { sd_event_source_disable_unref(restore_timer); restore_timer = NULL; }
+}
+
+/* pegar: se lee la lista de archivos del portapapeles y se copian (o mueven, si eran cortados) a la carpeta */
+typedef struct { char *dir, *buf; size_t n; bool gnome; } Paste;
+static int hexv(int c) { return isdigit(c) ? c - '0' : isxdigit(c) ? (tolower(c) - 'a' + 10) : -1; }
+static char *uri_path(const char *u, size_t len) { /* file:///a%20b -> /a b */
+  if (len < 8 || strncmp(u, "file://", 7)) return NULL;
+  u += 7; len -= 7;
+  const char *sl = memchr(u, '/', len); /* file://host/ruta */
+  if (!sl) return NULL;
+  len -= sl - u; u = sl;
+  char *r = malloc(len + 1), *o = r;
+  for (size_t i = 0; i < len; i++)
+    if (u[i] == '%' && i + 2 < len && hexv(u[i + 1]) >= 0 && hexv(u[i + 2]) >= 0) { *o++ = hexv(u[i + 1]) * 16 + hexv(u[i + 2]); i += 2; }
+    else *o++ = u[i];
+  *o = 0;
+  return r;
+}
+static char *free_name(const char *dir, const char *base, bool same) { /* como Windows: "a - Copy.txt", "a - Copy (2).txt" */
+  char *p = path_join(dir, base);
+  if (!same && access(p, F_OK)) return p;
+  const char *dot = strrchr(base, '.');
+  int stem = dot && dot != base ? (int)(dot - base) : (int)strlen(base);
+  for (int i = 1; i < 1000; i++) {
+    char nm[512];
+    if (i == 1) snprintf(nm, sizeof nm, "%.*s - Copy%s", stem, base, base + stem);
+    else snprintf(nm, sizeof nm, "%.*s - Copy (%d)%s", stem, base, i, base + stem);
+    free(p);
+    p = path_join(dir, nm);
+    if (access(p, F_OK)) return p;
+  }
+  free(p);
+  return NULL;
+}
+static void paste_do(Paste *P) {
+  char *s = P->buf ? P->buf : (char *)"";
+  bool cut = false;
+  if (P->gnome) { cut = !strncmp(s, "cut", 3); s += strcspn(s, "\n"); }
+  const char **v = calloc(8, sizeof *v);
+  char **own = NULL;
+  int n = 0, cap = 8, no = 0;
+  v[n++] = "/bin/sh"; v[n++] = "-c";
+  v[n++] = "op=$1; shift; while [ $# -gt 1 ]; do if [ \"$op\" = mv ]; then mv -n -- \"$1\" \"$2\"; else cp -a -- \"$1\" \"$2\"; fi; shift 2; done";
+  v[n++] = "sh"; v[n++] = cut ? "mv" : "cp";
+  for (char *ln = s; *ln;) {
+    size_t k = strcspn(ln, "\r\n");
+    char *src = uri_path(ln, k);
+    ln += k; ln += strspn(ln, "\r\n");
+    if (!src) continue;
+    const char *base = strrchr(src, '/');
+    base = base && base[1] ? base + 1 : NULL;
+    char *par = base ? strndup(src, base - 1 - src) : NULL;
+    bool same = par && !strcmp(*par ? par : "/", P->dir);
+    free(par);
+    char *dst = base && !(cut && same) ? free_name(P->dir, base, same) : NULL;
+    size_t sl = strlen(src);
+    if (!dst || (!strncmp(P->dir, src, sl) && (P->dir[sl] == '/' || !P->dir[sl]))) { free(src); free(dst); continue; } /* en si misma */
+    if (n + 3 > cap) v = realloc(v, (cap *= 2) * sizeof *v);
+    own = realloc(own, (no + 2) * sizeof *own);
+    v[n++] = own[no++] = src; v[n++] = own[no++] = dst;
+  }
+  v[n] = NULL;
+  if (no) spawn(v, -1);
+  for (int i = 0; i < no; i++) free(own[i]);
+  free(own); free(v);
+}
+static int paste_read(sd_event_source *es, int fd, uint32_t ev, void *u) {
+  Paste *P = u;
+  char b[4096];
+  ssize_t k = read(fd, b, sizeof b);
+  if (k > 0 && P->n < (1 << 20)) { cat(&P->buf, &P->n, b, k); return 0; }
+  if (k < 0 && errno == EAGAIN) return 0;
+  paste_do(P);
+  sd_event_source_disable_unref(es);
+  close(fd);
+  free(P->buf); free(P->dir); free(P);
+  return 0;
+}
+bool clip_has_files(void) { return current && (has(current, "x-special/gnome-copied-files") || has(current, "text/uri-list")); }
+void clip_paste_files(const char *dir) {
+  if (!clip_has_files()) return;
+  bool g = has(current, "x-special/gnome-copied-files");
+  int p[2];
+  if (pipe2(p, O_CLOEXEC | O_NONBLOCK)) return;
+  ext_data_control_offer_v1_receive(current->o, g ? "x-special/gnome-copied-files" : "text/uri-list", p[1]);
+  wl_display_flush(G.dpy);
+  close(p[1]);
+  Paste *P = calloc(1, sizeof *P);
+  P->dir = strdup(dir); P->gnome = g;
+  sd_event_add_io(G.ev, NULL, p[0], EPOLLIN, paste_read, P);
 }

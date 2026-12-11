@@ -3,7 +3,7 @@
  * resto del escritorio siguen llegando a labwc (su menu) y no hay un buffer del tamano de la pantalla.
  * La carpeta solo se vuelve a leer cuando cambia (inotify): quieto no gasta nada.
  * Clic: seleccionar (Ctrl+clic: varios). Doble clic o Enter: abrir. Arrastrar: mover (sobre una carpeta: meterlo; sobre
- * la Papelera: borrarlo). Supr: a la Papelera. F2: cambiar nombre. Clic derecho: menu. */
+ * la Papelera: borrarlo). Supr: a la Papelera. F2: cambiar nombre. Ctrl+C/X/V: copiar, cortar, pegar. Clic derecho: menu. */
 #include "shell.h"
 #include <xkbcommon/xkbcommon-keysyms.h>
 #include <dirent.h>
@@ -409,6 +409,15 @@ static void trash_selected(void) {
   for (int i = 0; i < k; i++) free(paths[i]);
   free(paths); free(v);
 }
+/* Ctrl+C / Ctrl+X: los seleccionados al portapapeles, para pegarlos en cualquier gestor de archivos o en otra carpeta */
+static void copy_selected(bool cut) {
+  char **v = calloc(D.n + 1, sizeof *v);
+  int k = 0;
+  for (int i = 0; i < D.n; i++) if (D.it[i]->sel && D.it[i]->file) v[k++] = item_path(D.it[i]);
+  clip_files(v, k, cut);
+  for (int i = 0; i < k; i++) free(v[i]);
+  free(v);
+}
 static void select_only(Item *t) {
   for (int i = 0; i < D.n; i++) {
     Item *x = D.it[i];
@@ -612,7 +621,7 @@ static void rename_key(uint32_t sym, const char *u) {
 }
 
 /* ---------- raton ---------- */
-enum { DM_OPEN = 1, DM_DELETE, DM_RENAME, DM_EMPTY };
+enum { DM_OPEN = 1, DM_DELETE, DM_RENAME, DM_EMPTY, DM_CUT, DM_COPY };
 static void menu_pick(int id, void *data) {
   Item *t = data;
   bool alive = false;
@@ -621,15 +630,19 @@ static void menu_pick(int id, void *data) {
   if (id == DM_OPEN) { for (int i = 0; i < D.n; i++) if (D.it[i]->sel) item_open(D.it[i]); }
   else if (id == DM_DELETE) trash_selected();
   else if (id == DM_RENAME) rename_start(t);
+  else if (id == DM_CUT || id == DM_COPY) copy_selected(id == DM_CUT);
   else if (id == DM_EMPTY) { const char *v[] = {"gio", "trash", "--empty", NULL}; spawn(v, -1); }
 }
 static void item_menu(Item *t, int x, int y) {
-  MItem *m = calloc(4, sizeof *m);
+  MItem *m = calloc(7, sizeof *m);
   int n = 0;
   m[n++] = (MItem){strdup("Open"), DM_OPEN, true};
   m[n++] = (MItem){strdup(""), 0, false, true};
   if (!t->file) m[n++] = (MItem){strdup("Empty Recycle Bin"), DM_EMPTY, D.trash_full};
   else {
+    m[n++] = (MItem){strdup("Cut"), DM_CUT, true};
+    m[n++] = (MItem){strdup("Copy"), DM_COPY, true};
+    m[n++] = (MItem){strdup(""), 0, false, true};
     m[n++] = (MItem){strdup("Delete"), DM_DELETE, true};
     m[n++] = (MItem){strdup("Rename"), DM_RENAME, true};
   }
@@ -743,8 +756,10 @@ static void dmenu_free(void *d) {
   for (int i = 0; i < m->n; i++) free(m->cmd[i]);
   free(m->cmd); free(m);
 }
+#define DM_PASTE 10000
 static void dmenu_pick(int id, void *d) {
   DMenu *m = d;
+  if (id == DM_PASTE) { clip_paste_files(D.dir); return; }
   if (id > 0 && id <= m->n && m->cmd[id - 1]) spawn_sh(m->cmd[id - 1]);
 }
 static void desk_menu(int x, int y) {
@@ -757,6 +772,7 @@ static void desk_menu(int x, int y) {
   int n = 0, depth = 0;
   DMenu *m = calloc(1, sizeof *m);
   char *label = NULL;
+  bool paste = false;
   for (char *t = r ? strchr(r + 1, '<') : NULL; t && depth >= 0; t = strchr(t + 1, '<')) {
     char *e = strchr(t, '>');
     if (!e) break;
@@ -767,7 +783,15 @@ static void desk_menu(int x, int y) {
       char *l = xml_attr(t, e, "label");
       it[n++] = (MItem){l ? l : strdup(""), 0, true, .indent = depth, .submenu = true};
       depth++;
-    } else if (!strncmp(t, "<separator", 10)) it[n++] = (MItem){strdup(""), 0, false, true};
+    } else if (!strncmp(t, "<separator", 10)) {
+      it[n++] = (MItem){strdup(""), 0, false, true};
+      if (!depth && !paste) { /* como Windows: Pegar despues de lo primero del menu */
+        paste = true;
+        it = realloc(it, (n + 2) * sizeof *it);
+        it[n++] = (MItem){strdup("Paste"), DM_PASTE, clip_has_files()};
+        it[n++] = (MItem){strdup(""), 0, false, true};
+      }
+    }
     else if (!strncmp(t, "<item", 5)) { free(label); label = xml_attr(t, e, "label"); }
     else if (!strncmp(t, "<action", 7) && label) {
       char *nm = xml_attr(t, e, "name"), *cmd = nm && !strcmp(nm, "Execute") ? xml_attr(t, e, "command") : NULL;
@@ -864,6 +888,8 @@ bool desk_key(uint32_t sym, const char *u) {
   else if (sym == XKB_KEY_Delete) trash_selected();
   else if (sym == XKB_KEY_F2) { for (int i = 0; i < D.n; i++) if (D.it[i]->sel) { rename_start(D.it[i]); break; } }
   else if (sym == XKB_KEY_Escape) select_only(NULL);
+  else if (kb_ctrl() && (sym == XKB_KEY_c || sym == XKB_KEY_C || sym == XKB_KEY_x || sym == XKB_KEY_X)) copy_selected(sym == XKB_KEY_x || sym == XKB_KEY_X);
+  else if (kb_ctrl() && (sym == XKB_KEY_v || sym == XKB_KEY_V)) clip_paste_files(D.dir);
   else if (kb_ctrl() && (sym == XKB_KEY_a || sym == XKB_KEY_A)) for (int i = 0; i < D.n; i++) { D.it[i]->sel = true; if (D.it[i]->surf.s) surf_dirty(&D.it[i]->surf); }
   else if (sym == XKB_KEY_Left) move_sel(-1, 0);
   else if (sym == XKB_KEY_Right) move_sel(1, 0);
@@ -918,6 +944,7 @@ void desk_command(const char *what) {
     for (int i = 0; i < 4; i++) if (!strcmp(what + 5, by[i])) desk_sort(i);
     return;
   }
+  if (!strcmp(what, "paste")) { clip_paste_files(D.dir); return; }
   bool folder = !strcmp(what, "new-folder");
   if (!folder && strcmp(what, "new-text")) return;
   char name[96], *p = NULL;

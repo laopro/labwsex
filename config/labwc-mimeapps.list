@@ -1,5 +1,5 @@
 [Default Applications]
-inode/directory=pcmanfm.desktop;pcmanfm-qt.desktop;
+inode/directory=thunar.desktop;pcmanfm.desktop;pcmanfm-qt.desktop;
 text/plain=l3afpad.desktop;featherpad.desktop;
 application/pdf=org.pwmt.zathura-pdf-mupdf.desktop;org.pwmt.zathura.desktop;
 image/png=swayimg.desktop;imv.desktop;

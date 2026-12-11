@@ -311,6 +311,9 @@ void wall_create(Output *o);
 void wall_reload(void);
 void idle_init(void);
 void clip_init(void);
+void clip_files(char *const *paths, int n, bool cut);
+bool clip_has_files(void);
+void clip_paste_files(const char *dir);
 void idle_reload(void);
 
 /* desk.c: iconos del escritorio */
