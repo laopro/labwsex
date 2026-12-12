@@ -34,11 +34,13 @@ typedef struct Win {
   bool ontop;  /* puesta "siempre encima" desde la barra (labwc no lo informa) */
   bool chg;    /* cambio algo mas que el titulo desde el ultimo "done" */
   uint64_t act_ms, act_prev; /* cuando se activo: Alt+Tab desde el escritorio vuelve a la ultima usada */
-  uint64_t unmin_ms;         /* cuando dejo de estar minimizada (labwc lo avisa antes de activarla) */
 } Win;
 static struct wl_list wins;
 static bool on_battery; /* lo pone bar_refresh_battery */
-static Win *desk_pick; static uint64_t desk_pick_ms, none_ms; static bool desk_pick_min; /* Alt+Tab desde el escritorio */
+/* Mostrar escritorio (Win+D) recuerda que oculto (Win.hidden). Alt+Tab desde el escritorio: al elegir una ventana vuelven
+ * tambien las demas detras, como Windows. marks_dead: alguien activo una ventana a mano (las marcas ya no valen) */
+static bool desk_restore; static uint64_t desk_restore_ms, marks_dead_ms, none_ms, from_desk_ms; static Win *from_desk;
+static void restore_hidden(Win *front);
 static Win *last_min, *last_lost; /* la ultima ventana que se minimizo estando activa: Win+Flecha arriba la trae de vuelta */
 static uint64_t min_ms;
 static uint64_t mono_ms(void);
@@ -637,23 +639,33 @@ static void empty_menu(Surf *bar, int x) { /* clic derecho en una parte vacia de
   it[n++] = MI("Taskbar settings", X_TASKBAR);
   menu_show(bar, x, 1, it, n, x_action, NULL, NULL);
 }
+static void marks_clear(void) { Win *w; wl_list_for_each(w, &wins, link) w->hidden = 0; marks_dead_ms = 0; desk_restore = false; }
+/* devolver las que oculto Win+D, la mas vieja primero (cada una sale al frente al restaurarse), y front al final arriba */
+static void restore_hidden(Win *front) {
+  for (;;) {
+    Win *w, *p = NULL;
+    wl_list_for_each(w, &wins, link) if (w->hidden && w != front && (!p || w->act_ms < p->act_ms)) p = w;
+    if (!p) break;
+    p->hidden = 0;
+    if (p->min) zwlr_foreign_toplevel_handle_v1_unset_minimized(p->h);
+  }
+  marks_clear();
+  if (front) activate(front);
+}
 static void show_desktop(void) {
   panel("close");
   Win *w, *front = NULL;
   bool any = false;
+  if (marks_dead_ms) marks_clear(); /* se abrio otra ventana despues: esto ya es otro "mostrar escritorio" */
   wl_list_for_each(w, &wins, link) any |= !w->min;
-  if (any) { /* minimizar todo y recordar que estaba a la vista */
-    wl_list_for_each(w, &wins, link) {
-      w->hidden = w->min ? 0 : w->active ? 2 : 1;
-      if (w->hidden) zwlr_foreign_toplevel_handle_v1_set_minimized(w->h);
-    }
+  if (any) { /* minimizar todo y recordar que estaba a la vista; la activa al final para no revolver el orden */
+    wl_list_for_each(w, &wins, link) w->hidden = w->min ? 0 : w->active ? 2 : 1;
+    wl_list_for_each(w, &wins, link) if (w->hidden == 1) zwlr_foreign_toplevel_handle_v1_set_minimized(w->h);
+    wl_list_for_each(w, &wins, link) if (w->hidden == 2) zwlr_foreign_toplevel_handle_v1_set_minimized(w->h);
   } else { /* segunda pulsacion: devolverlas */
-    wl_list_for_each(w, &wins, link) {
-      if (w->hidden == 2) front = w;
-      else if (w->hidden) zwlr_foreign_toplevel_handle_v1_unset_minimized(w->h);
-      w->hidden = 0;
-    }
-    if (front) activate(front);
+    wl_list_for_each(w, &wins, link) if (w->hidden == 2) front = w;
+    if (!front) { uint64_t t = 0; wl_list_for_each(w, &wins, link) if (w->hidden && w->act_ms >= t) { t = w->act_ms; front = w; } }
+    restore_hidden(front);
   }
 }
 
@@ -693,15 +705,16 @@ static void t_state(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct w
   }
   if (was_active && !w->active) last_lost = w;
   /* la ultima usada: un enfoque de paso (labwc enfoca otra justo al minimizar o mostrar el escritorio) no cuenta */
-  if (was_min && !w->min) w->unmin_ms = mono_ms();
   if (w->active && !was_active) {
-    w->act_prev = w->act_ms; w->act_ms = mono_ms();
-    /* activada estando en el escritorio un rato (puede ser el fin de un Alt+Tab rapido) */
+    uint64_t now = mono_ms();
+    w->act_prev = w->act_ms; w->act_ms = now;
     Win *o;
-    bool other = false;
-    wl_list_for_each(o, &wins, link) other |= o != w && o->active;
-    if (!other && none_ms && w->act_ms - none_ms > 300) { desk_pick = w; desk_pick_ms = w->act_ms; desk_pick_min = was_min || w->act_ms - w->unmin_ms < 200; }
+    bool other = false, marks = false;
+    wl_list_for_each(o, &wins, link) { other |= o != w && o->active; marks |= o->hidden != 0; }
+    if (!other && none_ms && now - none_ms > 300) { from_desk = w; from_desk_ms = now; } /* elegida estando en el escritorio */
     none_ms = 0;
+    if (desk_restore && now - desk_restore_ms < 30000) { desk_restore = false; restore_hidden(w); }
+    else if (marks && !marks_dead_ms) marks_dead_ms = now;
   }
   else if (was_active && !w->active && mono_ms() - w->act_ms < 300) w->act_ms = w->act_prev;
   if (was_active && !w->active) { /* se quedo sin ninguna activa: escritorio */
@@ -751,7 +764,7 @@ static void t_done(void *d, struct zwlr_foreign_toplevel_handle_v1 *h) {
 static void t_closed(void *d, struct zwlr_foreign_toplevel_handle_v1 *h) {
   if (last_min == d) restore_mark(NULL);
   if (last_lost == d) last_lost = NULL;
-  if (desk_pick == d) desk_pick = NULL;
+  if (from_desk == d) from_desk = NULL;
   Win *w = d;
   if (M.open && M.data == w) menu_close();
   if (drag.w == w) drag.w = NULL;
@@ -1850,23 +1863,6 @@ void bar_destroy(Output *o) {
 }
 
 /* atajos de Windows por el fifo: "task N" (Win+1..9) y "pane net|bt|vol|bat|notif" (Win+A, Win+N...) */
-static Win *recent(Win *skip) { /* la ultima usada; skip cuenta con su activacion anterior */
-  Win *w, *best = NULL;
-  uint64_t bt = 0;
-  wl_list_for_each(w, &wins, link) {
-    uint64_t t = w == skip ? w->act_prev : w->act_ms;
-    if (!best || t > bt) { best = w; bt = t; }
-  }
-  return best;
-}
-static void alttab_done(int st, void *u) {
-  /* si labwc alcanzo a cerrar su selector y activo otra, esa no cuenta y vuelve a minimizarse */
-  Win *p = desk_pick && mono_ms() - desk_pick_ms < 600 ? desk_pick : NULL, *w = recent(p);
-  desk_pick = NULL;
-  if (!w) return;
-  activate(w);
-  if (p && p != w && desk_pick_min) zwlr_foreign_toplevel_handle_v1_set_minimized(p->h);
-}
 void bar_key(const char *what) {
   Output *o, *out = NULL;
   wl_list_for_each(o, &G.outputs, link) if (o->bar.ls) { out = o; break; }
@@ -1877,28 +1873,15 @@ void bar_key(const char *what) {
     wl_list_for_each(w, &wins, link) if (w == m && m->min) { activate(m); break; }
     return;
   }
-  if (!strcmp(what, "alttab")) { /* Alt+Tab avisa antes de abrir el selector de labwc */
-    /* labwc 0.20 sin ventana activa (escritorio) salta a la segunda: se cancela su selector (Esc) y se trae la ultima
-     * usada, como Windows. Con Alt aun apretado, el siguiente Tab ya sigue desde esa ventana. */
+  if (!strcmp(what, "showdesk")) { show_desktop(); return; } /* Win+D */
+  if (!strcmp(what, "alttab")) { /* Alt+Tab avisa al empezar (labwc no lo repite mientras el selector esta abierto) */
     Win *w, *a = NULL;
-    bool any = false;
-    wl_list_for_each(w, &wins, link) { any = true; if (w->active) a = w; }
-    if (!any) return;
-    if (a) { /* Alt+Tab tan rapido que labwc ya activo la segunda: corregir a la ultima usada */
-      if (a == desk_pick && mono_ms() - desk_pick_ms < 400) {
-        Win *r = recent(a);
-        if (r && r != a) {
-          activate(r);
-          if (desk_pick_min) zwlr_foreign_toplevel_handle_v1_set_minimized(a->h); /* la que labwc saco de paso vuelve a su lugar */
-        }
-      }
-      desk_pick = NULL;
-      return;
-    }
-    static const char *const esc[] = {"wtype", "-k", "Escape", NULL};
-    pid_t pid = spawn(esc, -1);
-    if (pid > 0) wait_child(pid, alttab_done, NULL);
-    else alttab_done(0, NULL);
+    bool marks = false;
+    wl_list_for_each(w, &wins, link) { if (w->active) a = w; marks |= w->hidden != 0; }
+    if (!marks) return;
+    uint64_t now = mono_ms();
+    if (!a && !marks_dead_ms) { desk_restore = true; desk_restore_ms = now; } /* al elegir una, vuelven las demas */
+    else if (a && a == from_desk && now - from_desk_ms < 500 && marks_dead_ms && now - marks_dead_ms < 500) { marks_dead_ms = 0; restore_hidden(a); } /* toque tan rapido que ya eligio */
     return;
   }
   if (!strncmp(what, "task ", 5)) { /* Win+1..9: el N-esimo boton, anclados incluidos */
