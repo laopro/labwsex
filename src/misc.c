@@ -572,7 +572,7 @@ void clip_files(char *const *paths, int n, bool cut) {
 }
 
 /* pegar: se lee la lista de archivos del portapapeles y se copian (o mueven, si eran cortados) a la carpeta */
-typedef struct { char *dir, *buf; size_t n; bool gnome; } Paste;
+typedef struct { char *dir, *buf; size_t n; bool gnome, dnd; } Paste;
 static int hexv(int c) { return isdigit(c) ? c - '0' : isxdigit(c) ? (tolower(c) - 'a' + 10) : -1; }
 static char *uri_path(const char *u, size_t len) { /* file:///a%20b -> /a b */
   if (len < 8 || strncmp(u, "file://", 7)) return NULL;
@@ -623,7 +623,7 @@ static void paste_do(Paste *P) {
     char *par = base ? strndup(src, base - 1 - src) : NULL;
     bool same = par && !strcmp(*par ? par : "/", P->dir);
     free(par);
-    char *dst = base && !(cut && same) ? free_name(P->dir, base, same) : NULL;
+    char *dst = base && !((cut || P->dnd) && same) ? free_name(P->dir, base, same) : NULL; /* soltar en su misma carpeta: nada */
     size_t sl = strlen(src);
     if (!dst || (!strncmp(P->dir, src, sl) && (P->dir[sl] == '/' || !P->dir[sl]))) { free(src); free(dst); continue; } /* en si misma */
     if (n + 3 > cap) v = realloc(v, (cap *= 2) * sizeof *v);
@@ -648,6 +648,13 @@ static int paste_read(sd_event_source *es, int fd, uint32_t ev, void *u) {
   return 0;
 }
 bool clip_has_files(void) { return current && (has(current, "x-special/gnome-copied-files") || has(current, "text/uri-list")); }
+/* lee una lista de archivos (text/uri-list o la de GNOME) de fd y los copia a dir; se queda con fd */
+static void files_read(int fd, const char *dir, bool gnome, bool dnd) {
+  Paste *P = calloc(1, sizeof *P);
+  P->dir = strdup(dir); P->gnome = gnome; P->dnd = dnd;
+  sd_event_add_io(G.ev, NULL, fd, EPOLLIN, paste_read, P);
+}
+void files_receive(int fd, const char *dir) { files_read(fd, dir, false, true); }
 void clip_paste_files(const char *dir) {
   if (!clip_has_files()) return;
   bool g = has(current, "x-special/gnome-copied-files");
@@ -656,7 +663,19 @@ void clip_paste_files(const char *dir) {
   ext_data_control_offer_v1_receive(current->o, g ? "x-special/gnome-copied-files" : "text/uri-list", p[1]);
   wl_display_flush(G.dpy);
   close(p[1]);
-  Paste *P = calloc(1, sizeof *P);
-  P->dir = strdup(dir); P->gnome = g;
-  sd_event_add_io(G.ev, NULL, p[0], EPOLLIN, paste_read, P);
+  files_read(p[0], dir, g, false);
+}
+/* "file:///a%20b\r\n..." para arrastrar o copiar */
+char *file_uris(char *const *paths, int n) {
+  char *r = NULL;
+  size_t rl = 0;
+  for (int i = 0; i < n; i++) {
+    char u[4096 * 3 + 8] = "file://";
+    size_t k = 7;
+    for (const unsigned char *p = (const unsigned char *)paths[i]; *p && k < sizeof u - 4; p++)
+      if (isalnum(*p) || strchr("/-._~", *p)) u[k++] = *p;
+      else k += sprintf(u + k, "%%%02X", *p);
+    cat(&r, &rl, u, k); cat(&r, &rl, "\r\n", 2);
+  }
+  return r ? r : strdup("");
 }

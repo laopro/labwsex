@@ -321,6 +321,14 @@ static int out_scale(Output *o) {
   wl_list_for_each(x, &G.outputs, link) { s = x->scale; break; }
   return s;
 }
+void surf_plain(Surf *f, int w, int h) {
+  f->scale = out_scale(f->out);
+  f->s = wl_compositor_create_surface(G.comp);
+  wl_surface_add_listener(f->s, &SURF_EV, f);
+  f->w = w; f->h = h; f->configured = true; f->dirty = true; f->force = true;
+  wl_list_remove(&f->link);
+  wl_list_insert(&G.surfs, &f->link);
+}
 void surf_layer(Surf *f, Output *o, uint32_t layer, uint32_t anchor, int w, int h, int zone, const char *ns) {
   f->out = o;
   f->scale = out_scale(o);
@@ -596,31 +604,43 @@ static void seat_name(void *d, struct wl_seat *s, const char *n) {}
 static const struct wl_seat_listener SEAT_EV = {seat_caps, seat_name};
 
 /* ---------- arrastrar y soltar: solo para saber sobre que boton de la barra pasa el archivo ---------- */
-static struct wl_data_offer *dnd_offer, *new_offer;
+static struct wl_data_offer *dnd_offer, *new_offer, *uri_offer;
 static Surf *dnd_surf;
+static void of_offer(void *d, struct wl_data_offer *o, const char *mime) { if (!strcmp(mime, "text/uri-list")) uri_offer = o; }
+static void of_src_actions(void *d, struct wl_data_offer *o, uint32_t a) {}
+static void of_action(void *d, struct wl_data_offer *o, uint32_t a) {}
+static const struct wl_data_offer_listener OF_EV = {of_offer, of_src_actions, of_action};
 static void dnd_drop_offer(void) {
+  desk_dnd_leave();
   if (dnd_offer) wl_data_offer_destroy(dnd_offer);
+  if (uri_offer == dnd_offer) uri_offer = NULL;
   dnd_offer = NULL; dnd_surf = NULL;
   bar_dnd_end();
 }
 static void dd_offer(void *d, struct wl_data_device *dd, struct wl_data_offer *o) {
-  if (new_offer) wl_data_offer_destroy(new_offer); /* nunca se uso */
+  if (new_offer) { if (uri_offer == new_offer) uri_offer = NULL; wl_data_offer_destroy(new_offer); } /* nunca se uso */
   new_offer = o;
+  wl_data_offer_add_listener(o, &OF_EV, NULL);
 }
 static void dd_enter(void *d, struct wl_data_device *dd, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y, struct wl_data_offer *o) {
   dnd_drop_offer();
   dnd_offer = o;
   if (o == new_offer) new_offer = NULL;
   dnd_surf = s ? wl_surface_get_user_data(s) : NULL;
+  if (dnd_surf && o && desk_dnd_enter(dnd_surf, wl_fixed_to_int(x), wl_fixed_to_int(y), o, serial, o == uri_offer)) return;
   if (dnd_surf && dnd_surf->data) bar_dnd_motion(dnd_surf, wl_fixed_to_int(x), wl_fixed_to_int(y));
 }
 static void dd_leave(void *d, struct wl_data_device *dd) { dnd_drop_offer(); }
 static void dd_motion(void *d, struct wl_data_device *dd, uint32_t t, wl_fixed_t x, wl_fixed_t y) {
+  desk_dnd_motion(wl_fixed_to_int(x), wl_fixed_to_int(y));
   if (dnd_surf && dnd_surf->data) bar_dnd_motion(dnd_surf, wl_fixed_to_int(x), wl_fixed_to_int(y));
 }
-static void dd_drop(void *d, struct wl_data_device *dd) { dnd_drop_offer(); }
+static void dd_drop(void *d, struct wl_data_device *dd) {
+  if (dnd_offer) desk_dnd_drop(dnd_offer);
+  dnd_drop_offer();
+}
 static void dd_selection(void *d, struct wl_data_device *dd, struct wl_data_offer *o) { /* portapapeles: no nos interesa */
-  if (o && o == new_offer) { wl_data_offer_destroy(o); new_offer = NULL; }
+  if (o && o == new_offer) { if (uri_offer == o) uri_offer = NULL; wl_data_offer_destroy(o); new_offer = NULL; }
 }
 static const struct wl_data_device_listener DD_EV = {dd_offer, dd_enter, dd_leave, dd_motion, dd_drop, dd_selection};
 
@@ -867,7 +887,7 @@ int main(void) {
   if (sd_bus_open_user(&G.user) >= 0) { sd_bus_attach_event(G.user, G.ev, 0); sd_bus_set_exit_on_disconnect(G.user, 1); }
   if (sd_bus_open_system(&G.sys) >= 0) { sd_bus_attach_event(G.sys, G.ev, 0); sd_bus_set_exit_on_disconnect(G.sys, 1); }
 
-  if (G.ddm && G.seat) wl_data_device_add_listener(wl_data_device_manager_get_data_device(G.ddm, G.seat), &DD_EV, NULL);
+  if (G.ddm && G.seat) { G.ddev = wl_data_device_manager_get_data_device(G.ddm, G.seat); wl_data_device_add_listener(G.ddev, &DD_EV, NULL); }
   tasks_init();
   if (G.user) { notify_init(); tray_init(); }
   if (G.sys) mount_init();

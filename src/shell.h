@@ -140,6 +140,7 @@ struct G {
   bool on_bat; /* laptop desenchufada: pantalla y suspension antes */ /* ext_foreign_toplevel_list: se pide solo al recortar una ventana */
   struct wl_seat *seat;
   struct wl_data_device_manager *ddm;
+  struct wl_data_device *ddev;
   struct wl_pointer *pointer;
   struct wp_cursor_shape_manager_v1 *cursor;
   struct wp_cursor_shape_device_v1 *cursor_dev;
@@ -158,6 +159,7 @@ extern struct G G;
 
 /* main.c */
 void surf_init(Surf *f);
+void surf_plain(Surf *f, int w, int h); /* superficie sin papel (icono que sigue al raton al arrastrar) */
 void surf_layer(Surf *f, Output *o, uint32_t layer, uint32_t anchor, int w, int h, int zone, const char *ns);
 void surf_popup(Surf *f, Surf *parent, int ax, int ay, int aw, int ah, int w, int h, bool up);
 bool surf_popup_resize(Surf *f, int ax, int ay, int aw, int ah, int w, int h, bool up);
@@ -314,6 +316,8 @@ void clip_init(void);
 void clip_files(char *const *paths, int n, bool cut);
 bool clip_has_files(void);
 void clip_paste_files(const char *dir);
+void files_receive(int fd, const char *dir); /* soltar archivos de otra app: se copian a dir */
+char *file_uris(char *const *paths, int n);
 void idle_reload(void);
 
 /* desk.c: iconos del escritorio */
@@ -323,6 +327,10 @@ void desk_reload(void);
 void desk_redraw(void);
 void desk_output_gone(Output *o);
 void desk_command(const char *what);
+bool desk_dnd_enter(Surf *f, int x, int y, struct wl_data_offer *o, uint32_t serial, bool uris);
+void desk_dnd_motion(int x, int y);
+bool desk_dnd_drop(struct wl_data_offer *o);
+void desk_dnd_leave(void);
 void desk_kfocus(struct wl_surface *s, bool in);
 bool desk_wants_kb(void);
 bool desk_key(uint32_t sym, const char *utf8);

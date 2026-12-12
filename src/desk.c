@@ -45,6 +45,7 @@ static struct {
   sd_event_source *timer, *leave_t;
   Item *last; uint64_t last_ms; /* doble clic */
   Item *drag; int ox, oy, gx0, gy0; bool moving;
+  uint32_t serial; /* del clic: para empezar a arrastrar hacia otras apps */
   char lang[16], lang2[8];
 } D;
 
@@ -243,6 +244,7 @@ static void item_hide(Item *t) {
   if (t->surf.s) surf_destroy(&t->surf);
 }
 static void item_closed(Surf *f) { surf_destroy(f); }
+static bool drag_start(Item *t);
 static void item_press(Surf *f, int x, int y, uint32_t b, uint32_t serial);
 static void item_release(Surf *f, int x, int y, uint32_t b);
 static void item_motion(Surf *f, int x, int y);
@@ -665,7 +667,7 @@ static void item_press(Surf *f, int x, int y, uint32_t b, uint32_t serial) {
   if (D.last == t && now - D.last_ms < 450) { D.last = NULL; select_only(t); item_open(t); return; }
   D.last = t; D.last_ms = now;
   if (!t->sel) select_only(t);
-  D.drag = t; D.ox = x; D.oy = y; D.gx0 = t->x + x; D.gy0 = t->y + y; D.moving = false;
+  D.drag = t; D.ox = x; D.oy = y; D.gx0 = t->x + x; D.gy0 = t->y + y; D.moving = false; D.serial = serial;
 }
 static void item_motion(Surf *f, int x, int y) {
   Item *t = (Item *)f;
@@ -679,6 +681,7 @@ static void item_motion(Surf *f, int x, int y) {
       o->mv = o->surf.s && (o == t || (t->sel && o->sel));
       o->sx = o->x; o->sy = o->y;
     }
+    if (drag_start(t)) return; /* desde aqui lo lleva el compositor: se puede soltar en cualquier app */
   }
   if (D.moving)
     for (int i = 0; i < D.n; i++) if (D.it[i]->mv) place(D.it[i], D.it[i]->sx + gx - D.gx0, D.it[i]->sy + gy - D.gy0);
@@ -1004,4 +1007,121 @@ void desk_init(void) {
   uint32_t m = IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_CLOSE_WRITE | IN_ATTRIB;
   sd_event_add_inotify(G.ev, NULL, D.dir, m, on_dir, NULL);
   sd_event_add_inotify(G.ev, NULL, D.trash, IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO, on_dir, NULL);
+}
+
+/* ---------- arrastrar a otras apps (y soltar archivos de otras apps en el escritorio) ----------
+ * Al empezar a arrastrar se hace un arrastre de Wayland de verdad: un icono sigue al raton y se puede soltar en
+ * cualquier ventana (Thunar, el navegador, un chat...). Al pasar sobre un boton de la barra esa ventana sale al frente.
+ * Si se suelta en el mismo escritorio se acomoda como antes (o va a la carpeta / la Papelera). */
+static struct {
+  struct wl_data_source *src;
+  Surf icon;
+  char *uris, *text;
+  Item *t;
+  int n;            /* cuantos se arrastran */
+  bool over;        /* el arrastre (propio o de otra app) esta sobre el escritorio */
+  Surf *surf; int x, y;
+} DD;
+static bool alive(Item *t) { for (int i = 0; i < D.n; i++) if (D.it[i] == t) return true; return false; }
+static void ghost_paint(Surf *f, Ctx *c) {
+  int sz = ICON + 8;
+  fill_round(c, 0, 0, sz, sz, 4, 0x55000000 | (S.accent & 0xffffff));
+  Item *t = alive(DD.t) ? DD.t : NULL;
+  pixman_image_t *img = t ? icon_get(t->icon, ICON * c->s, NULL) : NULL;
+  if (!img && t && t->icon2) img = icon_get(t->icon2, ICON * c->s, NULL);
+  if (!img) img = icon_get(t && t->dir ? "folder" : "text-x-generic", ICON * c->s, NULL);
+  if (img) icon_draw(c, img, 4, 4, ICON);
+  if (DD.n > 1) { /* cuantos van, como Windows */
+    char b[8];
+    snprintf(b, sizeof b, "%d", MIN(DD.n, 99));
+    int w = MAX(16, text_width(c, F_NORMAL, b) + 8);
+    fill_round(c, sz - w, sz - 16, w, 16, 8, 0xff000000 | (S.accent & 0xffffff));
+    text_draw(c, F_NORMAL, sz - w + (w - text_width(c, F_NORMAL, b)) / 2, sz - 16, 16, 0, C_WHITE, b);
+  }
+}
+static void drag_end(void) {
+  if (DD.src) wl_data_source_destroy(DD.src);
+  DD.src = NULL;
+  if (DD.icon.s) surf_destroy(&DD.icon);
+  free(DD.uris); free(DD.text);
+  DD.uris = DD.text = NULL;
+  DD.t = NULL;
+  for (int i = 0; i < D.n; i++) if (D.it[i]->mv) { D.it[i]->mv = false; if (D.it[i]->surf.s) item_show(D.it[i]); }
+  D.drag = NULL; D.moving = false; D.last = NULL;
+}
+static void ds_target(void *d, struct wl_data_source *s, const char *mime) {}
+static void ds_send(void *d, struct wl_data_source *s, const char *mime, int fd) {
+  const char *p = !strcmp(mime, "text/uri-list") ? DD.uris : DD.text;
+  for (size_t n = p ? strlen(p) : 0; n;) {
+    ssize_t w = write(fd, p, n);
+    if (w <= 0) break;
+    p += w; n -= w;
+  }
+  close(fd);
+}
+static void ds_cancelled(void *d, struct wl_data_source *s) { if (s == DD.src) drag_end(); else wl_data_source_destroy(s); }
+static void ds_performed(void *d, struct wl_data_source *s) {}
+static void ds_finished(void *d, struct wl_data_source *s) { if (s == DD.src) drag_end(); else wl_data_source_destroy(s); }
+static void ds_action(void *d, struct wl_data_source *s, uint32_t a) {}
+static const struct wl_data_source_listener DS_EV = {ds_target, ds_send, ds_cancelled, ds_performed, ds_finished, ds_action};
+static bool drag_start(Item *t) {
+  if (!G.ddev || !G.ddm || DD.src) return false;
+  char **v = calloc(D.n + 1, sizeof *v);
+  int k = 0;
+  DD.n = 0;
+  for (int i = 0; i < D.n; i++) if (D.it[i]->mv) { DD.n++; if (D.it[i]->file) v[k++] = item_path(D.it[i]); }
+  DD.uris = file_uris(v, k);
+  size_t tl = 1;
+  for (int i = 0; i < k; i++) tl += strlen(v[i]) + 1;
+  DD.text = calloc(1, tl);
+  for (int i = 0; i < k; i++) { if (i) strcat(DD.text, "\n"); strcat(DD.text, v[i]); free(v[i]); }
+  free(v);
+  DD.src = wl_data_device_manager_create_data_source(G.ddm);
+  wl_data_source_add_listener(DD.src, &DS_EV, NULL);
+  wl_data_source_offer(DD.src, "text/uri-list");
+  if (k) { wl_data_source_offer(DD.src, "text/plain;charset=utf-8"); wl_data_source_offer(DD.src, "text/plain"); }
+  wl_data_source_set_actions(DD.src, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE);
+  DD.t = t;
+  surf_init(&DD.icon);
+  DD.icon.out = D.out;
+  DD.icon.paint = ghost_paint;
+  surf_plain(&DD.icon, ICON + 8, ICON + 8);
+  wl_data_device_start_drag(G.ddev, DD.src, t->surf.s, DD.icon.s, D.serial);
+  if (t->hover) { t->hover = false; surf_dirty(&t->surf); }
+  return true;
+}
+bool desk_dnd_enter(Surf *f, int x, int y, struct wl_data_offer *o, uint32_t serial, bool uris) {
+  DD.over = D.out && is_item(f);
+  if (!DD.over) return false;
+  DD.surf = f; DD.x = x; DD.y = y;
+  uint32_t both = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
+  if (DD.src || uris) { /* propio: se mueve; de otra app: se copia aqui */
+    wl_data_offer_accept(o, serial, "text/uri-list");
+    wl_data_offer_set_actions(o, both, DD.src ? WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE : WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
+  } else wl_data_offer_accept(o, serial, NULL);
+  return true;
+}
+void desk_dnd_motion(int x, int y) { if (DD.over) { DD.x = x; DD.y = y; } }
+void desk_dnd_leave(void) { DD.over = false; }
+bool desk_dnd_drop(struct wl_data_offer *o) {
+  if (!DD.over || !D.out) return false;
+  DD.over = false;
+  if (DD.src) { /* soltado en el mismo escritorio: acomodar, o a la carpeta / Papelera de abajo */
+    Item *t = alive(DD.t) ? DD.t : NULL;
+    if (t) {
+      int gx = DD.x, gy = DD.y - top_off();
+      if (DD.surf != &D.out->wall) { Item *u = (Item *)DD.surf; if (alive(u)) { gx = u->x + DD.x; gy = u->y + DD.y; } }
+      for (int i = 0; i < D.n; i++) if (D.it[i]->mv) place(D.it[i], D.it[i]->sx + gx - D.gx0, D.it[i]->sy + gy - D.gy0);
+      drop(t);
+    }
+  } else { /* archivos de otra app: se copian al Escritorio */
+    int p[2];
+    if (pipe2(p, O_CLOEXEC | O_NONBLOCK)) return false;
+    wl_data_offer_receive(o, "text/uri-list", p[1]);
+    wl_display_flush(G.dpy);
+    close(p[1]);
+    files_receive(p[0], D.dir);
+  }
+  wl_data_offer_finish(o);
+  return true;
 }
