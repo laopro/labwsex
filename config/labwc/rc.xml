@@ -49,8 +49,10 @@
     <keybind key="W-i"><action name="ForEach"><query identifier="labwc-settings"/><then><action name="Focus"/><action name="Raise"/></then><none><action name="Execute" command="@CFG@/bin/labwc-settings"/></none></action></keybind>
     <keybind key="W-Pause"><action name="ForEach"><query identifier="labwc-settings"/><then><action name="Focus"/><action name="Raise"/></then><none><action name="Execute" command="@CFG@/bin/labwc-settings About"/></none></action></keybind>
     <keybind key="W-A-d"><action name="Execute" command="@CFG@/panel pane cal"/></keybind>
-    <!-- juegos a pantalla completa bloquean los atajos: estos siguen funcionando, como en Windows -->
-    <keybind key="A-Tab" overrideInhibition="yes"><action name="NextWindow"/></keybind>
+    <!-- juegos a pantalla completa bloquean los atajos: estos siguen funcionando, como en Windows.
+         Alt+Tab avisa a la barra (labwc ignora el Execute mientras el selector esta abierto): desde el escritorio
+         vuelve a la ultima ventana usada; NextWindow tiene que ir suelto o labwc no deja seguir con Tab -->
+    <keybind key="A-Tab" overrideInhibition="yes"><action name="Execute" command="@CFG@/panel alttab"/><action name="NextWindow"/></keybind>
     <keybind key="A-S-Tab" overrideInhibition="yes"><action name="PreviousWindow"/></keybind>
     <keybind key="W-Tab"><action name="NextWindow"/></keybind>
     <keybind key="W-1"><action name="Execute" command="@CFG@/panel task 1"/></keybind>
