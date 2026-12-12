@@ -33,6 +33,7 @@ typedef struct Win {
   int hidden; /* mostrar escritorio: 1 estaba visible, 2 ademas activa */
   bool ontop;  /* puesta "siempre encima" desde la barra (labwc no lo informa) */
   bool chg;    /* cambio algo mas que el titulo desde el ultimo "done" */
+  uint64_t act_ms, act_prev; /* cuando se activo (Alt+Tab desde el escritorio vuelve a la ultima) */
 } Win;
 static struct wl_list wins;
 static bool on_battery; /* lo pone bar_refresh_battery */
@@ -689,6 +690,9 @@ static void t_state(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct w
     if (*s == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_FULLSCREEN) w->full = true;
   }
   if (was_active && !w->active) last_lost = w;
+  /* la ultima usada: un enfoque de paso (labwc enfoca otra justo al minimizar o mostrar el escritorio) no cuenta */
+  if (w->active && !was_active) { w->act_prev = w->act_ms; w->act_ms = mono_ms(); }
+  else if (was_active && !w->active && mono_ms() - w->act_ms < 300) w->act_ms = w->act_prev;
   if (w->min && !was_min && (was_active || last_lost == w)) { restore_mark(w); min_ms = mono_ms(); }
   else if (last_min && last_min != w && w->active && !was_active && mono_ms() - min_ms > 500) restore_mark(NULL); /* ya tocaste otra ventana (el enfoque automatico justo al minimizar no cuenta) */
   else if (last_min == w && !w->min) restore_mark(NULL);
@@ -1836,6 +1840,12 @@ void bar_key(const char *what) {
     Win *w, *m = last_min;
     restore_mark(NULL);
     wl_list_for_each(w, &wins, link) if (w == m && m->min) { activate(m); break; }
+    return;
+  }
+  if (!strcmp(what, "recent")) { /* Alt+Tab sin ventana activa (escritorio): la ultima que se uso, como Windows */
+    Win *w, *best = NULL;
+    wl_list_for_each(w, &wins, link) if (!best || w->act_ms > best->act_ms) best = w;
+    if (best) activate(best);
     return;
   }
   if (!strncmp(what, "task ", 5)) { /* Win+1..9: el N-esimo boton, anclados incluidos */
