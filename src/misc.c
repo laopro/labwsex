@@ -603,6 +603,46 @@ static char *free_name(const char *dir, const char *base, bool same) { /* como W
   free(p);
   return NULL;
 }
+/* si algo fallo (sin espacio, sin permiso...) se avisa: antes se quedaba callado */
+static void file_errors(const char *out, const char *what) {
+  if (!out || !*out) return;
+  int n = 0;
+  for (const char *p = out; *p; p++) n += *p == '\n';
+  char first[256], *o = first;
+  const char *p = out, *end = out + strcspn(out, "\n");
+  if (end - p > 4 && p[2] == ':' && p[3] == ' ') p += 4; /* "cp: ", "mv: " */
+  if (!strncmp(p, "file://", 7)) { const char *c = strstr(p, ": "); if (c && c < end) p = c + 2; } /* gio: "file:///x: ..." */
+  while (p < end && o < first + sizeof first - 1) { /* '/ruta/larga/archivo.txt' -> 'archivo.txt' */
+    if (*p == '\'' && p[1] == '/') {
+      const char *q = memchr(p + 1, '\'', end - p - 1);
+      if (q) { const char *b = p + 1; for (const char *x = b; x < q; x++) if (*x == '/') b = x + 1; p = b; *o++ = '\''; continue; }
+    }
+    if (*p == '/' && p > out && p[-1] == ' ') { /* gio: "... file /ruta/x.txt: razon" */
+      const char *q = strstr(p, ": ");
+      if (!q || q > end) q = end;
+      const char *b = p;
+      for (const char *x = p; x < q; x++) if (*x == '/') b = x + 1;
+      p = b;
+    }
+    *o++ = *p++;
+  }
+  *o = 0;
+  char body[320];
+  if (n > 1) snprintf(body, sizeof body, "%s (and %d more)", first, n - 1);
+  else snprintf(body, sizeof body, "%s", first);
+  notify_local("dialog-error", what, body);
+}
+static void copied(const char *out, int st, void *u) { file_errors(out, "Couldn't copy"); }
+static void moved(const char *out, int st, void *u) { file_errors(out, "Couldn't move"); }
+static void trashed(const char *out, int st, void *u) { file_errors(out, "Couldn't move to the Recycle Bin"); }
+void files_trash(char *const *paths, int n) {
+  const char **v = calloc(n + 5, sizeof *v);
+  int k = 0;
+  v[k++] = "/bin/sh"; v[k++] = "-c"; v[k++] = "gio trash -- \"$@\" 2>&1 | sed 's/^gio: //'"; v[k++] = "sh";
+  for (int i = 0; i < n; i++) v[k++] = paths[i];
+  if (n) capture(v, trashed, NULL);
+  free(v);
+}
 static void paste_do(Paste *P) {
   char *s = P->buf ? P->buf : (char *)"";
   bool cut = false;
@@ -611,7 +651,9 @@ static void paste_do(Paste *P) {
   char **own = NULL;
   int n = 0, cap = 8, no = 0;
   v[n++] = "/bin/sh"; v[n++] = "-c";
-  v[n++] = "op=$1; shift; while [ $# -gt 1 ]; do if [ \"$op\" = mv ]; then mv -n -- \"$1\" \"$2\"; else cp -a -- \"$1\" \"$2\"; fi; shift 2; done";
+  /* solo escribe algo si falla: el primer error de cada archivo */
+  v[n++] = "op=$1; shift; while [ $# -gt 1 ]; do if [ \"$op\" = mv ]; then e=$(mv -n -- \"$1\" \"$2\" 2>&1); else e=$(cp -a -- \"$1\" \"$2\" 2>&1); fi"
+           " || printf '%s\\n' \"${e:-${1##*/}}\" | head -n 1; shift 2; done";
   v[n++] = "sh"; v[n++] = cut ? "mv" : "cp";
   for (char *ln = s; *ln;) {
     size_t k = strcspn(ln, "\r\n");
@@ -631,7 +673,7 @@ static void paste_do(Paste *P) {
     v[n++] = own[no++] = src; v[n++] = own[no++] = dst;
   }
   v[n] = NULL;
-  if (no) spawn(v, -1);
+  if (no) capture(v, cut ? moved : copied, NULL);
   for (int i = 0; i < no; i++) free(own[i]);
   free(own); free(v);
 }

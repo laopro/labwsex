@@ -402,14 +402,12 @@ static void item_open(Item *t) {
   free(p);
 }
 static void trash_selected(void) {
-  const char **v = calloc(D.n + 4, sizeof *v);
   char **paths = calloc(D.n + 1, sizeof *paths);
-  int n = 0, k = 0;
-  v[n++] = "gio"; v[n++] = "trash"; v[n++] = "--";
-  for (int i = 0; i < D.n; i++) if (D.it[i]->sel && D.it[i]->file) v[n++] = paths[k++] = item_path(D.it[i]);
-  if (k) spawn(v, -1);
+  int k = 0;
+  for (int i = 0; i < D.n; i++) if (D.it[i]->sel && D.it[i]->file) paths[k++] = item_path(D.it[i]);
+  files_trash(paths, k);
   for (int i = 0; i < k; i++) free(paths[i]);
-  free(paths); free(v);
+  free(paths);
 }
 /* Ctrl+C / Ctrl+X: los seleccionados al portapapeles, para pegarlos en cualquier gestor de archivos o en otra carpeta */
 static void copy_selected(bool cut) {

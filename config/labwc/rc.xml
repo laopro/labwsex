@@ -13,9 +13,9 @@
   <desktops number="2"/>
   <keyboard>
     <default/>
-    <keybind key="Super_L" onRelease="yes"><action name="Execute" command="@CFG@/panel menu"/></keybind>
+    <keybind key="Super_L" onRelease="yes" overrideInhibition="yes"><action name="Execute" command="@CFG@/panel menu"/></keybind>
     <!-- Alt+F4: cierra la ventana activa; en el escritorio abre el menu de apagar en el centro, como Windows -->
-    <keybind key="A-F4"><action name="ForEach"><query focused="yes"/><then><action name="Close"/></then><none><action name="Execute" command="@CFG@/panel shutdown"/></none></action></keybind>
+    <keybind key="A-F4" overrideInhibition="yes"><action name="ForEach"><query focused="yes"/><then><action name="Close"/></then><none><action name="Execute" command="@CFG@/panel shutdown"/></none></action></keybind>
     <keybind key="W-e"><action name="Execute" command="@CFG@/files"/></keybind>
     <keybind key="C-A-t"><action name="Execute" command="foot"/></keybind>
     <keybind key="C-S-Escape"><action name="Execute" command="foot -e btop"/></keybind>
@@ -49,6 +49,9 @@
     <keybind key="W-i"><action name="ForEach"><query identifier="labwc-settings"/><then><action name="Focus"/><action name="Raise"/></then><none><action name="Execute" command="@CFG@/bin/labwc-settings"/></none></action></keybind>
     <keybind key="W-Pause"><action name="ForEach"><query identifier="labwc-settings"/><then><action name="Focus"/><action name="Raise"/></then><none><action name="Execute" command="@CFG@/bin/labwc-settings About"/></none></action></keybind>
     <keybind key="W-A-d"><action name="Execute" command="@CFG@/panel pane cal"/></keybind>
+    <!-- juegos a pantalla completa bloquean los atajos: estos siguen funcionando, como en Windows -->
+    <keybind key="A-Tab" overrideInhibition="yes"><action name="NextWindow"/></keybind>
+    <keybind key="A-S-Tab" overrideInhibition="yes"><action name="PreviousWindow"/></keybind>
     <keybind key="W-Tab"><action name="NextWindow"/></keybind>
     <keybind key="W-1"><action name="Execute" command="@CFG@/panel task 1"/></keybind>
     <keybind key="W-2"><action name="Execute" command="@CFG@/panel task 2"/></keybind>

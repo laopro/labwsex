@@ -318,6 +318,7 @@ bool clip_has_files(void);
 void clip_paste_files(const char *dir);
 void files_receive(int fd, const char *dir); /* soltar archivos de otra app: se copian a dir */
 char *file_uris(char *const *paths, int n);
+void files_trash(char *const *paths, int n); /* a la Papelera, con aviso si falla */
 void idle_reload(void);
 
 /* desk.c: iconos del escritorio */
