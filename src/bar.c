@@ -54,7 +54,7 @@ static void restore_mark(Win *w) {
 /* arrastrar un boton para reordenar; el clic izquierdo actua al soltar */
 static struct { Win *w; int x0, hx, hw; bool moved; } drag;
 static struct { int idx, hx; uint32_t button; } tdrag = {-1}; /* icono de la bandeja apretado (se usa al soltar) */
-static struct { Win *w; sd_event_source *t; bool open, in; Surf *bar; int x, wd; } gh; /* lista de un grupo al pasar el raton */
+static struct { Win *w; sd_event_source *t; bool in; Surf *bar; int x, wd; } gh; /* miniaturas de un grupo al pasar el raton */
 static void gh_in(bool in);
 /* arrastrar un anclado (o una ventana de una app anclada) cambia el orden de los anclados */
 static struct { int p, x0; bool moved; } pdrag = {-1};
@@ -235,7 +235,6 @@ void menu_close(void) {
   if (!M.open) return;
   sub_close();
   M.open = false;
-  gh.open = gh.in = false;
   list_free(&M.top);
   for (int i = 0; i < M.nall; i++) free(M.all[i].label);
   free(M.all);
@@ -327,7 +326,6 @@ static void list_run(MList *l, int i) {
 }
 static void list_motion(Surf *f, int x, int y) {
   MList *l = f == &M.sub.surf ? &M.sub : &M.top;
-  gh_in(true);
   int h = list_at(l, y);
   if (h != l->hover) { l->hover = h; surf_dirty(f); }
   if (l == &M.top && h >= 0 && !l->items[h].sep) { /* como Windows: pasar por "New ›" lo abre; pasar por otro lo cierra */
@@ -337,7 +335,6 @@ static void list_motion(Surf *f, int x, int y) {
 }
 static void list_leave(Surf *f) {
   MList *l = f == &M.sub.surf ? &M.sub : &M.top;
-  gh_in(false);
   l->hover = -1;
   surf_dirty(f);
 }
@@ -376,6 +373,7 @@ void menu_key(uint32_t sym) {
 
 static void menu_open(Surf *bar, int ax, int ay, int aw, int ah, bool up, MItem *items, int n, MenuFn fn, void *data, void (*free_data)(void *)) {
   menu_close();
+  preview_close();
   if (!n || !bar->ls) {
     for (int i = 0; i < n; i++) free(items[i].label);
     free(items);
@@ -508,52 +506,44 @@ static Win *group_active(Win *w) {
   wl_list_for_each(o, &wins, link) if (o->active && same_app(o, w)) return o;
   return w;
 }
-static void group_pick(int id, void *data) { /* id: numero en la lista de ventanas */
-  Win *w = win_at(id);
-  if (w) activate(w);
+/* las miniaturas salen al pasar el raton por un grupo y se van al salir de el y de ellas (como Windows 10) */
+static bool win_alive(Win *w) { Win *o; wl_list_for_each(o, &wins, link) if (o == w) return true; return false; }
+static void pv_pick(void *k) { if (win_alive(k)) activate(k); }
+static void pv_close(void *k) { if (win_alive(k)) zwlr_foreign_toplevel_handle_v1_close(((Win *)k)->h); }
+static void gh_open(void) {
+  if (!win_alive(gh.w) || M.open) return;
+  int n = S.task_group ? group_count(gh.w) : 1, k = 0; /* sin agrupar: cada boton es una ventana */
+  PvItem *it = calloc(n, sizeof *it);
+  if (!it) return;
+  Win *o;
+  wl_list_for_each(o, &wins, link) if (k < n && (o == gh.w || (S.task_group && same_app(o, gh.w)))) it[k++] = (PvItem){o, o->title, o->app_id, o->icon, o->min};
+  gh.in = false;
+  preview_open(gh.bar, gh.x, gh.wd, it, k, pv_pick, pv_close, gh_in);
+  free(it);
 }
-/* la lista sale al pasar el raton por un grupo y se va al salir de el y de la lista (como las miniaturas de Windows) */
-static void group_menu(Surf *bar, Win *lead, int x, int width);
 static void gh_cancel(void) { if (gh.t) { sd_event_source_disable_unref(gh.t); gh.t = NULL; } }
 static int gh_fire(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_unref(s);
   gh.t = NULL;
-  if (u) { /* abrir */
-    Win *o;
-    bool ok = false;
-    wl_list_for_each(o, &wins, link) ok |= o == gh.w;
-    if (!ok || group_count(gh.w) < 2 || M.open) return 0;
-    G.popup_nograb = true;
-    group_menu(gh.bar, gh.w, gh.x, gh.wd);
-    gh.open = M.open;
-  } else if (gh.open && !gh.in) menu_close();
+  if (u) gh_open();
+  else if (preview_is_open() && !gh.in) preview_close();
   return 0;
 }
 static void gh_hover(Surf *bar, Win *lead, int x, int wd) { /* lead: el grupo bajo el raton (NULL: nada) */
-  if (lead && gh.open && lead == gh.w) { gh_cancel(); return; }
+  bool open = preview_is_open();
+  if (lead && open && lead == gh.w) { gh_cancel(); return; }
   gh_cancel();
   if (lead) {
-    if (M.open && !gh.open) return; /* hay otro menu abierto */
-    if (gh.open) menu_close();
+    if (M.open) return; /* hay un menu abierto */
     gh.w = lead; gh.bar = bar; gh.x = x; gh.wd = wd;
-    gh.t = timer_after(gh.open ? 0 : 400, gh_fire, (void *)1);
-  } else if (gh.open) gh.t = timer_after(300, gh_fire, NULL);
+    gh.t = timer_after(open ? 0 : 400, gh_fire, (void *)1);
+  } else if (open) gh.t = timer_after(300, gh_fire, NULL);
 }
 static void gh_in(bool in) {
-  if (!gh.open) return;
+  if (!preview_is_open()) return;
   gh.in = in;
   gh_cancel();
   if (!in) gh.t = timer_after(300, gh_fire, NULL);
-}
-static void group_menu(Surf *bar, Win *lead, int x, int width) { /* clic en un grupo: sus ventanas, como Windows */
-  int n = group_count(lead), k = 0, i = 0;
-  MItem *it = calloc(n, sizeof *it);
-  Win *o;
-  wl_list_for_each(o, &wins, link) {
-    if (k < n && same_app(o, lead)) { it[k] = (MItem){strdup(o->title && *o->title ? o->title : "Window"), i, true}; it[k++].icon = o->icon; }
-    i++;
-  }
-  menu_show(bar, x, width, it, k, group_pick, NULL, NULL);
 }
 /* clic derecho en una anclada cerrada: abrirla o quitarla */
 static void pin_action(int id, void *data) {
@@ -1692,7 +1682,7 @@ static void bar_motion(Surf *f, int x, int y) {
   }
   if (drag.w) {
     if (!drag.moved && abs(x - drag.x0) < 8) return;
-    drag.moved = true;
+    drag.moved = true; gh_cancel(); preview_close();
     Hit *t = hit_at(b, x);
     int mp = tpin_of(drag.w->desk);
     if (mp >= 0) { int to = pin_under(t); if (to >= 0 && to != mp) tpin_move(mp, to); return; } /* se mueve todo el grupo */
@@ -1710,12 +1700,12 @@ static void bar_motion(Surf *f, int x, int y) {
   }
   Hit *h = hit_at(b, x);
   int k = h ? h->kind : K_NONE, i = h ? h->idx : 0;
-  if (S.task_group) { Win *gw = k == K_TASK ? win_at(i) : NULL; gh_hover(f, gw && group_count(gw) > 1 ? gw : NULL, h ? h->x : 0, h ? h->w : 0); }
+  gh_hover(f, k == K_TASK ? win_at(i) : NULL, h ? h->x : 0, h ? h->w : 0); /* miniaturas, como Windows 10 */
   if (k != b->hk || i != b->hi) { b->hk = k; b->hi = i; surf_dirty(f); tip_hover(f, k == K_METER ? i : -1, h ? h->x + h->w / 2 : 0); }
 }
 static void bar_leave(Surf *f) {
   BarData *b = f->data;
-  if (S.task_group) gh_hover(f, NULL, 0, 0);
+  gh_hover(f, NULL, 0, 0);
   if (b->hk) { b->hk = K_NONE; surf_dirty(f); }
   tip_hide();
 }
@@ -1732,7 +1722,7 @@ static void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   BarData *b = f->data;
   Hit *h = hit_at(b, x);
   tip_hide();
-  if (M.open && !gh.open) { menu_close(); return; } /* como Windows: un clic en la barra cierra el menu abierto */
+  if (M.open) { menu_close(); return; } /* como Windows: un clic en la barra cierra el menu abierto */
   if (tray_box_open() && (!h || h->kind != K_TRAYBOX)) { tray_box(f, 0, 0); return; } /* y la cajita */
   if (!h) { if (button == BTN_RIGHT) empty_menu(f, x); return; }
   bool left = button == BTN_LEFT;
@@ -1798,7 +1788,12 @@ static void bar_release(Surf *f, int x, int y, uint32_t button) {
   drag.w = NULL;
   if (!w || button != BTN_LEFT) return;
   if (moved) { if (tpin_of(w->desk) >= 0) tpins_save(); bar_dirty_all(); return; }
-  if (S.task_group && group_count(w) > 1) { if (!gh.open) group_menu(f, w, drag.hx, drag.hw); return; }
+  if (S.task_group && group_count(w) > 1) { /* como Windows: el clic muestra las miniaturas del grupo */
+    gh_cancel();
+    if (!preview_is_open() || gh.w != w) { gh.w = w; gh.bar = f; gh.x = drag.hx; gh.wd = drag.hw; gh_open(); }
+    return;
+  }
+  gh_cancel(); preview_close(); /* la imagen ya no vale */
   if (w->active && !w->min) zwlr_foreign_toplevel_handle_v1_set_minimized(w->h);
   else activate(w);
 }

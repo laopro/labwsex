@@ -228,6 +228,11 @@ typedef struct MItem {
 typedef void (*MenuFn)(int id, void *data);
 void menu_show(Surf *bar, int ax, int aw, MItem *items, int n, MenuFn fn, void *data, void (*free_data)(void *));
 void menu_close(void);
+/* preview.c: miniaturas de un grupo de la barra al pasar el raton */
+typedef struct { void *key; const char *title, *app_id, *icon; bool min; } PvItem;
+void preview_open(Surf *bar, int ax, int aw, const PvItem *items, int n, void (*pick)(void *), void (*close)(void *), void (*inout)(bool));
+void preview_close(void);
+bool preview_is_open(void);
 void menu_show_at(Surf *parent, int x, int y, MItem *items, int n, MenuFn fn, void *data, void (*free_data)(void *));
 void bar_set_layer(void);
 void bar_dnd_motion(Surf *bar, int x, int y); /* arrastre de archivos sobre la barra */
