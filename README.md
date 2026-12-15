@@ -1,97 +1,106 @@
 # labwsex
 
-Escritorio estilo Windows sobre **labwc** (Wayland) pensado para computadoras con pocos recursos.
-En reposo usa unos **160 MB** en total (compositor + barra + notificaciones), sin procesos que despierten
-el procesador. Todo lo demas (menus, paneles, capturas) solo existe mientras esta abierto.
+A Windows 10-style desktop on top of **labwc** (Wayland), made for low-end computers.
+At idle the whole desktop (compositor + taskbar + notifications) uses about **120 MB** of RAM and
+the taskbar barely touches the CPU (about 0.07 % on average). Everything else (menus, panels, previews,
+screenshots) only exists while it is open.
 
-## Instalar
+## Install
 
 ```sh
 git clone https://github.com/laopro/labwsex
-sh labwsex/install.sh          # pregunta antes de tocar el sistema
+sh labwsex/install.sh          # asks before touching the system
 ```
 
-Despues cierra sesion y elige **labwc**. Si no hay pantalla de inicio de sesion, el instalador ofrece
-arrancarlo al entrar en tty1. La carpeta clonada se puede borrar despues.
+Then log out and pick **labwc**. If there is no login screen, the installer offers to start it when you
+log in on tty1. You can delete the cloned folder afterwards.
 
-## Actualizar
+## Update
 
 ```sh
-labwsex update     # baja lo nuevo y lo aplica al momento; tus ajustes, fondo y teclado se quedan
-labwsex check      # solo dice si hay algo nuevo
+labwsex update     # downloads what's new and applies it right away; your settings, wallpaper and keyboard stay
+labwsex check      # only tells you if there is something new
 labwsex version
 ```
 
-Tambien en **Settings > About > Check for updates**.
+Also in **Settings > About > Check for updates**.
 
-**Que se conserva al actualizar:** tus ajustes de Settings (`settings.ini`, no se incluye en el paquete),
-el teclado y variables de `environment`, fondo, apps predeterminadas, GTK, pantallas (`monitors`) y
-cualquier archivo que hayas cambiado a mano. Un archivo solo se reemplaza si cambio en el paquete y no lo
-editaste; si lo editaste, la version nueva queda al lado como `NOMBRE.labwc-new` para que compares.
-Solo se instalan los paquetes que faltan (no se actualiza el resto del sistema), solo se recompila si cambio
-el codigo en C, y la barra se reinicia solo si cambio. Antes de cada actualizacion se guarda un respaldo en
-`~/.config/labwc-ligero-respaldo-FECHA` (se conservan los 3 ultimos).
+**What is kept when updating:** your Settings (`settings.ini`, not part of the package), keyboard and
+`environment` variables, wallpaper, default apps, GTK settings, displays (`monitors`) and any file you edited
+by hand. A file is only replaced if it changed in the package and you didn't edit it; if you did, the new
+version is placed next to it as `NAME.labwc-new` so you can compare. Only missing packages are installed (the
+rest of the system is not upgraded), the C code is only rebuilt if it changed, and the taskbar only restarts
+if needed. A backup is saved before every update in `~/.config/labwc-ligero-respaldo-DATE` (the last 3 are kept).
 
-Si tienes la version vieja del `.run`, instala una vez con `git clone` como arriba (tus ajustes se respaldan)
-y desde ahi ya solo `labwsex update`.
+If you have the old `.run` version, install once with `git clone` as above (your settings are backed up)
+and from then on just use `labwsex update`.
 
-## Sin internet / un solo archivo
+## Offline / single file
 
-`./make-bundle.sh` crea `dist/labwsex.run`; en la otra compu: `sh labwsex.run` (`--yes` sin preguntas).
+`./make-bundle.sh` creates `dist/labwsex.run`; on the other computer: `sh labwsex.run` (`--yes` for no questions).
 
-## Publicar cambios (solo el autor)
+## Publishing changes (author only)
 
-`./publish.sh "que cambio"` copia el escritorio actual a esta carpeta, hace commit y lo sube a GitHub.
+`./publish.sh "what changed"` copies the current desktop into this folder, commits and pushes it to GitHub.
 
-**Distros:** Arch y derivadas (CachyOS, EndeavourOS, Manjaro) completas. Fedora 41+ y
-Debian 13 / Ubuntu 25.04+ deberian funcionar; si falta algun paquete el instalador lo avisa y sigue.
-Distros viejas (Debian 12, Ubuntu 22.04/24.04) traen labwc demasiado viejos.
+**Distros:** Arch and derivatives (CachyOS, EndeavourOS, Manjaro) are fully supported. Fedora 41+ and
+Debian 13 / Ubuntu 25.04+ should work; if a package is missing the installer says so and keeps going.
+Older distros (Debian 12, Ubuntu 22.04/24.04) ship a labwc that is too old.
 
-Tu configuracion anterior se copia a `~/.config/labwc-ligero-respaldo-FECHA`. Para quitarlo: `./uninstall.sh`.
+Your previous config is copied to `~/.config/labwc-ligero-respaldo-DATE`. To remove it: `./uninstall.sh`.
 
-## Que incluye
+## What's included
 
 | | |
 |---|---|
-| Barra | Inicio, ventanas (con texto o solo iconos, agrupadas o no, como Windows), bandeja con cajita ^ (arrastra iconos dentro o fuera), unidades USB, iconos del tema para wifi, bluetooth, volumen y bateria (con %, reordenables arrastrando), teclado, reloj, apagar, notificaciones, mostrar escritorio |
-| Paneles | Wi-Fi, Bluetooth, sonido (salida/entrada), bateria + brillo + perfil, notificaciones: dentro de la barra, en C, sin abrir programas |
-| Menus | Inicio con buscador (las apps mas usadas primero), energia y Win+V con miniaturas: tambien dentro de la barra |
-| Alt+Tab | Cuadros horizontales con vista de la ventana, icono y nombre de la app |
-| Escritorio | Fondo (imagen o color), clic derecho: terminal, administrador de tareas, cambiar fondo |
-| Discos | Montaje automatico de USB y particiones; Windows con inicio rapido se abre en solo lectura |
-| Portapapeles | Historial tipo Win+V con imagenes, anclar, pegado automatico |
-| Captura | Win+Shift+S (recorte de area o pantalla completa, como Windows 10) e Impr Pant, al portapapeles y a Pictures/Screenshots |
-| Energia | Pantalla apagada a los 5 min con bateria (10 con cargador), suspension a los 15 (30), ahorro de bateria al 20 %, bloqueo a los 10 min |
-| Otros | Indicador de volumen/brillo, Win+P para proyector o segunda pantalla, apps GTK con aspecto de Windows 10, grabar pantalla (OBS) |
+| Taskbar | Start, windows (with text or icons only, grouped or not), pinned apps (drag to reorder), window previews with live thumbnails and a close button on hover (minimized windows too), tray with the ^ overflow box, USB drives, Wi-Fi, Bluetooth, volume and battery icons (with %, reorderable by dragging), keyboard layout, clock, notifications, show desktop |
+| Panels | Wi-Fi, Bluetooth, sound (output/input), battery + brightness + power profile, calendar, notifications: drawn by the taskbar itself in C, no extra programs |
+| Start menu | Search as you type (most used apps first), smooth scrolling with touchpad momentum, right click with the app's own actions (e.g. Sober's settings), pin to Start/taskbar, uninstall for Flatpak apps |
+| Desktop | Icons for your Desktop folder and the Recycle Bin: drag, rubber-band select, rename (F2), Delete to the Recycle Bin and Ctrl+Z to bring it back, copy/cut/paste, type a letter to jump to an icon, Properties (with Thunar) |
+| Alt+Tab | Horizontal boxes with a preview of each window, its icon and name |
+| Drives | Automatic mounting of USB drives and partitions; Windows partitions with fast startup open read-only |
+| Clipboard | Win+V history with images, pinning and automatic paste |
+| Screenshots | Win+Shift+S (area, window or full screen, like Windows 10) and Print Screen, to the clipboard and Pictures/Screenshots |
+| Power | Screen off after 5 min on battery (10 plugged in), suspend after 15 (30), battery saver at 20 %, lock after 10 min, low/critical battery warnings |
+| Look | Windows 10 dark style with your accent color; GTK and Qt apps get Windows-like title bar buttons and follow the accent color |
+| Other | Volume/brightness OSD, Win+P for a projector or second screen, screen recording (OBS) |
 
-## Atajos
+## Shortcuts
 
-| Tecla | Accion |
+| Key | Action |
 |---|---|
-| Win | Menu Inicio |
-| Win+E | Archivos |
-| Win+V | Historial del portapapeles (Supr borra, Ctrl+P ancla; se conserva al reiniciar) |
-| Win+Shift+S | Recortes como Windows 10: area, ventana o pantalla completa |
-| Win+P | Proyectar: solo PC, duplicar, extender o solo la segunda pantalla |
-| Win+L | Bloquear |
-| Win+D | Mostrar escritorio |
-| Win+flechas | Acomodar ventanas (mitades y esquinas) |
-| Win+Espacio | Cambiar distribucion de teclado (si hay mas de una) |
-| Ctrl+Shift+Esc | Administrador de tareas |
-| Ctrl+Shift+↑/↓ | Volumen |
-| Ctrl+Shift+Espacio / ←/→ | Pausa / cancion anterior o siguiente |
+| Win | Start menu |
+| Win+E | Files |
+| Win+V | Clipboard history (Delete removes, Ctrl+P pins; kept across restarts) |
+| Win+Shift+S | Snipping like Windows 10: area, window or full screen |
+| Win+P | Project: PC only, duplicate, extend or second screen only |
+| Win+I | Settings |
+| Win+L | Lock |
+| Win+D | Show desktop |
+| Win+1…9 | Open or switch to the app at that taskbar position |
+| Win+arrows | Snap windows (halves and corners) |
+| Win+Ctrl+T | Always on top |
+| Win+Space | Switch keyboard layout (if there is more than one) |
+| Alt+Tab | Switch windows |
+| Ctrl+Shift+Esc | Task manager |
+| Ctrl+Alt+T | Terminal |
+| Ctrl+Shift+↑/↓ | Volume |
+| Ctrl+Shift+Space / ←/→ | Play/pause / previous or next track |
 
-## Ajustes
+## Settings
 
-Menu Inicio > **Settings** (o clic derecho en el escritorio): color, fondo, iconos, cursor, resolucion y escala de cada pantalla (con vuelta atras automatica a los 15 s, como Windows), tamano del texto del menu, barra (arriba/abajo, alto, reloj, botones), teclado y touchpad, bloqueo/suspension, avisos, portapapeles y apps predeterminadas. Se guarda en `~/.config/labwc/settings.ini`; no gasta nada cuando esta cerrado.
+Start menu > **Settings** (or Win+I, or right click on the desktop): accent color, wallpaper, icons, cursor,
+resolution and scale of each display (with automatic revert after 15 s, like Windows), menu text size,
+taskbar (top/bottom, height, clock, buttons, grouping), keyboard and touchpad, lock/suspend, notifications,
+clipboard and default apps. Saved in `~/.config/labwc/settings.ini`; it uses nothing while closed.
 
-## Archivos
+## Files
 
-- `~/.config/labwc/` atajos (`rc.xml`), menu del escritorio, scripts y partes en C (`src/`, se recompilan con `make -C ~/.config/labwc/src`)
-- `~/.config/labwc/bin/labwc-shell` barra, ventanas, bandeja, avisos, fondo, automontaje, bloqueo e historial del portapapeles (un solo programa, ~5 MB)
-- `~/.config/labwc/wallpaper` ruta de la imagen o color `#rrggbb`
+- `~/.config/labwc/` shortcuts (`rc.xml`), desktop menu, scripts and the C parts (`src/`, rebuilt with `make -C ~/.config/labwc/src`)
+- `~/.config/labwc/bin/labwc-shell` taskbar, windows, tray, notifications, desktop icons, wallpaper, automount, lock and clipboard history (a single program)
+- `~/.config/labwc/wallpaper` image path or a `#rrggbb` color
 
-## Si algo falla
+## Troubleshooting
 
-- **Pantalla negra al entrar** (graficas muy viejas): instala con `--pixman` o agrega `WLR_RENDERER=pixman` a `~/.config/labwc/environment`.
-- **La barra no aparece tras actualizar el sistema:** `make -B -C ~/.config/labwc/src` y vuelve a entrar.
+- **Black screen on login** (very old graphics): install with `--pixman` or add `WLR_RENDERER=pixman` to `~/.config/labwc/environment`.
+- **The taskbar doesn't show up after a system update:** run `make -B -C ~/.config/labwc/src` and log in again.
