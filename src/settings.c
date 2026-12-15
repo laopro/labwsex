@@ -147,11 +147,21 @@ static void slider(GtkWidget *b, const char *title, const char *sub, const char 
   g_signal_connect(sc, "value-changed", G_CALLBACK(on_scale), key(g, k, TRUE));
   row(b, title, sub, sc);
 }
+static void onoff_set(GObject *o, GParamSpec *p, GtkLabel *l) { gtk_label_set_text(l, gtk_switch_get_active(GTK_SWITCH(o)) ? "On" : "Off"); }
 static GtkWidget *sw(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, gboolean def, gboolean apply) {
   GtkWidget *s = gtk_switch_new();
   gtk_switch_set_active(GTK_SWITCH(s), bget(g, k, def));
   g_signal_connect(s, "notify::active", G_CALLBACK(on_switch), key(g, k, apply));
-  row(box, title, sub, s);
+  /* como Windows 10: "On"/"Off" junto al interruptor */
+  GtkWidget *h = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10), *l = gtk_label_new(NULL);
+  gtk_style_context_add_class(gtk_widget_get_style_context(l), "onoff");
+  gtk_label_set_width_chars(GTK_LABEL(l), 3);
+  gtk_label_set_xalign(GTK_LABEL(l), 1);
+  onoff_set(G_OBJECT(s), NULL, GTK_LABEL(l));
+  g_signal_connect(s, "notify::active", G_CALLBACK(onoff_set), l);
+  gtk_box_pack_start(GTK_BOX(h), l, FALSE, FALSE, 0);
+  gtk_box_pack_start(GTK_BOX(h), s, FALSE, FALSE, 0);
+  row(box, title, sub, h);
   return s;
 }
 static GtkWidget *spin(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, int def, int lo, int hi, gboolean apply) {
@@ -1073,7 +1083,11 @@ static const char *CSS = /* Configuracion de Windows 10 en modo oscuro: plano, s
     "progressbar progress,levelbar block.filled{background:@accent;border-radius:0}"
     "menu,.menu,popover,popover.background{background:#2b2b2b;border:1px solid #7a7a7a;border-radius:0}"
     "menuitem{padding:4px 12px}menuitem:hover{background:#414141}"
-    "treeview:selected,row:selected,iconview:selected,.view:selected,selection{background:@accent;color:#fff}";
+    "treeview:selected,row:selected,iconview:selected,.view:selected,selection{background:@accent;color:#fff}"
+    ".nav{background:#171717}.nav row{padding:10px 18px;color:#fff;border-radius:0;background:transparent}.nav row:hover{background:#2b2b2b}"
+    ".nav row:selected{background:transparent;color:#fff;box-shadow:inset 4px 0 0 @accent}.nav row:selected:hover{background:#2b2b2b}"
+    ".nav image{color:#fff}.nav list{background:transparent}.navhead{font-size:12px;font-weight:600;color:#9a9a9a;padding:14px 0 4px 0}"
+    ".onoff{color:#fff;margin-right:4px}";
 
 /* colores de acento tambien para las ventanas de GTK (selector de archivos, colores, lista de compartir pantalla) */
 static void theme_load(void) {
@@ -1245,6 +1259,122 @@ static void pg_about(GtkWidget *b) {
   row(b, "Restore defaults", "Puts every setting back as it came", rb);
 }
 
+/* ---------- inicio y categorias (Configuracion de Windows 10) ---------- */
+typedef struct { const char *name, *icon; } PageInfo;
+typedef struct { const char *name, *desc, *icon; PageInfo pg[6]; } Cat;
+static const Cat CATS[] = {
+  {"System", "Display, power, notifications", "computer-symbolic",
+   {{"Display", "video-display-symbolic"}, {"Power", "system-shutdown-symbolic"}, {"Notifications", "preferences-system-notifications-symbolic"},
+    {"Clipboard", "edit-paste-symbolic"}, {"About", "help-about-symbolic"}}},
+  {"Devices", "Keyboard, mouse, touchpad, shortcuts", "input-keyboard-symbolic",
+   {{"Keyboard & mouse", "input-mouse-symbolic"}, {"Shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic"}}},
+  {"Personalization", "Background, colors, taskbar, Start", "preferences-desktop-wallpaper-symbolic",
+   {{"Personalization", "preferences-desktop-wallpaper-symbolic"}, {"Taskbar", "focus-windows-symbolic"}, {"Start menu", "view-app-grid-symbolic"}}},
+  {"Apps", "Default apps", "preferences-desktop-apps-symbolic", {{"Default apps", "application-x-executable-symbolic"}}},
+};
+#define NCATS (int)(sizeof CATS / sizeof *CATS)
+/* palabras para el buscador del inicio */
+static const char *const FIND[][2] = {
+  {"Display", "screen monitor resolution scale refresh night brightness pantalla"}, {"Power", "sleep battery screen lock hibernate suspend energia"},
+  {"Notifications", "do not disturb alerts avisos"}, {"Clipboard", "copy paste history portapapeles"}, {"About", "version memory system update"},
+  {"Keyboard & mouse", "touchpad layout language speed scroll teclado raton"}, {"Shortcuts", "keys hotkeys atajos"},
+  {"Personalization", "background wallpaper colors accent theme icons cursor lock fondo"}, {"Taskbar", "bar clock tray icons bluetooth battery barra"},
+  {"Start menu", "start apps pinned inicio"}, {"Default apps", "browser files editor video music aplicaciones predeterminadas"},
+};
+static GtkStack *pages;
+static GtkListBox *side;
+static char *query; /* lo escrito en el buscador (minusculas) */
+static GtkWidget *icon_label(const char *icon, const char *text, int px) {
+  GtkWidget *b = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 14);
+  GtkWidget *im = gtk_image_new_from_icon_name(icon, GTK_ICON_SIZE_BUTTON);
+  gtk_image_set_pixel_size(GTK_IMAGE(im), px);
+  GtkWidget *l = gtk_label_new(text);
+  gtk_label_set_xalign(GTK_LABEL(l), 0);
+  gtk_box_pack_start(GTK_BOX(b), im, FALSE, FALSE, 0);
+  gtk_box_pack_start(GTK_BOX(b), l, TRUE, TRUE, 0);
+  return b;
+}
+static gboolean page_matches(const char *name) {
+  if (!query || !*query) return TRUE;
+  char *n = g_utf8_casefold(name, -1);
+  gboolean ok = strstr(n, query) != NULL;
+  g_free(n);
+  for (size_t i = 0; !ok && i < G_N_ELEMENTS(FIND); i++)
+    if (!strcmp(FIND[i][0], name)) { char *kw = g_utf8_casefold(FIND[i][1], -1); ok = strstr(kw, query) != NULL; g_free(kw); }
+  return ok;
+}
+/* al buscar solo quedan las paginas que coinciden (sin los titulos de categoria) */
+static gboolean side_filter(GtkListBoxRow *r, gpointer u) {
+  const char *p = g_object_get_data(G_OBJECT(r), "page");
+  return p ? page_matches(p) : !query || !*query;
+}
+static void select_page(const char *name) {
+  for (int i = 0;; i++) {
+    GtkListBoxRow *r = gtk_list_box_get_row_at_index(side, i);
+    if (!r) break;
+    const char *p = g_object_get_data(G_OBJECT(r), "page");
+    if (p && !strcmp(p, name)) { gtk_list_box_select_row(side, r); break; }
+  }
+}
+static void open_page(const char *name) {
+  if (!gtk_stack_get_child_by_name(pages, name)) return;
+  gtk_stack_set_visible_child_name(pages, name);
+  build_visible(pages);
+  select_page(name);
+}
+static void side_pick(GtkListBox *lb, GtkListBoxRow *r, gpointer u) {
+  const char *p = r ? g_object_get_data(G_OBJECT(r), "page") : NULL;
+  if (p) open_page(p);
+}
+static void search_changed(GtkSearchEntry *e, gpointer u) {
+  g_free(query);
+  query = g_utf8_casefold(gtk_entry_get_text(GTK_ENTRY(e)), -1);
+  gtk_list_box_invalidate_filter(side);
+}
+static void search_go(GtkEntry *e, gpointer u) { /* Enter: la primera que coincide */
+  for (int i = 0;; i++) {
+    GtkListBoxRow *r = gtk_list_box_get_row_at_index(side, i);
+    if (!r) break;
+    const char *p = g_object_get_data(G_OBJECT(r), "page");
+    if (p && page_matches(p)) { open_page(p); break; }
+  }
+}
+static GtkWidget *side_build(void) {
+  GtkWidget *v = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+  gtk_style_context_add_class(gtk_widget_get_style_context(v), "nav");
+  gtk_widget_set_size_request(v, 250, -1);
+  GtkWidget *e = gtk_search_entry_new();
+  gtk_entry_set_placeholder_text(GTK_ENTRY(e), "Find a setting");
+  gtk_widget_set_margin_start(e, 14); gtk_widget_set_margin_end(e, 14);
+  gtk_widget_set_margin_top(e, 14); gtk_widget_set_margin_bottom(e, 6);
+  g_signal_connect(e, "search-changed", G_CALLBACK(search_changed), NULL);
+  g_signal_connect(e, "activate", G_CALLBACK(search_go), NULL);
+  gtk_box_pack_start(GTK_BOX(v), e, FALSE, FALSE, 0);
+  side = GTK_LIST_BOX(gtk_list_box_new());
+  gtk_list_box_set_filter_func(side, side_filter, NULL, NULL);
+  g_signal_connect(side, "row-activated", G_CALLBACK(side_pick), NULL);
+  for (int c = 0; c < NCATS; c++) {
+    GtkWidget *hd = gtk_label_new(CATS[c].name), *r = gtk_list_box_row_new();
+    gtk_label_set_xalign(GTK_LABEL(hd), 0);
+    gtk_style_context_add_class(gtk_widget_get_style_context(hd), "navhead");
+    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(r), FALSE);
+    gtk_list_box_row_set_selectable(GTK_LIST_BOX_ROW(r), FALSE);
+    gtk_container_add(GTK_CONTAINER(r), hd);
+    gtk_list_box_insert(side, r, -1);
+    for (int i = 0; i < 6 && CATS[c].pg[i].name; i++) {
+      r = gtk_list_box_row_new();
+      gtk_container_add(GTK_CONTAINER(r), icon_label(CATS[c].pg[i].icon, CATS[c].pg[i].name, 16));
+      g_object_set_data(G_OBJECT(r), "page", (gpointer)CATS[c].pg[i].name);
+      gtk_list_box_insert(side, r, -1);
+    }
+  }
+  GtkWidget *sc = gtk_scrolled_window_new(NULL, NULL);
+  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sc), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+  gtk_container_add(GTK_CONTAINER(sc), GTK_WIDGET(side));
+  gtk_box_pack_start(GTK_BOX(v), sc, TRUE, TRUE, 0);
+  return v;
+}
+
 int main(int argc, char **argv) {
   if (argc > 2 && !strcmp(argv[1], "keys")) return keys_apply(argv[2]); /* lo llama apply, sin ventana */
   if (argc > 4 && !strcmp(argv[1], "dim")) return dim_image(argv[2], argv[3], atoi(argv[4]));
@@ -1282,17 +1412,16 @@ int main(int argc, char **argv) {
   GtkWidget *win = main_win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
   gtk_window_set_title(GTK_WINDOW(win), "Settings");
   gtk_window_set_icon_name(GTK_WINDOW(win), "preferences-system");
-  gtk_window_set_default_size(GTK_WINDOW(win), 860, 600);
+  gtk_window_set_default_size(GTK_WINDOW(win), 900, 620);
   g_signal_connect(win, "destroy", G_CALLBACK(gtk_main_quit), NULL);
+  /* como Configuracion de Windows 10: a la izquierda el buscador y todas las paginas, agrupadas por categoria */
   GtkWidget *h = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-  GtkWidget *stack = gtk_stack_new(), *side = gtk_stack_sidebar_new();
+  GtkWidget *stack = gtk_stack_new();
   gtk_stack_set_transition_type(GTK_STACK(stack), GTK_STACK_TRANSITION_TYPE_NONE);
-  gtk_stack_sidebar_set_stack(GTK_STACK_SIDEBAR(side), GTK_STACK(stack));
-  gtk_widget_set_size_request(side, 200, -1);
-  gtk_box_pack_start(GTK_BOX(h), side, FALSE, FALSE, 0);
+  gtk_box_pack_start(GTK_BOX(h), side_build(), FALSE, FALSE, 0);
   gtk_box_pack_start(GTK_BOX(h), stack, TRUE, TRUE, 0);
   gtk_container_add(GTK_CONTAINER(win), h);
-  GtkStack *st = GTK_STACK(stack);
+  GtkStack *st = pages = GTK_STACK(stack);
 
   page(st, "Personalization", "Personalization", pg_personalization);
   page(st, "Taskbar", "Taskbar", pg_taskbar);
@@ -1307,8 +1436,7 @@ int main(int argc, char **argv) {
   page(st, "About", "About", pg_about);
 
   gtk_widget_show_all(win);
-  if (argc > 1) gtk_stack_set_visible_child_name(st, argv[1]); /* labwc-settings Display */
-  build_visible(st);
+  open_page(argc > 1 && gtk_stack_get_child_by_name(st, argv[1]) ? argv[1] : "Display"); /* labwc-settings Taskbar */
   g_signal_connect(st, "notify::visible-child", G_CALLBACK(on_page), NULL);
   gtk_main();
   if (save_id) { g_source_remove(save_id); do_save(NULL); } /* guardar lo pendiente al cerrar */
