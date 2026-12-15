@@ -2,6 +2,8 @@
 #include "shell.h"
 #include "wlr-output-power.h"
 #include "wlr-gamma.h"
+#include "virtual-keyboard.h"
+#include "wlr-virtual-pointer.h"
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
@@ -779,3 +781,40 @@ void night_apply(void) {
   wl_display_flush(G.dpy);
 }
 void night_output_gone(Output *o) { if (o->gamma) { zwlr_gamma_control_v1_destroy(o->gamma); o->gamma = NULL; } }
+
+/* ---------- quitarle el foco a la ventana al tocar el escritorio ----------
+ * labwc deja la ventana activa cuando el escritorio (layer-shell) toma el teclado, y su accion
+ * Unfocus solo se puede usar desde un atajo. Se manda esa tecla (XF86Launch9, atajo en rc.xml) por
+ * un teclado virtual y luego un clic donde ya esta el raton para que el escritorio recupere el teclado. */
+static struct zwp_virtual_keyboard_v1 *vkb;
+static struct zwlr_virtual_pointer_v1 *vptr;
+bool unfocus_windows(void) {
+  if (!G.vkbd_name || !G.vptr_name || !G.seat) return false;
+  if (!vkb) {
+    static const char km[] = "xkb_keymap {\n"
+      "xkb_keycodes \"u\" { minimum = 8; maximum = 9; <K1> = 9; };\n"
+      "xkb_types \"u\" { include \"complete\" };\n"
+      "xkb_compatibility \"u\" { include \"complete\" };\n"
+      "xkb_symbols \"u\" { key <K1> { [ XF86Launch9 ] }; };\n};\n";
+    int fd = memfd_create("unfocus-keymap", MFD_CLOEXEC);
+    if (fd < 0 || write(fd, km, sizeof km) != sizeof km) { if (fd >= 0) close(fd); return false; }
+    struct zwp_virtual_keyboard_manager_v1 *km_ = wl_registry_bind(G.reg, G.vkbd_name, &zwp_virtual_keyboard_manager_v1_interface, 1);
+    struct zwlr_virtual_pointer_manager_v1 *pm = wl_registry_bind(G.reg, G.vptr_name, &zwlr_virtual_pointer_manager_v1_interface, 1);
+    vkb = zwp_virtual_keyboard_manager_v1_create_virtual_keyboard(km_, G.seat);
+    vptr = zwlr_virtual_pointer_manager_v1_create_virtual_pointer(pm, G.seat);
+    zwp_virtual_keyboard_v1_keymap(vkb, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, fd, sizeof km);
+    close(fd);
+    zwp_virtual_keyboard_manager_v1_destroy(km_);
+    zwlr_virtual_pointer_manager_v1_destroy(pm);
+  }
+  struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+  uint64_t now = (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+  zwp_virtual_keyboard_v1_key(vkb, (uint32_t)now, 1, WL_KEYBOARD_KEY_STATE_PRESSED);
+  zwp_virtual_keyboard_v1_key(vkb, (uint32_t)now, 1, WL_KEYBOARD_KEY_STATE_RELEASED);
+  zwlr_virtual_pointer_v1_button(vptr, (uint32_t)now, 0x110, WL_POINTER_BUTTON_STATE_PRESSED);
+  zwlr_virtual_pointer_v1_frame(vptr);
+  zwlr_virtual_pointer_v1_button(vptr, (uint32_t)now, 0x110, WL_POINTER_BUTTON_STATE_RELEASED);
+  zwlr_virtual_pointer_v1_frame(vptr);
+  G.synth = 2; G.synth_ms = now;
+  return true;
+}

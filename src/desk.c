@@ -43,7 +43,8 @@ static struct {
   int cols, rows;
   bool scanned, kfocus, trash_full;
   char **undo; int nundo;
-  struct Item *kgrab; /* icono con el teclado en exclusiva (unos segundos) */
+  struct Item *kitem; /* icono con el teclado */
+  sd_event_source *refocus_t;
   sd_event_source *timer, *leave_t;
   Item *last; uint64_t last_ms; /* doble clic */
   Item *drag; int ox, oy, gx0, gy0; bool moving;
@@ -250,29 +251,9 @@ static bool drag_start(Item *t);
 static void item_press(Surf *f, int x, int y, uint32_t b, uint32_t serial);
 static void item_release(Surf *f, int x, int y, uint32_t b);
 static void item_motion(Surf *f, int x, int y);
-static sd_event_source *kgrab_t;
-static void kgrab_end(void) {
-  if (kgrab_t) { sd_event_source_disable_unref(kgrab_t); kgrab_t = NULL; }
-  if (!D.kgrab) return;
-  for (int i = 0; i < D.n; i++) if (D.it[i] == D.kgrab && D.kgrab->surf.ls) {
-    zwlr_layer_surface_v1_set_keyboard_interactivity(D.kgrab->surf.ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
-    wl_surface_commit(D.kgrab->surf.s);
-  }
-  D.kgrab = NULL;
-}
-/* el teclado exclusivo se suelta solo tras unos segundos sin usar el escritorio: nunca se queda atorado */
-static int kgrab_fire(sd_event_source *s, uint64_t t, void *u) {
-  sd_event_source_unref(s);
-  kgrab_t = NULL;
-  kgrab_end();
-  return 0;
-}
-static void kgrab_keep(int ms) {
-  if (!D.kgrab) return;
-  if (kgrab_t) { sd_event_source_disable_unref(kgrab_t); kgrab_t = NULL; }
-  kgrab_t = timer_after(ms, kgrab_fire, NULL);
-}
 static void item_leave(Surf *f);
+static bool is_item(Surf *f);
+static int refocus_fire(sd_event_source *s, uint64_t t, void *u);
 static void place(Item *t, int x, int y) {
   if (x == t->x && y == t->y) return;
   t->x = x; t->y = y;
@@ -355,14 +336,9 @@ static Item *keep(const char *file) {
   return t;
 }
 static void item_free(Item *t) {
-  if (D.kgrab == t) { /* se borro el icono que tenia el teclado: pasarlo a otro para que Ctrl+Z siga llegando */
-    D.kgrab = NULL;
-    for (int i = 0; i < D.n && kgrab_t; i++) if (D.it[i] != t && D.it[i]->surf.ls) {
-      zwlr_layer_surface_v1_set_keyboard_interactivity(D.it[i]->surf.ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
-      wl_surface_commit(D.it[i]->surf.s);
-      D.kgrab = D.it[i];
-      break;
-    }
+  if (D.kitem == t && D.kfocus) { /* se borro el icono con el teclado (Supr): labwc activaria otra ventana */
+    D.kitem = NULL;
+    if (!D.refocus_t) D.refocus_t = timer_after(60, refocus_fire, NULL);
   }
   item_hide(t);
   free(t->file); free(t->label); free(t->icon); free(t->icon2); free(t->exec); free(t->url);
@@ -703,21 +679,23 @@ static void item_menu(Item *t, int x, int y) {
   }
   menu_show_at(&t->surf, x, y, m, n, menu_pick, t, NULL);
 }
+/* Como Windows: tocar el escritorio deja la ventana activa sin foco (titulo gris) */
+static void desk_unfocus(Surf *f, int x, int y) {
+  if (x < 0 || y < 0 || x >= f->w || y >= f->h || G.focus != f) return; /* el raton ya se fue a otra cosa */
+  if (bar_win_active()) unfocus_windows();
+}
+static int refocus_fire(sd_event_source *s, uint64_t t, void *u) {
+  sd_event_source_unref(s);
+  D.refocus_t = NULL;
+  if (G.focus && is_item(G.focus)) unfocus_windows();
+  return 0;
+}
 static void item_press(Surf *f, int x, int y, uint32_t b, uint32_t serial) {
   Item *t = (Item *)f;
   if (pane_open() || launcher_open()) { panel("close"); return; } /* Wi-Fi, volumen, Inicio...: se cierran como en Windows */
   if (menu_is_open() && b != BTN_RIGHT) { menu_close(); return; }
   if (R.it) { rename_commit(); return; }
   kb_acquire();
-  /* labwc no le pasa el teclado a un icono del escritorio con un clic: se pide en exclusiva
-   * y se suelta solo a los 5 s sin usar el escritorio */
-  if (D.kgrab != t && zwlr_layer_shell_v1_get_version(G.layer) >= 4) {
-    kgrab_end();
-    zwlr_layer_surface_v1_set_keyboard_interactivity(t->surf.ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
-    wl_surface_commit(t->surf.s);
-    D.kgrab = t;
-  }
-  kgrab_keep(5000);
   if (b == BTN_RIGHT) {
     if (!t->sel) select_only(t);
     item_menu(t, x, y);
@@ -757,6 +735,7 @@ static void item_release(Surf *f, int x, int y, uint32_t b) {
   D.drag = NULL;
   if (D.moving) { D.moving = false; D.last = NULL; drop(t); }
   else if (!kb_ctrl()) select_only(t);
+  desk_unfocus(f, x, y);
 }
 static void item_leave(Surf *f) {
   Item *t = (Item *)f;
@@ -894,7 +873,11 @@ static void wall_motion(Surf *f, int x, int y) {
   B.x1 = x; B.y1 = y - top_off();
   if (B.shown || abs(B.x1 - B.x0) + abs(B.y1 - B.y0) > 4) band_update();
 }
-static void wall_release(Surf *f, int x, int y, uint32_t b) { if (b == BTN_LEFT) band_end(); }
+static void wall_release(Surf *f, int x, int y, uint32_t b) {
+  if (b != BTN_LEFT) return;
+  band_end();
+  desk_unfocus(f, x, y);
+}
 /* el fondo de la pantalla con iconos recibe los clics; en las demas siguen llegando a labwc */
 static void wall_input(Output *o, bool on) {
   if (!o || !o->wall.s) return;
@@ -929,28 +912,13 @@ void desk_kfocus(struct wl_surface *s, bool in) {
   Surf *f = s ? wl_surface_get_user_data(s) : NULL;
   if (!s && !in) { D.kfocus = false; return; } /* el icono con el teclado se borro */
   if (!f || !is_item(f)) return;
-  if (in) { D.kfocus = true; return; }
+  if (in) { D.kfocus = true; D.kitem = NULL; for (int i = 0; i < D.n; i++) if (&D.it[i]->surf == f) D.kitem = D.it[i]; return; }
   D.kfocus = false;
-  kgrab_end();
   /* Al pasar del escritorio a un icono (o de icono a icono) labwc quita el teclado y lo vuelve a dar:
    * esperar un momento antes de deseleccionar, si no se pierde la seleccion de varios al arrastrarlos */
   if (!D.leave_t) D.leave_t = timer_after(80, leave_fire, NULL);
 }
 bool desk_wants_kb(void) { return D.kfocus || R.it; }
-/* El teclado en exclusiva no deja que otra ventana lo reciba ni con clic: soltarlo en cuanto
- * el mouse se va del escritorio (a una ventana o a la barra) */
-static sd_event_source *ptr_t;
-static int ptr_fire(sd_event_source *s, uint64_t t, void *u) {
-  sd_event_source_unref(s);
-  ptr_t = NULL;
-  if (!R.it && !D.drag) kgrab_end();
-  return 0;
-}
-void desk_pointer(Surf *f, bool in) {
-  if (!f || !is_item(f)) return;
-  if (in) { if (ptr_t) { sd_event_source_disable_unref(ptr_t); ptr_t = NULL; } return; }
-  if (D.kgrab && !ptr_t) ptr_t = timer_after(40, ptr_fire, NULL);
-}
 static void move_sel(int dc, int dr) {
   Item *cur = NULL, *best = NULL;
   for (int i = 0; i < D.n && !cur; i++) if (D.it[i]->sel) cur = D.it[i];
@@ -978,7 +946,6 @@ static void type_select(const char *u) {
 bool desk_key(uint32_t sym, const char *u) {
   if (R.it) { rename_key(sym, u); return true; }
   if (!D.kfocus) return false;
-  kgrab_keep(5000);
   if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) { for (int i = 0; i < D.n; i++) if (D.it[i]->sel) item_open(D.it[i]); }
   else if (sym == XKB_KEY_Delete) trash_selected();
   else if (kb_ctrl() && (sym == XKB_KEY_z || sym == XKB_KEY_Z)) undo_trash();

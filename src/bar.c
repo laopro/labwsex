@@ -1154,10 +1154,30 @@ static void refresh_layout(void) {
   const char *s = nlayouts > 1 ? layouts[second ? 1 : 0] : "";
   if (strcmp(s, layout_s)) { snprintf(layout_s, sizeof layout_s, "%s", s); bar_dirty_all(); }
 }
+static void xkb_env(void);
+static void layouts_load(void) {
+  xkb_env();
+  for (int i = 0; i < nlayouts; i++) free(layouts[i]);
+  nlayouts = 0;
+  const char *l = getenv("XKB_DEFAULT_LAYOUT");
+  char *ls = strdup(l && *l ? l : "us"), *save, *t;
+  for (t = strtok_r(ls, ",", &save); t && nlayouts < 4; t = strtok_r(NULL, ",", &save)) {
+    char *u = strndup(t, 2);
+    for (char *q = u; *q; q++) *q = *q >= 'a' && *q <= 'z' ? *q - 32 : *q;
+    layouts[nlayouts++] = u;
+  }
+  free(ls);
+}
 static bool layout_told; /* Win+Espacio avisa por el fifo ("panel layout"): no hace falta mirar cada segundo */
+bool bar_win_active(void) {
+  Win *w;
+  wl_list_for_each(w, &wins, link) if (w->active) return true;
+  return false;
+}
 bool bar_needs_seconds(void) { return nlayouts > 1 && S.show_layout && !layout_told; }
 static int layout_later(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_unref(s);
+  layouts_load();
   refresh_layout();
   return 0;
 }
@@ -1206,16 +1226,16 @@ static void watch_netlink(int proto, uint32_t groups, void *tag) {
   sd_event_add_io(G.ev, NULL, fd, EPOLLIN, on_netlink, tag);
 }
 
-/* si la barra se reinicio desde otro lado sin las variables del teclado, se leen de environment */
+/* los teclados se leen de environment (lo que carga labwc): las variables de la barra se quedan viejas
+ * si se cambiaron en Settings o desde el menu del idioma antes de que la barra se reiniciara */
 static void xkb_env(void) {
-  if (getenv("XKB_DEFAULT_LAYOUT")) return;
   char *p = path_join(G.cfg, "environment"), *s = read_file(p, NULL);
   free(p);
   for (char *l = s, *e; l && *l; l = e) {
     e = l + strcspn(l, "\n");
     if (*e) *e++ = 0;
     char *eq = strchr(l, '=');
-    if (eq && !strncmp(l, "XKB_DEFAULT_", 12)) { *eq = 0; setenv(l, eq + 1, 0); }
+    if (eq && !strncmp(l, "XKB_DEFAULT_", 12)) { *eq = 0; setenv(l, eq + 1, 1); }
   }
   free(s);
 }
@@ -1317,6 +1337,8 @@ static void layout_pick(int i) {
 }
 static void layout_act(int id, void *u) { if (id == 100) open_settings("Keyboard & mouse"); else layout_pick(id - 1); }
 static void layout_menu(Surf *bar, int x, int w) { /* clic en el idioma: la lista de teclados, como Windows 10 */
+  layouts_load();
+  refresh_layout();
   if (nlayouts < 2) return;
   MItem *it = calloc(nlayouts + 3, sizeof *it);
   int n = 0;
@@ -1338,15 +1360,7 @@ void tasks_init(void) {
   restore_mark(NULL);
   bt_watch();
   if (G.ftm) zwlr_foreign_toplevel_manager_v1_add_listener(G.ftm, &FTM_EV, NULL);
-  xkb_env();
-  const char *l = getenv("XKB_DEFAULT_LAYOUT");
-  char *ls = strdup(l && *l ? l : "us"), *save, *t;
-  for (t = strtok_r(ls, ",", &save); t && nlayouts < 4; t = strtok_r(NULL, ",", &save)) {
-    char *u = strndup(t, 2);
-    for (char *q = u; *q; q++) *q = *q >= 'a' && *q <= 'z' ? *q - 32 : *q;
-    layouts[nlayouts++] = u;
-  }
-  free(ls);
+  layouts_load();
   const char *opt = getenv("XKB_DEFAULT_OPTIONS");
   char *p_rc = path_join(G.cfg, "rc.xml"), *rc = read_file(p_rc, NULL);
   layout_told = opt && strstr(opt, "grp:win_space_toggle") && rc && strstr(rc, "panel layout");

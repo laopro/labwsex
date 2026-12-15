@@ -133,7 +133,8 @@ struct Output {
 };
 
 struct G {
-  uint32_t gamma_name;
+  uint32_t gamma_name, vkbd_name, vptr_name;
+  int synth; uint64_t synth_ms; /* clics que mandamos nosotros (ver unfocus_windows) */
   struct wl_display *dpy;
   struct wl_registry *reg;
   struct wl_compositor *comp;
@@ -362,5 +363,6 @@ bool desk_dnd_drop(struct wl_data_offer *o);
 void desk_dnd_leave(void);
 void desk_kfocus(struct wl_surface *s, bool in);
 bool desk_wants_kb(void);
-void desk_pointer(Surf *f, bool in);
+bool unfocus_windows(void);
+bool bar_win_active(void);
 bool desk_key(uint32_t sym, const char *utf8);

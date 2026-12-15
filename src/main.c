@@ -576,13 +576,11 @@ static void p_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_su
   G.px = wl_fixed_to_int(x); G.py = wl_fixed_to_int(y);
   if (G.cursor_dev) wp_cursor_shape_device_v1_set_shape(G.cursor_dev, serial, G.focus && G.focus->cursor ? G.focus->cursor : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
   if (G.focus && G.focus->motion) G.focus->motion(G.focus, G.px, G.py);
-  desk_pointer(G.focus, true);
 }
 static void p_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s) {
   kin_stop();
   Surf *f = s ? wl_surface_get_user_data(s) : NULL;
   if (f && f->leave) f->leave(f);
-  desk_pointer(f, false);
   if (G.focus == f) G.focus = NULL;
 }
 static void p_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {
@@ -591,6 +589,12 @@ static void p_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl
 }
 static void p_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t button, uint32_t state) {
   kin_stop();
+  if (G.synth > 0) { /* el clic con el que el escritorio recupera el teclado */
+    G.synth--;
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    if ((uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000 - G.synth_ms < 500) return;
+    G.synth = 0;
+  }
   G.serial = serial;
   if (state == WL_POINTER_BUTTON_STATE_PRESSED && G.focus && G.focus->press) G.focus->press(G.focus, G.px, G.py, button, serial);
   else if (state == WL_POINTER_BUTTON_STATE_RELEASED && G.focus && G.focus->release) G.focus->release(G.focus, G.px, G.py, button);
@@ -716,6 +720,8 @@ static void global(void *d, struct wl_registry *r, uint32_t name, const char *if
   else if (IS(zwlr_foreign_toplevel_manager_v1)) G.ftm = BIND(zwlr_foreign_toplevel_manager_v1, 3);
   else if (!strcmp(iface, "zwlr_output_power_manager_v1")) G.opm_name = name;
   else if (!strcmp(iface, "zwlr_gamma_control_manager_v1")) G.gamma_name = name;
+  else if (!strcmp(iface, "zwp_virtual_keyboard_manager_v1")) G.vkbd_name = name;
+  else if (!strcmp(iface, "zwlr_virtual_pointer_manager_v1")) G.vptr_name = name;
   else if (!strcmp(iface, "ext_foreign_toplevel_list_v1")) G.extl_name = name;
   else if (!strcmp(iface, "ext_foreign_toplevel_image_capture_source_manager_v1")) G.tcap_name = name;
   else if (!strcmp(iface, "ext_image_copy_capture_manager_v1")) G.ccap_name = name;

@@ -20,7 +20,7 @@ for a in labwc-energia labwc-settings; do
 done
 mkdir -p src extras
 cp "$CFG"/labwc/src/*.c "$CFG"/labwc/src/*.h "$CFG"/labwc/src/Makefile src/
-rm -f src/wlr-*.[ch] src/viewporter.[ch] src/xdg-shell.[ch] src/ext-*.[ch] src/cursor-shape.[ch] src/tablet.[ch]   # se generan al compilar
+rm -f src/wlr-*.[ch] src/viewporter.[ch] src/xdg-shell.[ch] src/ext-*.[ch] src/cursor-shape.[ch] src/tablet.[ch] src/virtual-keyboard.[ch]   # se generan al compilar
 cp -r "$CFG/labwc/src/protocol" "$CFG/labwc/src/vendor" src/
 cp "$CFG/labwc/50-udisks-mount.rules" system/ 2>/dev/null || true
 # ---------- valores de fabrica: lo tuyo (fondo, teclado, raton, color, pantallas) no se publica ----------
