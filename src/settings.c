@@ -1135,11 +1135,11 @@ static void pg_taskbar(GtkWidget *b) {
   sw(b, "24-hour clock", NULL, "bar", "clock_24h", FALSE, FALSE);
   sw(b, "Show the date", NULL, "bar", "show_date", TRUE, FALSE);
   section(b, "Buttons");
-  sw(b, "Battery percentage", "Next to the battery icon", "bar", "battery_percent", TRUE, FALSE);
+  sw(b, "Battery percentage", "Next to the battery icon", "bar", "battery_percent", FALSE, FALSE);
   sw(b, "Always show all icons in the notification area", "Off: you can drag icons into the ^ box to hide them", "bar", "tray_all", FALSE, FALSE);
-  sw(b, "Bluetooth", NULL, "bar", "show_bluetooth", TRUE, FALSE);
+  sw(b, "Bluetooth", NULL, "bar", "show_bluetooth", FALSE, FALSE);
   sw(b, "Keyboard language", "Only when you use more than one", "bar", "show_layout", TRUE, FALSE);
-  sw(b, "Power", NULL, "bar", "show_power", TRUE, FALSE);
+  sw(b, "Power", NULL, "bar", "show_power", FALSE, FALSE);
   sw(b, "Show desktop", "The small button at the far end", "bar", "show_desktop_button", TRUE, FALSE);
   section(b, "System monitor");
   meter_row(b, "Memory (RAM)", "meter_ram", "meter_ram_text", "RAM");

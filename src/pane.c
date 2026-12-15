@@ -283,6 +283,26 @@ static bool dnd_on(void) {
   free(p);
   return on;
 }
+/* para el menu del clic derecho del icono de avisos */
+bool notif_dnd(void) { return dnd_on(); }
+void notif_dnd_toggle(void) {
+  char *p = rt_file("labwc-dnd");
+  if (dnd_on()) unlink(p);
+  else { int fd = open(p, O_WRONLY | O_CREAT | O_CLOEXEC, 0600); if (fd >= 0) close(fd); }
+  free(p);
+  bar_dirty_all();
+}
+void notif_clear_all(void) {
+  NoteView v[20];
+  int n = notify_history(v, 20);
+  long top = notif_mark();
+  for (int i = 0; i < n; i++) top = MAX(top, (long)v[i].id);
+  char *p = rt_file("labwc-notif-cleared");
+  FILE *f = fopen(p, "we");
+  if (f) { fprintf(f, "%ld", top); fclose(f); }
+  free(p);
+  bar_dirty_all();
+}
 typedef struct { char path[128], name[96], icon[48]; bool paired, connected; int battery; } BtDev;
 #define NM "org.freedesktop.NetworkManager"
 static bool wifi_radio(void) { /* propiedad de NetworkManager: sin abrir nmcli */

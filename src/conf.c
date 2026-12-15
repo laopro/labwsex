@@ -63,12 +63,12 @@ void settings_load(void) {
   S.bar_all = flag("bar", "all_displays", true);
   S.clock24 = flag("bar", "clock_24h", false);
   S.show_date = flag("bar", "show_date", true);
-  S.show_bt = flag("bar", "show_bluetooth", true);
+  S.show_bt = flag("bar", "show_bluetooth", false);
   S.show_layout = flag("bar", "show_layout", true);
-  S.show_power = flag("bar", "show_power", true);
+  S.show_power = flag("bar", "show_power", false);
   S.show_desk = flag("bar", "show_desktop_button", true);
   S.tray_all = flag("bar", "tray_all", false); /* como Windows 10: los iconos nuevos van a la cajita */
-  S.bat_pct = flag("bar", "battery_percent", true); /* el % junto al icono de la bateria */
+  S.bat_pct = flag("bar", "battery_percent", false); /* el % junto al icono de la bateria */
   S.task_labels = flag("bar", "labels", true);  /* apagado: solo iconos, como Windows */
   S.task_group = flag("bar", "combine", false); /* las ventanas de la misma app en un solo boton */
   const char *st = get("bar", "start_text"); /* vacio = sin texto; sin la clave = "Start" */
@@ -124,5 +124,36 @@ void settings_load(void) {
     idle_reload();
   if (memcmp(old.meter, S.meter, sizeof S.meter)) bar_meters_changed();
   if (old.notif_top != S.notif_top || old.accent != S.accent || old.font_px != S.font_px) notify_settings_changed();
+  bar_dirty_all();
+}
+
+/* cambia una clave de settings.ini (la barra la usa al arrastrar el Bluetooth a/desde la cajita) */
+void settings_set(const char *section, const char *key, const char *val) {
+  char *path = path_join(G.cfg, "settings.ini"), *cur = read_file(path, NULL); /* el archivo, no la copia de settings_load (ya liberada) */
+  bool gone = !cur && access(path, F_OK) != 0;
+  free(path);
+  if (!cur && !gone) return; /* no se pudo leer: mejor no tocarlo */
+  size_t sl = strlen(section), kl = strlen(key), n = cur ? strlen(cur) : 0;
+  char *o = malloc(n + sl + kl + strlen(val) + 8), *d = o;
+  bool in = false, done = false;
+  for (const char *p = cur; p && *p;) {
+    const char *e = p + strcspn(p, "\n"), *t = p;
+    while (*t == ' ' || *t == '\t') t++;
+    if (*t == '[') {
+      if (in && !done) { d += sprintf(d, "%s=%s\n", key, val); done = true; }
+      in = !strncmp(t + 1, section, sl) && t[1 + sl] == ']';
+    } else if (in && !done && !strncmp(t, key, kl) && (t[kl] == '=' || t[kl] == ' ')) {
+      d += sprintf(d, "%s=%s\n", key, val); done = true; p = *e ? e + 1 : e; continue;
+    }
+    memcpy(d, p, e - p); d += e - p; *d++ = '\n';
+    p = *e ? e + 1 : e;
+  }
+  if (!done) d += in ? sprintf(d, "%s=%s\n", key, val) : sprintf(d, "%s[%s]\n%s=%s\n", d > o ? "\n" : "", section, key, val);
+  *d = 0;
+  char *p = path_join(G.cfg, "settings.ini"), *tmp = path_join(G.cfg, ".settings.ini.tmp");
+  FILE *f = fopen(tmp, "we");
+  if (f) { fputs(o, f); fclose(f); rename(tmp, p); }
+  free(p); free(tmp); free(o); free(cur);
+  settings_load();
   bar_dirty_all();
 }

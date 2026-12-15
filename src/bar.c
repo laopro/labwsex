@@ -568,9 +568,11 @@ void open_settings(const char *page) {
   spawn(v, -1);
   free(bin);
 }
+static int vol_later(sd_event_source *e, uint64_t t, void *u) { bar_refresh_volume(); return 0; }
 static void run_in_term(const char *cmd) { const char *v[] = {"foot", "-e", "sh", "-c", cmd, NULL}; spawn(v, -1); }
 enum { X_SETTINGS = 1, X_SYSTEM, X_POWER, X_DISPLAY, X_NET, X_TERM, X_ADMIN, X_TASKS, X_FILES, X_SEARCH, X_LOCK, X_SLEEP, X_HIB,
-       X_LOGOUT, X_REBOOT, X_OFF, X_DESK, X_TASKBAR };
+       X_LOGOUT, X_REBOOT, X_OFF, X_DESK, X_TASKBAR,
+       X_BATPCT, X_NETRESET, X_MIXER, X_SOUND, X_MUTE, X_BTSET, X_KBD, X_CLK24, X_CLKDATE, X_DND, X_CLEAR, X_HIDEM0 };
 static void x_action(int id, void *u) {
   switch (id) {
   case X_SETTINGS: open_settings(NULL); break;
@@ -591,6 +593,20 @@ static void x_action(int id, void *u) {
   case X_REBOOT: { const char *v[] = {"systemctl", "reboot", NULL}; spawn(v, -1); break; }
   case X_OFF: { const char *v[] = {"systemctl", "poweroff", NULL}; spawn(v, -1); break; }
   case X_DESK: show_desktop(); break;
+  /* menus del clic derecho de los iconos de la derecha */
+  case X_BATPCT: settings_set("bar", "battery_percent", S.bat_pct ? "false" : "true"); break;
+  case X_NETRESET: spawn_sh("nmcli networking off && sleep 2 && nmcli networking on"); break;
+  case X_MIXER: spawn_sh("command -v pavucontrol >/dev/null && exec pavucontrol -t 1; exec pwvucontrol"); break; /* apps: pestana Reproduccion */
+  case X_SOUND: spawn_sh("command -v pavucontrol >/dev/null && exec pavucontrol -t 3; exec pwvucontrol"); break; /* dispositivos de salida */
+  case X_MUTE: { const char *v[] = {"pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle", NULL}; spawn(v, -1); timer_after(200, vol_later, NULL); break; }
+  case X_BTSET: run_in_term("command -v bluetui >/dev/null && exec bluetui || exec bluetoothctl"); break;
+  case X_KBD: open_settings("Keyboard & mouse"); break;
+  case X_CLK24: settings_set("bar", "clock_24h", S.clock24 ? "false" : "true"); break;
+  case X_CLKDATE: settings_set("bar", "show_date", S.show_date ? "false" : "true"); break;
+  case X_DND: notif_dnd_toggle(); break;
+  case X_CLEAR: notif_clear_all(); break;
+  default:
+    if (id >= X_HIDEM0 && id < X_HIDEM0 + 3) { static const char *const k[] = {"meter_ram", "meter_cpu", "meter_net"}; settings_set("bar", k[id - X_HIDEM0], "false"); }
   }
 }
 #define MI(l, id) (MItem){strdup(l), id, true}
@@ -629,6 +645,26 @@ static void empty_menu(Surf *bar, int x) { /* clic derecho en una parte vacia de
   it[n++] = MI("Taskbar settings", X_TASKBAR);
   menu_show(bar, x, 1, it, n, x_action, NULL, NULL);
 }
+static bool vol_muted(void) { return !strcmp(vol_s, "Muted"); }
+#define MC(l, id, on) (MItem){strdup(l), id, true, false, true, on}
+static void status_menu(Surf *bar, int kind, int idx, int x, int w) { /* clic derecho en Wi-Fi, volumen, bateria... como Windows 10 */
+  MItem *it = calloc(8, sizeof *it);
+  int n = 0;
+  switch (kind) {
+  case K_BAT: it[n++] = MI("Power options", X_POWER); it[n++] = MC("Show battery percentage", X_BATPCT, S.bat_pct); break;
+  case K_NET: it[n++] = MI("Open network settings", X_NET); it[n++] = MI("Restart network", X_NETRESET); break;
+  case K_VOL: it[n++] = MI("Open volume mixer", X_MIXER); it[n++] = MI("Sound settings", X_SOUND); it[n++] = MSEP; it[n++] = MC("Mute", X_MUTE, vol_muted()); break;
+  case K_BT: it[n++] = MI("Bluetooth settings", X_BTSET); break;
+  case K_LAYOUT: it[n++] = MI("Keyboard preferences", X_KBD); break;
+  case K_CLOCK: it[n++] = MC("24-hour clock", X_CLK24, S.clock24); it[n++] = MC("Show date", X_CLKDATE, S.show_date); it[n++] = MSEP;
+    it[n++] = MI("Task Manager", X_TASKS); it[n++] = MI("Taskbar settings", X_TASKBAR); break;
+  case K_NOTIF: it[n++] = MC("Do not disturb", X_DND, notif_dnd()); it[n++] = MI("Clear all notifications", X_CLEAR); break;
+  case K_METER: it[n++] = MI("Task Manager", X_TASKS); it[n++] = MI("Hide this meter", X_HIDEM0 + idx); break;
+  }
+  if (!n) { free(it); return; }
+  menu_show(bar, x, w, it, n, x_action, NULL, NULL);
+}
+void bar_bt_menu(Surf *bar, int ax, int aw) { status_menu(bar, K_BT, 0, ax, aw); }
 static void marks_clear(void) { Win *w; wl_list_for_each(w, &wins, link) w->hidden = 0; marks_dead_ms = 0; desk_restore = false; }
 /* devolver las que oculto Win+D, la mas vieja primero (cada una sale al frente al restaurarse), y front al final arriba */
 static void restore_hidden(Win *front) {
@@ -1136,6 +1172,7 @@ static void xkb_env(void) {
 }
 /* Bluetooth encendido o apagado (BlueZ): se pregunta al iniciar y luego solo se escuchan sus cambios */
 static int bt_on = -1; /* -1: sin adaptador / sin BlueZ */
+int bar_bt(void) { return bt_on; }
 static void bt_set(int on) { if (on != bt_on) { bt_on = on; bar_dirty_all(); } }
 static int bt_props(sd_bus_message *m) { /* a{sv} -> Powered, o -1 si no viene */
   int on = -1;
@@ -1185,6 +1222,67 @@ static void bt_watch(void) {
   sd_bus_add_match(G.sys, NULL, "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.bluez'", bt_owner, NULL);
   sd_bus_add_match(G.sys, NULL, "type='signal',sender='org.bluez',interface='org.freedesktop.DBus.ObjectManager'", bt_owner, NULL); /* adaptador conectado o quitado */
   bt_query();
+}
+/* elegir teclado desde la barra: el elegido pasa al primer lugar del environment y labwc --reconfigure
+ * lo carga (labwc vuelve al primero al recargar); Win+Espacio sigue alternando */
+static void swap_field(char *list, int i, char *out, size_t n) { /* "a,b,c": el campo i pasa a ser el primero */
+  char *f[4] = {0}, *c = strdup(list), *q = c, *t;
+  int k = 0;
+  while (k < 4 && (t = strsep(&q, ","))) f[k++] = t;
+  if (i < k) { char *t = f[0]; f[0] = f[i]; f[i] = t; }
+  out[0] = 0;
+  for (int j = 0; j < k; j++) { if (j) strncat(out, ",", n - strlen(out) - 1); strncat(out, f[j], n - strlen(out) - 1); }
+  free(c);
+}
+static void layout_pick(int i) {
+  if (i <= 0 || i >= nlayouts || !strcmp(layout_s, layouts[i])) {
+    if (i == 0 && strcmp(layout_s, layouts[0])) { const char *v[] = {"labwc", "--reconfigure", NULL}; spawn(v, -1); bar_layout_changed(); }
+    return;
+  }
+  char *p = path_join(G.cfg, "environment"), *src = read_file(p, NULL);
+  if (!src) { free(p); return; }
+  size_t n = strlen(src) + 64;
+  char *o = malloc(n), *d = o;
+  for (char *l = src, *e; *l; l = e) {
+    e = l + strcspn(l, "\n");
+    char line[512];
+    snprintf(line, sizeof line, "%.*s", (int)(e - l), l);
+    if (*e) e++;
+    char *eq = strchr(line, '=');
+    if (eq && (!strncmp(line, "XKB_DEFAULT_LAYOUT=", 19) || !strncmp(line, "XKB_DEFAULT_VARIANT=", 20))) {
+      char v[256];
+      *eq = 0;
+      swap_field(eq + 1, i, v, sizeof v);
+      setenv(line, v, 1);
+      d += snprintf(d, n - (d - o), "%s=%s\n", line, v);
+    } else d += snprintf(d, n - (d - o), "%s\n", line);
+  }
+  char *tmp = path_join(G.cfg, ".environment.tmp");
+  FILE *f = fopen(tmp, "we");
+  if (f) { fputs(o, f); fclose(f); rename(tmp, p); }
+  free(tmp); free(p); free(src); free(o);
+  char *t = layouts[0]; layouts[0] = layouts[i]; layouts[i] = t;
+  const char *v[] = {"labwc", "--reconfigure", NULL};
+  spawn(v, -1);
+  bar_layout_changed();
+}
+static void layout_act(int id, void *u) { if (id == 100) open_settings("Keyboard & mouse"); else layout_pick(id - 1); }
+static void layout_menu(Surf *bar, int x, int w) { /* clic en el idioma: la lista de teclados, como Windows 10 */
+  if (nlayouts < 2) return;
+  MItem *it = calloc(nlayouts + 3, sizeof *it);
+  int n = 0;
+  static const char *const NM[][2] = {{"US", "English (US)"}, {"GB", "English (UK)"}, {"ES", "Spanish"}, {"LA", "Spanish (Latin America)"},
+    {"FR", "French"}, {"DE", "German"}, {"IT", "Italian"}, {"PT", "Portuguese"}, {"BR", "Portuguese (Brazil)"}, {"RU", "Russian"}};
+  for (int i = 0; i < nlayouts; i++) {
+    char l[64];
+    const char *nm = layouts[i];
+    for (size_t j = 0; j < sizeof NM / sizeof *NM; j++) if (!strcmp(NM[j][0], layouts[i])) nm = NM[j][1];
+    snprintf(l, sizeof l, "%s    %s", layouts[i], nm);
+    it[n++] = (MItem){strdup(l), i + 1, true, false, true, !strcmp(layout_s, layouts[i])};
+  }
+  it[n++] = MSEP;
+  it[n++] = MI("Keyboard preferences", 100);
+  menu_show(bar, x, w, it, n, layout_act, NULL, NULL);
 }
 void tasks_init(void) {
   wl_list_init(&wins);
@@ -1332,7 +1430,7 @@ static int text_mod(Ctx *c, BarData *b, int right, int pad, const char *s, int k
   int w = text_width(c, F_NORMAL, s) + 2 * pad, x = right - w;
   if (bg) fill(c, x, 0, w, BAR_H, bg);
   else if (shown(kind)) fill(c, x, 0, w, BAR_H, C_ACTIVE);
-  else if (hot(b, kind, 0) && kind != K_LAYOUT) fill(c, x, 0, w, BAR_H, C_HOVER);
+  else if (hot(b, kind, 0)) fill(c, x, 0, w, BAR_H, C_HOVER);
   text_draw(c, F_NORMAL, x + pad, 0, BAR_H, 0, C_FG, s);
   hit_add(b, x, w, kind, 0);
   return x - 4;
@@ -1446,7 +1544,7 @@ static int icon_mod(Ctx *c, BarData *b, int right, int pad, const char *icon, in
 }
 /* orden de Wi-Fi, Bluetooth, volumen, idioma y bateria (de izquierda a derecha): se arrastran para acomodarlos */
 #define NSTAT 5
-static int sorder[NSTAT] = {K_NET, K_BT, K_VOL, K_LAYOUT, K_BAT};
+static int sorder[NSTAT] = {K_BAT, K_NET, K_BT, K_VOL, K_LAYOUT}; /* como Windows 10 */
 static bool sorder_read;
 static struct { int kind, x0, hx, hw, last; bool moved; } sdrag = {K_NONE}; /* last: con el que se acaba de cambiar (evita que tiemble) */
 static const char *const SNAME[] = {[K_NET] = "net", [K_BT] = "bt", [K_VOL] = "vol", [K_LAYOUT] = "layout", [K_BAT] = "bat"};
@@ -1766,11 +1864,12 @@ static void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   case K_DRIVES: mount_menu(f, h->x, h->w); break;
   case K_NET: case K_BT: case K_VOL: case K_LAYOUT: case K_BAT: /* al soltar: abre su panel, o se acomodo arrastrando */
     if (left) { sdrag.kind = h->kind; sdrag.x0 = x; sdrag.hx = h->x; sdrag.hw = h->w; sdrag.moved = false; sdrag.last = K_NONE; }
+    else if (button == BTN_RIGHT) status_menu(f, h->kind, 0, h->x, h->w);
     break;
   case K_POWER: if (left) panel("power"); break;
-  case K_NOTIF: if (left) pane_toggle(PANE_NOTIF, f, h->x, h->w); break;
-  case K_CLOCK: if (left) pane_toggle(PANE_CAL, f, h->x, h->w); break;
-  case K_METER: if (left) spawn_sh("foot -e btop"); break;
+  case K_NOTIF: if (left) pane_toggle(PANE_NOTIF, f, h->x, h->w); else if (button == BTN_RIGHT) status_menu(f, K_NOTIF, 0, h->x, h->w); break;
+  case K_CLOCK: if (left) pane_toggle(PANE_CAL, f, h->x, h->w); else if (button == BTN_RIGHT) status_menu(f, K_CLOCK, 0, h->x, h->w); break;
+  case K_METER: if (left) spawn_sh("foot -e btop"); else if (button == BTN_RIGHT) status_menu(f, K_METER, h->idx, h->x, h->w); break;
   case K_DESK: if (left) show_desktop(); break;
   }
 }
@@ -1780,9 +1879,11 @@ static void bar_release(Surf *f, int x, int y, uint32_t button) {
     int k = sdrag.kind;
     sdrag.kind = K_NONE;
     if (button != BTN_LEFT) return;
+    if (k == K_BT && (S.bar_top ? y > BAR_H : y < 0)) { settings_set("bar", "show_bluetooth", "false"); return; } /* arrastrado a la cajita ^ */
     if (sdrag.moved) { sorder_save(); return; }
     int pk = k == K_NET ? PANE_NET : k == K_BT ? PANE_BT : k == K_VOL ? PANE_VOL : k == K_BAT ? PANE_BAT : -1;
     if (pk >= 0) pane_toggle(pk, f, sdrag.hx, sdrag.hw);
+    else if (k == K_LAYOUT) layout_menu(f, sdrag.hx, sdrag.hw);
     return;
   } /* icono de la cajita soltado en la barra: se queda en la barra */
   if (tdrag.idx >= 0) {

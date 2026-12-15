@@ -79,7 +79,10 @@ static int count(bool bar) {
   return n;
 }
 int tray_count(void) { return count(true); }
-int tray_hidden(void) { return count(false); }
+/* el Bluetooth que no esta en la barra va en la cajita, al final (como Windows 10) */
+static bool vbt(void) { return !S.show_bt && bar_bt() >= 0; }
+static bool is_vbt(int i) { return vbt() && i == count(false); }
+int tray_hidden(void) { return count(false) + vbt(); }
 int tray_width(void) {
   int n = tray_count();
   return n ? 18 * n + 8 * (n - 1) + 18 : 0;
@@ -413,7 +416,10 @@ static void box_paint(Surf *f, Ctx *c) {
     Item *it = nth(i, false);
     int x = 4 + i % cols * CELL, y = 4 + i / cols * CELL;
     if (i == F.hover) fill(c, x, y, CELL, CELL, C_MENU_HOT);
-    icon_draw(c, item_img(it, px), x + (CELL - 18) / 2, y + (CELL - 18) / 2, 18);
+    pixman_image_t *img = it ? item_img(it, px) : NULL;
+    if (!it) { bool on = bar_bt() == 1; img = icon_get(on ? "bluetooth-active" : "bluetooth-disabled", px, NULL);
+      if (!img) img = icon_get(on ? "bluetooth-active-symbolic" : "bluetooth-disabled-symbolic", px, NULL); }
+    if (img) icon_draw(c, img, x + (CELL - 18) / 2, y + (CELL - 18) / 2, 18);
   }
 }
 static void box_size(int *w, int *h) {
@@ -438,8 +444,18 @@ static void box_release(Surf *f, int x, int y, uint32_t button) {
   bool moved = F.moved;
   F.down = -1;
   Item *it = i >= 0 ? nth(i, false) : NULL;
-  if (!it) return;
+  bool bt = i >= 0 && is_vbt(i);
+  if (!it && !bt) return;
   bool out = S.bar_top ? y < 0 : y >= f->h; /* soltado sobre la barra: se queda en la barra */
+  if (bt) {
+    if (moved) { if (out && button == 0x110) { box_close(); settings_set("bar", "show_bluetooth", "true"); } return; }
+    if (box_at(x, y) != i) return;
+    Surf *bar = F.bar; int ax = F.ax, aw = F.aw;
+    box_close();
+    if (button == 0x111) bar_bt_menu(bar, ax, aw);
+    else if (button == 0x110) pane_toggle(PANE_BT, bar, ax, aw);
+    return;
+  }
   if (moved) { if (out && button == 0x110) { set_on_bar(it, true); box_close(); } return; }
   if (box_at(x, y) != i) return;
   Surf *bar = F.bar;
@@ -450,9 +466,11 @@ static void box_release(Surf *f, int x, int y, uint32_t button) {
 bool tray_box_drop(void) {
   if (F.down < 0) return false;
   Item *it = nth(F.down, false);
+  bool bt = is_vbt(F.down);
   F.down = -1;
   if (it) set_on_bar(it, true);
   box_close();
+  if (bt) settings_set("bar", "show_bluetooth", "true");
   return true;
 }
 static void box_closed(Surf *f) { F.open = false; F.down = -1; bar_dirty_all(); }
