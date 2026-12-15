@@ -17,3 +17,27 @@ button.suggested-action { background: @accent; background-image: none; color: #f
 entry:focus-within { outline-color: @accent; border-color: @accent; }
 *:focus-visible { outline-color: alpha(@accent, 0.7); }
 *:link { color: lighter(@accent); }
+
+/* barra de titulo (headerbar): igual a la de labwc, como Windows 10 */
+headerbar { min-height: 30px; padding: 0 0 0 8px; }
+headerbar:backdrop { color: #8a8a8a; }
+headerbar .title { font-weight: normal; }
+windowcontrols { border-spacing: 0; margin: 0; }
+windowcontrols > button {
+  min-width: 46px; min-height: 30px; margin: 0; padding: 0; border: none; border-radius: 0; box-shadow: none;
+  background-color: transparent; background-repeat: no-repeat; background-position: center;
+}
+windowcontrols > button > image { opacity: 0; background: none; box-shadow: none; }
+windowcontrols > button.minimize { background-image: url("../gtk-3.0/assets/min.svg"); }
+windowcontrols > button.maximize { background-image: url("../gtk-3.0/assets/max.svg"); }
+window.maximized windowcontrols > button.maximize, window.tiled windowcontrols > button.maximize { background-image: url("../gtk-3.0/assets/restore.svg"); }
+windowcontrols > button.close { background-image: url("../gtk-3.0/assets/close.svg"); }
+window:backdrop windowcontrols > button.minimize { background-image: url("../gtk-3.0/assets/min-dim.svg"); }
+window:backdrop windowcontrols > button.maximize { background-image: url("../gtk-3.0/assets/max-dim.svg"); }
+window:backdrop windowcontrols > button.close { background-image: url("../gtk-3.0/assets/close-dim.svg"); }
+windowcontrols > button:hover { background-color: #3a3a3a; }
+windowcontrols > button:active { background-color: #4d4d4d; }
+windowcontrols > button.close:hover { background-color: #e81123; background-image: url("../gtk-3.0/assets/close.svg"); }
+windowcontrols > button.close:active { background-color: #f1707a; }
+entry > text > selection, text > selection:focus-within, entry > text > selection:focus-within, label > selection { background-color: @accent; color: #fff; }
+window:backdrop selection, window:backdrop text > selection, window:backdrop row:selected { background-color: @accent; color: #fff; }

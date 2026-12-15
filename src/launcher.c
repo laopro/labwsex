@@ -15,7 +15,7 @@
 enum { L_APPS = 1, L_POWER, L_SHUTDOWN, L_CLIP };
 
 typedef struct {
-  char *id, *name, *generic, *exec, *icon, *keywords;
+  char *id, *name, *generic, *exec, *icon, *keywords, *path; /* path: su .desktop (acciones del clic derecho) */
   bool term, setting; /* setting: una pagina de Settings, solo sale al buscar */
   int uses;
 } App;
@@ -48,8 +48,10 @@ static struct {
   int resizing;                    /* 1 ancho (columnas), 2 alto */
   bool grid, kbd;           /* cuadricula de letras, se movio con el teclado */
   int hz, hi;               /* bajo el puntero: zona e indice */
-  int pop_n, pop_x, pop_y, pop_app, pop_id[6]; /* menu chico dentro del Inicio (energia, anclar) */
-  const char *pop_lbl[6];
+  int pop_n, pop_x, pop_y, pop_app, pop_id[16]; /* menu chico dentro del Inicio (energia, anclar, acciones de la app) */
+  const char *pop_lbl[16];
+  char *pop_name[8], *pop_exec[8]; /* acciones del .desktop (Sober: Settings; Firefox: New Window...) */
+  int pop_nact;
 } L = {.hover = -1};
 
 #define W_CLIP 560
@@ -133,6 +135,7 @@ static void load_desktop(const char *path, const char *id, const char *lang, con
     L.apps = realloc(L.apps, (L.napps + 1) * sizeof *L.apps);
     App *a = &L.apps[L.napps++];
     a->id = strdup(id);
+    a->path = strdup(path);
     a->name = dup_s(lname ? lname : lname2 ? lname2 : name);
     a->generic = gen; gen = NULL;
     a->exec = exec; exec = NULL;
@@ -265,19 +268,67 @@ static int cmp_app(const void *x, const void *y) {
   if (S.menu_frequent && a->uses != b->uses) return b->uses - a->uses;
   return strcasecmp(a->name, b->name);
 }
-static void launch(App *a) {
+static void run_exec(const char *exec, bool term) {
   /* quitar los codigos %f %u etc. del Exec */
-  size_t n = strlen(a->exec);
+  size_t n = strlen(exec);
   char *cmd = malloc(n + 1), *o = cmd;
-  for (const char *s = a->exec; *s; s++) {
+  for (const char *s = exec; *s; s++) {
     if (*s == '%' && s[1]) { if (s[1] == '%') *o++ = '%'; s++; continue; }
     *o++ = *s;
   }
   *o = 0;
-  if (a->term) { const char *v[] = {"foot", "-e", "sh", "-c", cmd, NULL}; spawn(v, -1); }
+  if (term) { const char *v[] = {"foot", "-e", "sh", "-c", cmd, NULL}; spawn(v, -1); }
   else { const char *v[] = {"sh", "-c", cmd, NULL}; spawn(v, -1); }
   free(cmd);
+}
+static void launch(App *a) {
+  run_exec(a->exec, a->term);
   save_use(a);
+}
+/* acciones del .desktop: Actions=a;b; y sus [Desktop Action a] con Name y Exec */
+static void pop_free_actions(void) {
+  for (int i = 0; i < L.pop_nact; i++) { free(L.pop_name[i]); free(L.pop_exec[i]); }
+  L.pop_nact = 0;
+}
+static void load_actions(App *a) {
+  pop_free_actions();
+  FILE *f = a->path ? fopen(a->path, "re") : NULL;
+  if (!f) return;
+  const char *lc = getenv("LC_MESSAGES");
+  if (!lc || !*lc) lc = getenv("LANG");
+  char lk[16] = "";
+  if (lc && strlen(lc) >= 2) snprintf(lk, sizeof lk, "Name[%.2s]", lc);
+  char line[1024], *list = NULL, *name = NULL, *lname = NULL, *exec = NULL;
+  bool entry = false, act = false;
+  for (;;) {
+    bool eof = !fgets(line, sizeof line, f);
+    line[strcspn(line, "\r\n")] = 0;
+    if (eof || line[0] == '[') {
+      if (act && (lname || name) && exec && L.pop_nact < 8) { /* cierra la accion anterior */
+        L.pop_name[L.pop_nact] = strdup(lname ? lname : name); L.pop_exec[L.pop_nact++] = exec; exec = NULL;
+      }
+      free(name); free(lname); free(exec); name = lname = exec = NULL;
+      if (eof) break;
+      entry = !strcmp(line, "[Desktop Entry]");
+      act = false;
+      if (!strncmp(line, "[Desktop Action ", 16) && list) { /* solo las que estan en Actions=, en su orden no importa */
+        char id[256];
+        snprintf(id, sizeof id, ";%.*s;", (int)(strlen(line) - 17), line + 16);
+        act = strstr(list, id) != NULL;
+      }
+      continue;
+    }
+    char *eq = strchr(line, '=');
+    if (!eq) continue;
+    *eq = 0;
+    char *v = eq + 1;
+    if (entry && !strcmp(line, "Actions")) { free(list); list = malloc(strlen(v) + 3); sprintf(list, ";%s;", v); }
+    else if (act && !strcmp(line, "Name")) { free(name); name = strdup(v); }
+    else if (act && lk[0] && !strcmp(line, lk)) { free(lname); lname = strdup(v); }
+    else if (act && !strcmp(line, "Exec")) { free(exec); exec = strdup(v); }
+  }
+  free(list);
+  fclose(f);
 }
 
 /* ================= menu de energia ================= */
@@ -436,6 +487,7 @@ static void refilter(void) {
   if (L.sel < L.top) L.top = L.sel;
   if (L.sel >= L.top + rows_visible()) L.top = L.sel - rows_visible() + 1;
   L.top = CLAMP(L.top, 0, MAX(0, L.nidx - rows_visible()));
+  L.off = 0;
 }
 
 /* ================= dibujo ================= */
@@ -470,8 +522,11 @@ static void l_paint(Surf *f, Ctx *c) {
     text_draw(c, F_NORMAL, PAD + 6, y, rh, w, C_DIM, e);
     return;
   }
-  for (int r = 0; r < rows_visible() && L.top + r < L.nidx; r++) {
-    int i = L.idx[L.top + r], ry = y + r * rh;
+  pixman_region32_t clip; /* el renglon a medias no se sale de la lista */
+  pixman_region32_init_rect(&clip, 0, y * c->s, f->w * c->s, rows_visible() * rh * c->s);
+  pixman_image_set_clip_region32(c->img, &clip);
+  for (int r = 0; r <= rows_visible() && L.top + r < L.nidx; r++) {
+    int i = L.idx[L.top + r], ry = y + r * rh - L.off;
     bool sel = L.top + r == L.sel, hot = L.top + r == L.hover;
     if (sel) {
       fill(c, PAD, ry, w, rh, C_ACTIVE);
@@ -494,8 +549,10 @@ static void l_paint(Surf *f, Ctx *c) {
       text_draw(c, F_NORMAL, PAD + 44, ry, rh, w - 54, C_FG, PWR[i][0]);
     }
   }
+  pixman_image_set_clip_region32(c->img, NULL);
+  pixman_region32_fini(&clip);
   if (L.nidx > rows_visible()) { /* barra de desplazamiento fina */
-    int lh = rows_visible() * rh, th = MAX(16, lh * rows_visible() / L.nidx), ty = y + (lh - th) * L.top / MAX(1, L.nidx - rows_visible());
+    int lh = rows_visible() * rh, th = MAX(16, lh * rows_visible() / L.nidx), ty = y + (lh - th) * (L.top * rh + L.off) / MAX(1, (L.nidx - rows_visible()) * rh);
     fill_round(c, f->w - PAD + 3, ty, 3, th, 1, C_BTN_LINE);
   }
 }
@@ -646,8 +703,14 @@ static void pop_open(int x, int y, int app) {
   L.pop_n = 0;
   L.pop_app = app;
   #define POP(l, id) (L.pop_lbl[L.pop_n] = l, L.pop_id[L.pop_n++] = id)
+  pop_free_actions();
+  if (app >= 0) { /* primero lo de la app, como la lista de saltos de Windows */
+    load_actions(&L.apps[app]);
+    for (int i = 0; i < L.pop_nact; i++) POP(L.pop_name[i], 100 + i);
+  }
   if (app >= 0) POP(pin_of(app) >= 0 ? "Unpin from Start" : "Pin to Start", 10);
   if (app >= 0) POP(taskbar_pinned(L.apps[app].id) ? "Unpin from taskbar" : "Pin to taskbar", 11);
+  if (app >= 0) { if (strstr(L.apps[app].exec, "flatpak run")) POP("Uninstall", 12); } /* Flatpak: se quita sin contrasena */
   else if (app == -2) { POP("Lock", 0); POP("Sign out", 3); }
   else { POP("Sleep", 1); if (can_hibernate()) POP("Hibernate", 2); POP("Shut down", 5); POP("Restart", 4); }
   #undef POP
@@ -660,6 +723,12 @@ static void pop_open(int x, int y, int app) {
 static void pop_act(int k) {
   int id = L.pop_id[k], app = L.pop_app;
   L.pop_n = 0;
+  if (id >= 100 && id - 100 < L.pop_nact && app >= 0) {
+    run_exec(L.pop_exec[id - 100], L.apps[app].term);
+    save_use(&L.apps[app]);
+    launcher_close();
+    return;
+  }
   if (id == 10 && app >= 0) {
     int p = pin_of(app);
     if (p >= 0) { memmove(&L.pins[p], &L.pins[p + 1], (L.npins - p - 1) * sizeof *L.pins); L.npins--; }
@@ -673,6 +742,16 @@ static void pop_act(int k) {
     L.ttop = 0;
     surf_resize(&L.surf, width(), height()); /* aparece o se va la columna de mosaicos */
   } else if (id == 11 && app >= 0) taskbar_pin(L.apps[app].id, !taskbar_pinned(L.apps[app].id));
+  else if (id == 12 && app >= 0) { /* en una terminal: flatpak pregunta antes de borrar */
+    char fid[256];
+    snprintf(fid, sizeof fid, "%s", L.apps[app].id);
+    char *d = strstr(fid, ".desktop");
+    if (d) *d = 0;
+    const char *v[] = {"foot", "-e", "sh", "-c", "flatpak uninstall \"$1\"; echo; echo 'Enter para cerrar'; read x", "sh", fid, NULL};
+    spawn(v, -1);
+    launcher_close();
+    return;
+  }
   else if (id < 6) { pwr_run(id); return; }
   surf_dirty(&L.surf);
 }
@@ -958,6 +1037,7 @@ static void move_sel(int d) {
   L.sel = CLAMP(L.sel + d, 0, L.nidx - 1);
   if (L.sel < L.top) L.top = L.sel;
   if (L.sel >= L.top + rows_visible()) L.top = L.sel - rows_visible() + 1;
+  L.off = 0;
   surf_dirty(&L.surf);
 }
 static void reload_clips_keep(void) {
@@ -1011,8 +1091,8 @@ void launcher_key(uint32_t sym, const char *utf8) {
 static int row_at(int y) {
   int ly = list_y();
   if (y < ly) return -1;
-  int r = (y - ly) / row_h();
-  if (r >= rows_visible() || L.top + r >= L.nidx) return -1;
+  int r = (y - ly + L.off) / row_h();
+  if ((y - ly) / row_h() >= rows_visible() || L.top + r >= L.nidx) return -1;
   return L.top + r;
 }
 static void l_motion(Surf *f, int x, int y) {
@@ -1033,7 +1113,15 @@ static void l_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
 }
 static void l_release(Surf *f, int x, int y, uint32_t button) { if (L.mode == L_APPS) start_release(x, y); }
 static void l_scroll_px(Surf *f, int x, int y, double px) {
-  if (L.mode != L_APPS || L.pop_n || L.grid || x >= S.menu_width) { /* lo demas sigue por pasos */
+  if (L.mode != L_APPS) { /* Win+V y apagar: igual de fino */
+    int rh = row_h(), max = MAX(0, L.nidx - rows_visible()) * rh, p = CLAMP(L.top * rh + L.off + (int)lround(px), 0, max);
+    if (p == L.top * rh + L.off) return;
+    L.top = p / rh; L.off = p % rh;
+    L.hover = row_at(y);
+    surf_dirty(f);
+    return;
+  }
+  if (L.pop_n || L.grid || x >= S.menu_width) { /* lo demas sigue por pasos */
     L.acc += px;
     while (fabs(L.acc) >= 10) { int d = L.acc > 0 ? 1 : -1; L.acc -= d * 10; f->scroll(f, x, y, d); }
     return;
@@ -1047,7 +1135,7 @@ static void l_scroll_px(Surf *f, int x, int y, double px) {
 static void l_scroll(Surf *f, int x, int y, int dir) {
   if (L.mode == L_APPS) { start_wheel(x, y, dir); return; }
   int t = CLAMP(L.top + dir * 3, 0, MAX(0, L.nidx - rows_visible()));
-  if (t != L.top) { L.top = t; L.hover = row_at(y); surf_dirty(f); }
+  if (t != L.top) { L.top = t; L.off = 0; L.hover = row_at(y); surf_dirty(f); }
 }
 static void l_closed(Surf *f) { launcher_close(); }
 
@@ -1060,12 +1148,13 @@ void launcher_focus_lost(struct wl_surface *s) {
 
 void launcher_close(void) {
   if (!L.open) return;
+  pop_free_actions();
   L.open = false;
   kb_release();
   surf_destroy(&L.surf);
   for (int i = 0; i < L.napps; i++) {
     App *a = &L.apps[i];
-    free(a->id); free(a->name); free(a->generic); free(a->exec); free(a->icon); free(a->keywords);
+    free(a->id); free(a->name); free(a->generic); free(a->exec); free(a->icon); free(a->keywords); free(a->path);
   }
   free(L.apps);
   L.apps = NULL;

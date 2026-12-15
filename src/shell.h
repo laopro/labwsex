@@ -137,7 +137,7 @@ struct G {
   struct wp_viewporter *vp;
   struct zwlr_foreign_toplevel_manager_v1 *ftm;
   bool popup_nograb; /* el siguiente popup sin agarre (sale al pasar el raton, no con clic) */
-  uint32_t extl_name, opm_name; /* ext_foreign_toplevel_list: se pide solo al recortar una ventana */
+  uint32_t extl_name, opm_name, tcap_name, ccap_name; /* se piden solo al usarse: recortar una ventana, miniaturas de la barra */
   bool on_bat; /* laptop desenchufada: pantalla y suspension antes */ /* ext_foreign_toplevel_list: se pide solo al recortar una ventana */
   struct wl_seat *seat;
   struct wl_data_device_manager *ddm;

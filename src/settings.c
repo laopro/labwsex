@@ -84,7 +84,9 @@ static void on_color(GtkColorButton *b, Key *k) {
 }
 
 /* ---------- construccion ---------- */
-static GtkWidget *page(GtkStack *stack, const char *name, const char *title) {
+/* cada pagina se arma la primera vez que se ve: abrir Settings es rapido y usa menos memoria */
+static GtkWidget *main_win;
+static GtkWidget *page(GtkStack *stack, const char *name, const char *title, void (*build)(GtkWidget *)) {
   GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
   gtk_widget_set_margin_start(box, 24); gtk_widget_set_margin_end(box, 24);
   gtk_widget_set_margin_top(box, 18); gtk_widget_set_margin_bottom(box, 18);
@@ -95,9 +97,21 @@ static GtkWidget *page(GtkStack *stack, const char *name, const char *title) {
   GtkWidget *sc = gtk_scrolled_window_new(NULL, NULL);
   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sc), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
   gtk_container_add(GTK_CONTAINER(sc), box);
+  g_object_set_data(G_OBJECT(sc), "box", box);
+  g_object_set_data(G_OBJECT(sc), "build", build);
   gtk_stack_add_titled(stack, sc, name, name);
   return box;
 }
+static void build_visible(GtkStack *st) {
+  GtkWidget *sc = gtk_stack_get_visible_child(st);
+  void (*build)(GtkWidget *) = sc ? g_object_get_data(G_OBJECT(sc), "build") : NULL;
+  if (!build) return;
+  g_object_set_data(G_OBJECT(sc), "build", NULL);
+  GtkWidget *box = g_object_get_data(G_OBJECT(sc), "box");
+  build(box);
+  gtk_widget_show_all(sc);
+}
+static void on_page(GObject *o, GParamSpec *ps, gpointer u) { build_visible(GTK_STACK(o)); }
 static void section(GtkWidget *box, const char *t) {
   GtkWidget *l = gtk_label_new(t);
   gtk_style_context_add_class(gtk_widget_get_style_context(l), "section");
@@ -1072,6 +1086,162 @@ static void theme_load(void) {
   g_free(css); g_free(accent);
 }
 
+static void pg_personalization(GtkWidget *b) {
+  section(b, "Colors");
+  GtkWidget *cb = gtk_color_button_new();
+  GdkRGBA rgba;
+  char *accent = sget("appearance", "accent", "#0078d4");
+  gdk_rgba_parse(&rgba, accent);
+  gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(cb), &rgba);
+  g_signal_connect(cb, "color-set", G_CALLBACK(on_color), key("appearance", "accent", TRUE));
+  row(b, "Accent color", "Start button, selected items and highlights", cb);
+  section(b, "Background");
+  button(b, "Wallpaper", "A picture or a solid color", "Change...", G_CALLBACK(wallpaper));
+  button(b, "Lock screen", "Same picture as the desktop unless you pick another", "Change...", G_CALLBACK(lock_bg));
+  GtkWidget *dm = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, 80, 5);
+  gtk_scale_set_value_pos(GTK_SCALE(dm), GTK_POS_LEFT);
+  gtk_scale_set_digits(GTK_SCALE(dm), 0);
+  gtk_widget_set_size_request(dm, 220, -1);
+  gtk_range_set_value(GTK_RANGE(dm), iget("lock", "dim", 40));
+  g_signal_connect(dm, "value-changed", G_CALLBACK(on_dim), NULL);
+  row(b, "Lock screen dimming", "How much darker the picture looks when locked (%)", dm);
+  section(b, "Desktop");
+  sw(b, "Desktop icons", "The files in your Desktop folder", "desktop", "show_icons", TRUE, FALSE);
+  sw(b, "Recycle Bin", "Shown on the desktop", "desktop", "show_recycle_bin", TRUE, FALSE);
+  section(b, "Windows");
+  sw(b, "Move windows with Alt", "Hold Alt and drag with the left button to move, right button to resize, double-click to maximize", "windows", "alt_drag", FALSE, TRUE);
+  section(b, "Text and icons");
+  spin(b, "Taskbar text size", "In pixels (default 13)", "appearance", "font_px", 13, 10, 20, FALSE);
+  spin(b, "Window title bar height", "In pixels (default 30). Buttons, icons and text follow it", "appearance", "title_h", 30, 20, 48, TRUE);
+  theme_combo(b, "Icons", "appearance", "icon_theme", "Papirus-Dark", FALSE);
+  const char *ec = g_getenv("XCURSOR_THEME");
+  theme_combo(b, "Mouse pointer", "appearance", "cursor_theme", ec ? ec : "default", TRUE);
+  const char *es = g_getenv("XCURSOR_SIZE");
+  combo(b, "Pointer size", NULL, "appearance", "cursor_size", es ? es : "24", TRUE, "24", "Normal (24)", "32", "Large (32)", "48", "Extra large (48)", NULL);
+  g_free(accent);
+}
+
+static void pg_taskbar(GtkWidget *b) {
+  section(b, "Position");
+  combo(b, "Taskbar location", NULL, "bar", "position", "bottom", TRUE, "bottom", "Bottom", "top", "Top", NULL);
+  spin(b, "Height", "In pixels (default 40)", "bar", "height", 40, 28, 64, FALSE);
+  sw(b, "Show taskbar on all displays", "Off: only on the laptop screen (or the first one)", "bar", "all_displays", TRUE, FALSE);
+  section(b, "Apps on the taskbar");
+  sw(b, "Show labels", "Off: only icons, like Windows", "bar", "labels", TRUE, FALSE);
+  sw(b, "Combine buttons", "Windows of the same app share one button", "bar", "combine", FALSE, FALSE);
+  section(b, "Start button");
+  start_button(b);
+  section(b, "Clock");
+  sw(b, "24-hour clock", NULL, "bar", "clock_24h", FALSE, FALSE);
+  sw(b, "Show the date", NULL, "bar", "show_date", TRUE, FALSE);
+  section(b, "Buttons");
+  sw(b, "Battery percentage", "Next to the battery icon", "bar", "battery_percent", TRUE, FALSE);
+  sw(b, "Always show all icons in the notification area", "Off: you can drag icons into the ^ box to hide them", "bar", "tray_all", FALSE, FALSE);
+  sw(b, "Bluetooth", NULL, "bar", "show_bluetooth", TRUE, FALSE);
+  sw(b, "Keyboard language", "Only when you use more than one", "bar", "show_layout", TRUE, FALSE);
+  sw(b, "Power", NULL, "bar", "show_power", TRUE, FALSE);
+  sw(b, "Show desktop", "The small button at the far end", "bar", "show_desktop_button", TRUE, FALSE);
+  section(b, "System monitor");
+  meter_row(b, "Memory (RAM)", "meter_ram", "meter_ram_text", "RAM");
+  meter_row(b, "Processor (CPU)", "meter_cpu", "meter_cpu_text", "CPU");
+  meter_row(b, "Network use", "meter_net", "meter_net_text", "NET");
+}
+
+static void pg_keyboard___mouse(GtkWidget *b) {
+  section(b, "Keyboard");
+  const char *el = g_getenv("XKB_DEFAULT_LAYOUT"), *ev = g_getenv("XKB_DEFAULT_VARIANT");
+  languages(b, el && *el ? el : "us", ev ? ev : "");
+  combo(b, "Switch language with", NULL, "keyboard", "switch", "grp:win_space_toggle", TRUE, "grp:win_space_toggle", "Win + Space", "grp:alt_shift_toggle",
+        "Alt + Shift", "grp:ctrl_shift_toggle", "Ctrl + Shift", "grp:caps_toggle", "Caps Lock", NULL);
+  section(b, "Mouse");
+  slider(b, "Pointer speed", NULL, "mouse", "speed", sget("touchpad", "speed", "0"), -1, 1, 0.1);
+  sw(b, "Mouse acceleration", "Off is better for games: the pointer moves the same at any speed", "mouse", "acceleration", FALSE, TRUE);
+  section(b, "Touchpad");
+  sw(b, "Tap to click", NULL, "touchpad", "tap", TRUE, TRUE);
+  sw(b, "Natural scrolling", "Content moves with your fingers", "touchpad", "natural_scroll", TRUE, TRUE);
+  sw(b, "Turn off touchpad while typing", "Leave off to move and type at the same time (games)", "touchpad", "disable_while_typing", FALSE, TRUE);
+  slider(b, "Pointer speed", NULL, "touchpad", "speed", g_strdup("0"), -1, 1, 0.1);
+  slider(b, "Scrolling speed", "How far two fingers move the page", "touchpad", "scroll", g_strdup("1.0"), 0.2, 2, 0.1);
+}
+
+static void pg_shortcuts(GtkWidget *b) {
+  shortcuts_page(b);
+}
+
+static void pg_start_menu(GtkWidget *b) {
+  section(b, "Start menu");
+  sw(b, "Most used apps first", "Apps you open more appear at the top", "start_menu", "most_used_first", TRUE, FALSE);
+  spin(b, "Apps shown", "Rows visible before scrolling", "start_menu", "rows", 10, 5, 16, FALSE);
+  spin(b, "Width", "App list, in pixels (default 320). Pinned tiles: drag the edge of the menu", "start_menu", "width", 320, 280, 900, FALSE);
+  section(b, "Alt + Tab");
+  combo(b, "Window switcher", NULL, "alttab", "style", "thumbnail", TRUE, "thumbnail", "Boxes with icon and name", "classic", "List", NULL);
+  combo(b, "Show on", NULL, "alttab", "output", "focused", TRUE, "focused", "Current screen", "all", "All screens", NULL);
+}
+
+static void pg_power(GtkWidget *b) {
+  section(b, "When I'm away");
+  sw(b, "Dim the screen before", "Lowers the brightness 30 seconds before locking or sleeping", "power", "dim_before_lock", TRUE, FALSE);
+  combo(b, "Lock the screen after", "Videos playing keep it awake", "power", "lock_minutes", "10", FALSE, "0", "Never", "5", "5 minutes", "10", "10 minutes",
+        "15", "15 minutes", "30", "30 minutes", "60", "1 hour", NULL);
+  gboolean bat = has_battery();
+  combo(b, bat ? "Turn off the screen after (on battery)" : "Turn off the screen after", "Saves the most battery. Move the mouse to turn it on",
+        "power", bat ? "screen_off_minutes_battery" : "screen_off_minutes", bat ? "5" : "10", FALSE, "0", "Never", "1", "1 minute", "2", "2 minutes",
+        "3", "3 minutes", "5", "5 minutes", "10", "10 minutes", "15", "15 minutes", "30", "30 minutes", NULL);
+  if (bat)
+    combo(b, "Turn off the screen after (plugged in)", NULL, "power", "screen_off_minutes", "10", FALSE, "0", "Never", "5", "5 minutes", "10",
+          "10 minutes", "15", "15 minutes", "30", "30 minutes", "60", "1 hour", NULL);
+  if (bat)
+    combo(b, "Sleep after (on battery)", NULL, "power", "suspend_minutes_battery", "15", FALSE, "0", "Never", "5", "5 minutes", "10", "10 minutes",
+          "15", "15 minutes", "30", "30 minutes", "60", "1 hour", NULL);
+  combo(b, bat ? "Sleep after (plugged in)" : "Sleep after", NULL, "power", "suspend_minutes", "30", FALSE, "0", "Never", "15", "15 minutes", "30",
+        "30 minutes", "60", "1 hour", "120", "2 hours", NULL);
+  power_page(b);
+}
+
+static void pg_display(GtkWidget *b) {
+  display_page(b);
+}
+
+static void pg_notifications(GtkWidget *b) {
+  GtkWidget *dnd = gtk_switch_new();
+  char *df = dnd_path();
+  gtk_switch_set_active(GTK_SWITCH(dnd), g_file_test(df, G_FILE_TEST_EXISTS));
+  g_free(df);
+  g_signal_connect(dnd, "notify::active", G_CALLBACK(on_dnd), NULL);
+  row(b, "Do not disturb", "Notifications go straight to the list", dnd);
+  spin(b, "Show notifications for", "Seconds", "notifications", "timeout", 6, 2, 30, FALSE);
+  combo(b, "Position", NULL, "notifications", "position", "bottom-right", FALSE, "bottom-right", "Bottom right", "top-right", "Top right", NULL);
+}
+
+static void pg_clipboard(GtkWidget *b) {
+  sw(b, "Keep history after restarting", "Text and pictures stay in Win + V", "clipboard", "keep_after_restart", TRUE, FALSE);
+  spin(b, "Items to remember", NULL, "clipboard", "max_items", 25, 5, 200, FALSE);
+  sw(b, "Paste automatically", "Choosing an item in Win + V pastes it right away", "clipboard", "auto_paste", TRUE, FALSE);
+  spin(b, "Items shown in Win + V", "Rows visible before scrolling", "clipboard", "rows", 8, 4, 14, FALSE);
+  button(b, "Clear history", "Pinned items are kept", "Clear", G_CALLBACK(clear_clip));
+}
+
+static void pg_default_apps(GtkWidget *b) {
+  apps_page(b);
+}
+
+static void pg_about(GtkWidget *b) {
+  char *mt = memory_text();
+  GtkWidget *ml = gtk_label_new(mt);
+  g_free(mt);
+  gtk_label_set_xalign(GTK_LABEL(ml), 0);
+  row(b, "Memory", NULL, ml);
+  /* version y actualizar (labwsex update en una terminal) */
+  char *vf = g_build_filename(g_get_user_config_dir(), "labwc", "VERSION", NULL), *vt = NULL;
+  if (g_file_get_contents(vf, &vt, NULL, NULL)) g_strstrip(vt);
+  g_free(vf);
+  button(b, "Version", vt && *vt ? vt : "Unknown", "Check for updates", G_CALLBACK(update_now));
+  g_free(vt);
+  GtkWidget *rb = gtk_button_new_with_label("Restore defaults");
+  g_signal_connect(rb, "clicked", G_CALLBACK(reset), main_win);
+  row(b, "Restore defaults", "Puts every setting back as it came", rb);
+}
+
 int main(int argc, char **argv) {
   if (argc > 2 && !strcmp(argv[1], "keys")) return keys_apply(argv[2]); /* lo llama apply, sin ventana */
   if (argc > 4 && !strcmp(argv[1], "dim")) return dim_image(argv[2], argv[3], atoi(argv[4]));
@@ -1104,10 +1274,9 @@ int main(int argc, char **argv) {
   g_key_file_load_from_file(kf, ini_path, G_KEY_FILE_KEEP_COMMENTS, NULL);
   g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", TRUE, NULL);
 
-  char *accent = sget("appearance", "accent", "#0078d4");
   theme_load();
 
-  GtkWidget *win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+  GtkWidget *win = main_win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
   gtk_window_set_title(GTK_WINDOW(win), "Settings");
   gtk_window_set_icon_name(GTK_WINDOW(win), "preferences-system");
   gtk_window_set_default_size(GTK_WINDOW(win), 860, 600);
@@ -1122,162 +1291,22 @@ int main(int argc, char **argv) {
   gtk_container_add(GTK_CONTAINER(win), h);
   GtkStack *st = GTK_STACK(stack);
 
-  /* Apariencia */
-  GtkWidget *b = page(st, "Personalization", "Personalization");
-  section(b, "Colors");
-  GtkWidget *cb = gtk_color_button_new();
-  GdkRGBA rgba;
-  gdk_rgba_parse(&rgba, accent);
-  gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(cb), &rgba);
-  g_signal_connect(cb, "color-set", G_CALLBACK(on_color), key("appearance", "accent", TRUE));
-  row(b, "Accent color", "Start button, selected items and highlights", cb);
-  section(b, "Background");
-  button(b, "Wallpaper", "A picture or a solid color", "Change...", G_CALLBACK(wallpaper));
-  button(b, "Lock screen", "Same picture as the desktop unless you pick another", "Change...", G_CALLBACK(lock_bg));
-  GtkWidget *dm = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, 80, 5);
-  gtk_scale_set_value_pos(GTK_SCALE(dm), GTK_POS_LEFT);
-  gtk_scale_set_digits(GTK_SCALE(dm), 0);
-  gtk_widget_set_size_request(dm, 220, -1);
-  gtk_range_set_value(GTK_RANGE(dm), iget("lock", "dim", 40));
-  g_signal_connect(dm, "value-changed", G_CALLBACK(on_dim), NULL);
-  row(b, "Lock screen dimming", "How much darker the picture looks when locked (%)", dm);
-  section(b, "Desktop");
-  sw(b, "Desktop icons", "The files in your Desktop folder", "desktop", "show_icons", TRUE, FALSE);
-  sw(b, "Recycle Bin", "Shown on the desktop", "desktop", "show_recycle_bin", TRUE, FALSE);
-  section(b, "Windows");
-  sw(b, "Move windows with Alt", "Hold Alt and drag with the left button to move, right button to resize, double-click to maximize", "windows", "alt_drag", FALSE, TRUE);
-  section(b, "Text and icons");
-  spin(b, "Taskbar text size", "In pixels (default 13)", "appearance", "font_px", 13, 10, 20, FALSE);
-  spin(b, "Window title bar height", "In pixels (default 30). Buttons, icons and text follow it", "appearance", "title_h", 30, 20, 48, TRUE);
-  theme_combo(b, "Icons", "appearance", "icon_theme", "Papirus-Dark", FALSE);
-  const char *ec = g_getenv("XCURSOR_THEME");
-  theme_combo(b, "Mouse pointer", "appearance", "cursor_theme", ec ? ec : "default", TRUE);
-  const char *es = g_getenv("XCURSOR_SIZE");
-  combo(b, "Pointer size", NULL, "appearance", "cursor_size", es ? es : "24", TRUE, "24", "Normal (24)", "32", "Large (32)", "48", "Extra large (48)", NULL);
-  g_free(accent);
-
-  /* Barra */
-  b = page(st, "Taskbar", "Taskbar");
-  section(b, "Position");
-  combo(b, "Taskbar location", NULL, "bar", "position", "bottom", TRUE, "bottom", "Bottom", "top", "Top", NULL);
-  spin(b, "Height", "In pixels (default 40)", "bar", "height", 40, 28, 64, FALSE);
-  sw(b, "Show taskbar on all displays", "Off: only on the laptop screen (or the first one)", "bar", "all_displays", TRUE, FALSE);
-  section(b, "Apps on the taskbar");
-  sw(b, "Show labels", "Off: only icons, like Windows", "bar", "labels", TRUE, FALSE);
-  sw(b, "Combine buttons", "Windows of the same app share one button", "bar", "combine", FALSE, FALSE);
-  section(b, "Start button");
-  start_button(b);
-  section(b, "Clock");
-  sw(b, "24-hour clock", NULL, "bar", "clock_24h", FALSE, FALSE);
-  sw(b, "Show the date", NULL, "bar", "show_date", TRUE, FALSE);
-  section(b, "Buttons");
-  sw(b, "Battery percentage", "Next to the battery icon", "bar", "battery_percent", TRUE, FALSE);
-  sw(b, "Always show all icons in the notification area", "Off: you can drag icons into the ^ box to hide them", "bar", "tray_all", FALSE, FALSE);
-  sw(b, "Bluetooth", NULL, "bar", "show_bluetooth", TRUE, FALSE);
-  sw(b, "Keyboard language", "Only when you use more than one", "bar", "show_layout", TRUE, FALSE);
-  sw(b, "Power", NULL, "bar", "show_power", TRUE, FALSE);
-  sw(b, "Show desktop", "The small button at the far end", "bar", "show_desktop_button", TRUE, FALSE);
-  section(b, "System monitor");
-  meter_row(b, "Memory (RAM)", "meter_ram", "meter_ram_text", "RAM");
-  meter_row(b, "Processor (CPU)", "meter_cpu", "meter_cpu_text", "CPU");
-  meter_row(b, "Network use", "meter_net", "meter_net_text", "NET");
-
-  /* Teclado y raton */
-  b = page(st, "Keyboard & mouse", "Keyboard & mouse");
-  section(b, "Keyboard");
-  const char *el = g_getenv("XKB_DEFAULT_LAYOUT"), *ev = g_getenv("XKB_DEFAULT_VARIANT");
-  languages(b, el && *el ? el : "us", ev ? ev : "");
-  combo(b, "Switch language with", NULL, "keyboard", "switch", "grp:win_space_toggle", TRUE, "grp:win_space_toggle", "Win + Space", "grp:alt_shift_toggle",
-        "Alt + Shift", "grp:ctrl_shift_toggle", "Ctrl + Shift", "grp:caps_toggle", "Caps Lock", NULL);
-  section(b, "Mouse");
-  slider(b, "Pointer speed", NULL, "mouse", "speed", sget("touchpad", "speed", "0"), -1, 1, 0.1);
-  sw(b, "Mouse acceleration", "Off is better for games: the pointer moves the same at any speed", "mouse", "acceleration", FALSE, TRUE);
-  section(b, "Touchpad");
-  sw(b, "Tap to click", NULL, "touchpad", "tap", TRUE, TRUE);
-  sw(b, "Natural scrolling", "Content moves with your fingers", "touchpad", "natural_scroll", TRUE, TRUE);
-  sw(b, "Turn off touchpad while typing", "Leave off to move and type at the same time (games)", "touchpad", "disable_while_typing", FALSE, TRUE);
-  slider(b, "Pointer speed", NULL, "touchpad", "speed", g_strdup("0"), -1, 1, 0.1);
-  slider(b, "Scrolling speed", "How far two fingers move the page", "touchpad", "scroll", g_strdup("1.0"), 0.2, 2, 0.1);
-
-  /* Atajos */
-  b = page(st, "Shortcuts", "Shortcuts");
-  shortcuts_page(b);
-
-  /* Menu Inicio y Alt+Tab */
-  b = page(st, "Start menu", "Start menu");
-  section(b, "Start menu");
-  sw(b, "Most used apps first", "Apps you open more appear at the top", "start_menu", "most_used_first", TRUE, FALSE);
-  spin(b, "Apps shown", "Rows visible before scrolling", "start_menu", "rows", 10, 5, 16, FALSE);
-  spin(b, "Width", "App list, in pixels (default 320). Pinned tiles: drag the edge of the menu", "start_menu", "width", 320, 280, 900, FALSE);
-  section(b, "Alt + Tab");
-  combo(b, "Window switcher", NULL, "alttab", "style", "thumbnail", TRUE, "thumbnail", "Boxes with icon and name", "classic", "List", NULL);
-  combo(b, "Show on", NULL, "alttab", "output", "focused", TRUE, "focused", "Current screen", "all", "All screens", NULL);
-
-  b = page(st, "Power", "Power");
-  section(b, "When I'm away");
-  sw(b, "Dim the screen before", "Lowers the brightness 30 seconds before locking or sleeping", "power", "dim_before_lock", TRUE, FALSE);
-  combo(b, "Lock the screen after", "Videos playing keep it awake", "power", "lock_minutes", "10", FALSE, "0", "Never", "5", "5 minutes", "10", "10 minutes",
-        "15", "15 minutes", "30", "30 minutes", "60", "1 hour", NULL);
-  gboolean bat = has_battery();
-  combo(b, bat ? "Turn off the screen after (on battery)" : "Turn off the screen after", "Saves the most battery. Move the mouse to turn it on",
-        "power", bat ? "screen_off_minutes_battery" : "screen_off_minutes", bat ? "5" : "10", FALSE, "0", "Never", "1", "1 minute", "2", "2 minutes",
-        "3", "3 minutes", "5", "5 minutes", "10", "10 minutes", "15", "15 minutes", "30", "30 minutes", NULL);
-  if (bat)
-    combo(b, "Turn off the screen after (plugged in)", NULL, "power", "screen_off_minutes", "10", FALSE, "0", "Never", "5", "5 minutes", "10",
-          "10 minutes", "15", "15 minutes", "30", "30 minutes", "60", "1 hour", NULL);
-  if (bat)
-    combo(b, "Sleep after (on battery)", NULL, "power", "suspend_minutes_battery", "15", FALSE, "0", "Never", "5", "5 minutes", "10", "10 minutes",
-          "15", "15 minutes", "30", "30 minutes", "60", "1 hour", NULL);
-  combo(b, bat ? "Sleep after (plugged in)" : "Sleep after", NULL, "power", "suspend_minutes", "30", FALSE, "0", "Never", "15", "15 minutes", "30",
-        "30 minutes", "60", "1 hour", "120", "2 hours", NULL);
-  power_page(b);
-
-  /* Pantallas */
-  b = page(st, "Display", "Display");
-  display_page(b);
-
-  /* Notificaciones */
-  b = page(st, "Notifications", "Notifications");
-  GtkWidget *dnd = gtk_switch_new();
-  char *df = dnd_path();
-  gtk_switch_set_active(GTK_SWITCH(dnd), g_file_test(df, G_FILE_TEST_EXISTS));
-  g_free(df);
-  g_signal_connect(dnd, "notify::active", G_CALLBACK(on_dnd), NULL);
-  row(b, "Do not disturb", "Notifications go straight to the list", dnd);
-  spin(b, "Show notifications for", "Seconds", "notifications", "timeout", 6, 2, 30, FALSE);
-  combo(b, "Position", NULL, "notifications", "position", "bottom-right", FALSE, "bottom-right", "Bottom right", "top-right", "Top right", NULL);
-
-  /* Portapapeles */
-  b = page(st, "Clipboard", "Clipboard");
-  sw(b, "Keep history after restarting", "Text and pictures stay in Win + V", "clipboard", "keep_after_restart", TRUE, FALSE);
-  spin(b, "Items to remember", NULL, "clipboard", "max_items", 25, 5, 200, FALSE);
-  sw(b, "Paste automatically", "Choosing an item in Win + V pastes it right away", "clipboard", "auto_paste", TRUE, FALSE);
-  spin(b, "Items shown in Win + V", "Rows visible before scrolling", "clipboard", "rows", 8, 4, 14, FALSE);
-  button(b, "Clear history", "Pinned items are kept", "Clear", G_CALLBACK(clear_clip));
-
-  /* Apps */
-  b = page(st, "Default apps", "Default apps");
-  apps_page(b);
-
-  /* Acerca de */
-  b = page(st, "About", "About");
-  char *mt = memory_text();
-  GtkWidget *ml = gtk_label_new(mt);
-  g_free(mt);
-  gtk_label_set_xalign(GTK_LABEL(ml), 0);
-  row(b, "Memory", NULL, ml);
-  /* version y actualizar (labwsex update en una terminal) */
-  char *vf = g_build_filename(g_get_user_config_dir(), "labwc", "VERSION", NULL), *vt = NULL;
-  if (g_file_get_contents(vf, &vt, NULL, NULL)) g_strstrip(vt);
-  g_free(vf);
-  button(b, "Version", vt && *vt ? vt : "Unknown", "Check for updates", G_CALLBACK(update_now));
-  g_free(vt);
-  GtkWidget *rb = gtk_button_new_with_label("Restore defaults");
-  g_signal_connect(rb, "clicked", G_CALLBACK(reset), win);
-  row(b, "Restore defaults", "Puts every setting back as it came", rb);
+  page(st, "Personalization", "Personalization", pg_personalization);
+  page(st, "Taskbar", "Taskbar", pg_taskbar);
+  page(st, "Keyboard & mouse", "Keyboard & mouse", pg_keyboard___mouse);
+  page(st, "Shortcuts", "Shortcuts", pg_shortcuts);
+  page(st, "Start menu", "Start menu", pg_start_menu);
+  page(st, "Power", "Power", pg_power);
+  page(st, "Display", "Display", pg_display);
+  page(st, "Notifications", "Notifications", pg_notifications);
+  page(st, "Clipboard", "Clipboard", pg_clipboard);
+  page(st, "Default apps", "Default apps", pg_default_apps);
+  page(st, "About", "About", pg_about);
 
   gtk_widget_show_all(win);
   if (argc > 1) gtk_stack_set_visible_child_name(st, argv[1]); /* labwc-settings Display */
+  build_visible(st);
+  g_signal_connect(st, "notify::visible-child", G_CALLBACK(on_page), NULL);
   gtk_main();
   if (save_id) { g_source_remove(save_id); do_save(NULL); } /* guardar lo pendiente al cerrar */
   return 0;

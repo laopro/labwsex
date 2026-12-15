@@ -1,8 +1,12 @@
 /* Miniaturas de un grupo de la barra al pasar el raton (como Windows 10): cada ventana con su nombre y una X.
- * La imagen se toma una vez al abrir (grim -T, como el recortador) y se achica; al cerrar se libera todo. */
+ * La imagen se pide al compositor una vez al abrir (sin procesos ni archivos), se achica y se suelta la grande.
+ * Al cerrar, las miniaturas chicas se guardan unos segundos por si vuelve el raton; despues se libera todo. */
 #include "shell.h"
+#include <sys/mman.h>
 #include <unistd.h>
 #include "ext-toplevel-list.h"
+#include "ext-capture-source.h"
+#include "ext-copy-capture.h"
 
 enum { TW = 200, TH = 112, HEAD = 30, PAD = 8, XB = 26, MINW = 120 };
 typedef struct { void *key; char *title, *app_id, *icon; bool min; pixman_image_t *th; int slot; } It;
@@ -18,11 +22,37 @@ static struct {
   struct ext_foreign_toplevel_list_v1 *list;
   EH *eh;
   int neh;
+  struct ext_foreign_toplevel_image_capture_source_manager_v1 *tcap;
+  struct ext_image_copy_capture_manager_v1 *ccap;
 } P = {.hover = -1, .press = -1};
+/* una captura en curso: fuente -> sesion (dice tamano y formato) -> cuadro en un buffer compartido */
+typedef struct Cap {
+  int slot, gen, w, h;
+  uint32_t fmt;
+  bool fmt_ok, framed;
+  struct ext_image_capture_source_v1 *src;
+  struct ext_image_copy_capture_session_v1 *ses;
+  struct ext_image_copy_capture_frame_v1 *fr;
+  struct wl_buffer *buf;
+  void *data;
+  size_t size;
+} Cap;
+static Cap *caps[64];
+static int ncaps;
+/* miniaturas recien vistas (unos segundos): volver a pasar el raton no vuelve a capturar */
+enum { NCACHE = 16, CACHE_MS = 10000 };
+static struct { void *key; char *title; pixman_image_t *th; } cache[NCACHE];
+static int ncache;
+static sd_event_source *cache_t;
 
 bool preview_is_open(void) { return P.open; }
 
+static void cap_free(Cap *c);
+static void caps_free(void) { while (ncaps) cap_free(caps[0]); }
 static void list_free(void) {
+  caps_free();
+  if (P.tcap) { ext_foreign_toplevel_image_capture_source_manager_v1_destroy(P.tcap); P.tcap = NULL; }
+  if (P.ccap) { ext_image_copy_capture_manager_v1_destroy(P.ccap); P.ccap = NULL; }
   for (int i = 0; i < P.neh; i++) {
     if (P.eh[i].h) ext_foreign_toplevel_handle_v1_destroy(P.eh[i].h);
     free(P.eh[i].title); free(P.eh[i].app_id);
@@ -34,8 +64,37 @@ static void it_free(It *t) {
   free(t->title); free(t->app_id); free(t->icon);
   if (t->th) pixman_image_unref(t->th);
 }
+static void cache_clear(void) {
+  for (int i = 0; i < ncache; i++) { free(cache[i].title); pixman_image_unref(cache[i].th); }
+  ncache = 0;
+}
+static int cache_fire(sd_event_source *s, uint64_t t, void *u) {
+  sd_event_source_unref(s);
+  cache_t = NULL;
+  cache_clear();
+  malloc_trim(0);
+  return 0;
+}
+static void cache_put(It *t) {
+  if (!t->th) return;
+  int k = 0;
+  while (k < ncache && cache[k].key != t->key) k++;
+  if (k == ncache) {
+    if (ncache == NCACHE) { free(cache[0].title); pixman_image_unref(cache[0].th); memmove(cache, cache + 1, (NCACHE - 1) * sizeof *cache); ncache--; k = ncache; }
+    ncache++;
+  } else { free(cache[k].title); pixman_image_unref(cache[k].th); }
+  cache[k].key = t->key; cache[k].title = t->title ? strdup(t->title) : NULL; cache[k].th = pixman_image_ref(t->th);
+}
+static pixman_image_t *cache_get(It *t) {
+  for (int k = 0; k < ncache; k++)
+    if (cache[k].key == t->key && !strcmp(cache[k].title ? cache[k].title : "", t->title ? t->title : "")) return pixman_image_ref(cache[k].th);
+  return NULL;
+}
 void preview_close(void) {
   if (!P.open) return;
+  for (int i = 0; i < P.n; i++) cache_put(&P.it[i]);
+  if (cache_t) sd_event_source_disable_unref(cache_t);
+  cache_t = ncache ? timer_after(CACHE_MS, cache_fire, NULL) : NULL;
   P.open = false;
   P.gen++;
   surf_destroy(&P.s);
@@ -151,7 +210,7 @@ static void done(Surf *f) { preview_close(); }
 
 /* ---------- capturas ---------- */
 /* achicar promediando cada bloque (sin dientes como el bilineal al reducir mucho) */
-static pixman_image_t *shrink(const uint32_t *px, int w, int h, int dw, int dh) {
+static pixman_image_t *shrink(const uint32_t *px, int w, int h, int stride_px, int dw, int dh, bool bgr) {
   pixman_image_t *img = pixman_image_create_bits(PIXMAN_x8r8g8b8, dw, dh, NULL, dw * 4);
   if (!img) return NULL;
   uint32_t *d = pixman_image_get_data(img);
@@ -163,54 +222,83 @@ static pixman_image_t *shrink(const uint32_t *px, int w, int h, int dw, int dh) 
       uint32_t r = 0, g = 0, b = 0, n = 0;
       for (int y = y0; y < y1; y++)
         for (int x = x0; x < x1; x++) {
-          uint32_t p = px[(size_t)y * w + x];
+          uint32_t p = px[(size_t)y * stride_px + x];
           r += p >> 16 & 0xff; g += p >> 8 & 0xff; b += p & 0xff; n++;
         }
+      if (bgr) { uint32_t t = r; r = b; b = t; }
       d[(size_t)j * stride + i] = 0xff000000u | (r / n) << 16 | (g / n) << 8 | (b / n);
     }
   }
   return img;
 }
-static uint32_t *ppm_read(const char *path, int *pw, int *ph) {
-  FILE *f = fopen(path, "re");
-  if (!f) return NULL;
-  int w = 0, h = 0, max = 0;
-  bool ok = fscanf(f, "P6 %d %d %d", &w, &h, &max) == 3 && fgetc(f) != EOF && w > 0 && h > 0 && w <= 16384 && h <= 16384 && max == 255;
-  uint8_t *line = ok ? malloc((size_t)w * 3) : NULL;
-  uint32_t *px = ok ? malloc((size_t)w * h * 4) : NULL;
-  ok = ok && line && px;
-  for (int j = 0; ok && j < h; j++) {
-    ok = fread(line, 3, w, f) == (size_t)w;
-    for (int i = 0; ok && i < w; i++) px[(size_t)j * w + i] = 0xff000000u | line[3 * i] << 16 | line[3 * i + 1] << 8 | line[3 * i + 2];
-  }
-  free(line);
-  fclose(f);
-  if (!ok) { free(px); return NULL; }
-  *pw = w; *ph = h;
-  return px;
+static void thumb_from(It *t, const uint32_t *px, int w, int h, int stride, bool bgr) { /* achica la captura al cuadro */
+  int sc0 = P.s.scale > 0 ? P.s.scale : 1, cx, tw, th;
+  cell(0, &cx, &tw, &th);
+  int aw = (P.cw - 2 * PAD) * sc0, ah = th * sc0;
+  double sc = MIN(1.0, MIN((double)aw / w, (double)ah / h));
+  int dw = MAX(1, (int)(w * sc + .5)), dh = MAX(1, (int)(h * sc + .5));
+  if (t->th) pixman_image_unref(t->th);
+  t->th = shrink(px, w, h, stride, dw, dh, bgr);
+  surf_dirty(&P.s);
 }
-static void grabbed(int status, void *data) {
-  int k = (int)((intptr_t)data >> 8);
-  char path[300];
-  snprintf(path, sizeof path, "%s/labwc-pv-%d.ppm", G.rt, k);
-  bool cur = ((intptr_t)data & 0xff) == (P.gen & 0xff) && P.open;
-  int w = 0, h = 0;
-  uint32_t *px = cur && status == 0 ? ppm_read(path, &w, &h) : NULL;
-  unlink(path);
-  It *t = NULL;
-  for (int i = 0; cur && i < P.n; i++) if (P.it[i].slot == k) t = &P.it[i]; /* la X pudo quitar otras antes */
-  if (px && t && w > 8 && h > 8) {
-    int sc0 = P.s.scale > 0 ? P.s.scale : 1, cx, tw, th;
-    cell(0, &cx, &tw, &th);
-    int aw = (P.cw - 2 * PAD) * sc0, ah = th * sc0;
-    double sc = MIN(1.0, MIN((double)aw / w, (double)ah / h));
-    int dw = MAX(1, (int)(w * sc + .5)), dh = MAX(1, (int)(h * sc + .5));
-    t->th = shrink(px, w, h, dw, dh);
-    surf_dirty(&P.s);
+static void cap_free(Cap *c) {
+  for (int i = 0; i < ncaps; i++) if (caps[i] == c) { caps[i] = caps[--ncaps]; break; }
+  if (c->fr) ext_image_copy_capture_frame_v1_destroy(c->fr);
+  if (c->ses) ext_image_copy_capture_session_v1_destroy(c->ses);
+  if (c->src) ext_image_capture_source_v1_destroy(c->src);
+  if (c->buf) wl_buffer_destroy(c->buf);
+  if (c->data) munmap(c->data, c->size);
+  free(c);
+  if (!ncaps && (P.eh || P.list)) { /* ya no hace falta la lista de ventanas ni los gestores */
+    for (int i = 0; i < P.neh; i++) { if (P.eh[i].h) ext_foreign_toplevel_handle_v1_destroy(P.eh[i].h); free(P.eh[i].title); free(P.eh[i].app_id); }
+    free(P.eh); P.eh = NULL; P.neh = 0;
+    if (P.list) { ext_foreign_toplevel_list_v1_destroy(P.list); P.list = NULL; }
+    if (P.tcap) { ext_foreign_toplevel_image_capture_source_manager_v1_destroy(P.tcap); P.tcap = NULL; }
+    if (P.ccap) { ext_image_copy_capture_manager_v1_destroy(P.ccap); P.ccap = NULL; }
+    malloc_trim(0);
   }
-  free(px);
-  if (cur && --P.pend <= 0) { list_free(); malloc_trim(0); }
 }
+static void fr_transform(void *d, struct ext_image_copy_capture_frame_v1 *f, uint32_t t) {}
+static void fr_damage(void *d, struct ext_image_copy_capture_frame_v1 *f, int32_t x, int32_t y, int32_t w, int32_t h) {}
+static void fr_time(void *d, struct ext_image_copy_capture_frame_v1 *f, uint32_t a, uint32_t b, uint32_t c) {}
+static void fr_ready(void *d, struct ext_image_copy_capture_frame_v1 *f) {
+  Cap *c = d;
+  if (c->gen == P.gen && P.open)
+    for (int i = 0; i < P.n; i++) if (P.it[i].slot == c->slot) { thumb_from(&P.it[i], c->data, c->w, c->h, c->w, c->fmt == WL_SHM_FORMAT_XBGR8888 || c->fmt == WL_SHM_FORMAT_ABGR8888); break; } /* la X pudo quitar otras antes */
+  cap_free(c);
+}
+static void fr_failed(void *d, struct ext_image_copy_capture_frame_v1 *f, uint32_t why) { cap_free(d); }
+static const struct ext_image_copy_capture_frame_v1_listener FR_EV = {fr_transform, fr_damage, fr_time, fr_ready, fr_failed};
+static void se_size(void *d, struct ext_image_copy_capture_session_v1 *s, uint32_t w, uint32_t h) { Cap *c = d; c->w = w; c->h = h; }
+static void se_shm(void *d, struct ext_image_copy_capture_session_v1 *s, uint32_t f) {
+  Cap *c = d;
+  /* con GPU labwc suele dar solo XBGR (rojo y azul al reves): se acepta y se acomoda al achicar */
+  if (!c->fmt_ok && (f == WL_SHM_FORMAT_XRGB8888 || f == WL_SHM_FORMAT_ARGB8888 || f == WL_SHM_FORMAT_XBGR8888 || f == WL_SHM_FORMAT_ABGR8888)) { c->fmt = f; c->fmt_ok = true; }
+}
+static void se_dmadev(void *d, struct ext_image_copy_capture_session_v1 *s, struct wl_array *a) {}
+static void se_dmafmt(void *d, struct ext_image_copy_capture_session_v1 *s, uint32_t f, struct wl_array *m) {}
+static void se_done(void *d, struct ext_image_copy_capture_session_v1 *s) { /* ya se sabe como: pedir un cuadro */
+  Cap *c = d;
+  if (c->framed) return;
+  c->framed = true;
+  if (!c->fmt_ok || c->w < 8 || c->h < 8 || c->w > 16384 || c->h > 16384) { cap_free(c); return; }
+  c->size = (size_t)c->w * c->h * 4;
+  int fd = memfd_create("labwc-preview", MFD_CLOEXEC);
+  if (fd < 0 || ftruncate(fd, c->size) < 0) { if (fd >= 0) close(fd); cap_free(c); return; }
+  c->data = mmap(NULL, c->size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+  if (c->data == MAP_FAILED) { c->data = NULL; close(fd); cap_free(c); return; }
+  struct wl_shm_pool *pool = wl_shm_create_pool(G.shm, fd, c->size);
+  c->buf = wl_shm_pool_create_buffer(pool, 0, c->w, c->h, c->w * 4, c->fmt);
+  wl_shm_pool_destroy(pool);
+  close(fd);
+  c->fr = ext_image_copy_capture_session_v1_create_frame(c->ses);
+  ext_image_copy_capture_frame_v1_add_listener(c->fr, &FR_EV, c);
+  ext_image_copy_capture_frame_v1_attach_buffer(c->fr, c->buf);
+  ext_image_copy_capture_frame_v1_damage_buffer(c->fr, 0, 0, c->w, c->h);
+  ext_image_copy_capture_frame_v1_capture(c->fr);
+}
+static void se_stopped(void *d, struct ext_image_copy_capture_session_v1 *s) { cap_free(d); }
+static const struct ext_image_copy_capture_session_v1_listener SE_EV = {se_size, se_shm, se_dmadev, se_dmafmt, se_done, se_stopped};
 static void tl_closed(void *d, struct ext_foreign_toplevel_handle_v1 *h) {}
 static void tl_done(void *d, struct ext_foreign_toplevel_handle_v1 *h) {}
 static void tl_title(void *d, struct ext_foreign_toplevel_handle_v1 *h, const char *v) {
@@ -239,8 +327,11 @@ static bool eq(const char *a, const char *b) { return !strcmp(a ? a : "", b ? b 
 static void listed(void *d, struct wl_callback *cb, uint32_t t) { /* ya llegaron todas: capturar las del grupo */
   wl_callback_destroy(cb);
   if ((int)(intptr_t)d != P.gen || !P.open) return;
+  for (int k = 0; k < P.n; k++) /* las que ya tienen imagen apartan su ventana (no la toma otra del mismo nombre) */
+    for (int j = 0; P.it[k].th && j < P.neh; j++)
+      if (!P.eh[j].used && eq(P.eh[j].app_id, P.it[k].app_id) && eq(P.eh[j].title, P.it[k].title)) { P.eh[j].used = true; break; }
   for (int k = 0; k < P.n; k++) {
-    if (P.it[k].min) continue; /* minimizada: no se ve, va su icono */
+    if (P.it[k].th) continue; /* ya vista hace poco: la guardada (las minimizadas tambien se capturan, como Windows) */
     EH *e = NULL;
     for (int pass = 0; pass < 2 && !e; pass++) /* mismo nombre y app; si no, la siguiente de la app */
       for (int j = 0; j < P.neh && !e; j++)
@@ -248,13 +339,16 @@ static void listed(void *d, struct wl_callback *cb, uint32_t t) { /* ya llegaron
     if (!e) continue;
     e->used = true;
     P.it[k].slot = k;
-    char path[300];
-    snprintf(path, sizeof path, "%s/labwc-pv-%d.ppm", G.rt, k);
-    const char *v[] = {"grim", "-t", "ppm", "-T", e->id, path, NULL};
-    pid_t pid = spawn(v, -1);
-    if (pid > 0) { P.pend++; wait_child(pid, grabbed, (void *)(intptr_t)(k << 8 | (P.gen & 0xff))); }
+    if (ncaps == 64) break;
+    Cap *c = calloc(1, sizeof *c);
+    if (!c) break;
+    c->slot = k; c->gen = P.gen;
+    caps[ncaps++] = c;
+    c->src = ext_foreign_toplevel_image_capture_source_manager_v1_create_source(P.tcap, e->h);
+    c->ses = ext_image_copy_capture_manager_v1_create_session(P.ccap, c->src, 0);
+    ext_image_copy_capture_session_v1_add_listener(c->ses, &SE_EV, c);
   }
-  if (!P.pend) list_free();
+  if (!ncaps) list_free();
 }
 static const struct wl_callback_listener SYNC_EV = {listed};
 
@@ -274,7 +368,16 @@ void preview_open(Surf *bar, int ax, int aw, const PvItem *items, int n, void (*
   P.s.paint = paint; P.s.motion = motion; P.s.leave = leave; P.s.press = press; P.s.release = release; P.s.closed = done;
   G.popup_nograb = true;
   surf_popup(&P.s, bar, ax, 0, aw, BAR_H, w, h, !S.bar_top);
-  if (G.extl_name) {
+  int need = 0, sc0 = bar->scale > 0 ? bar->scale : 1, cx, tw, th;
+  cell(0, &cx, &tw, &th);
+  for (int i = 0; i < n; i++) {
+    pixman_image_t *c = cache_get(&P.it[i]);
+    if (c && (pixman_image_get_width(c) > (P.cw - 2 * PAD) * sc0 || pixman_image_get_height(c) > th * sc0)) { pixman_image_unref(c); c = NULL; } /* otro tamano */
+    if (c) P.it[i].th = c; else need++;
+  }
+  if (need && G.extl_name && G.tcap_name && G.ccap_name) {
+    P.tcap = wl_registry_bind(G.reg, G.tcap_name, &ext_foreign_toplevel_image_capture_source_manager_v1_interface, 1);
+    P.ccap = wl_registry_bind(G.reg, G.ccap_name, &ext_image_copy_capture_manager_v1_interface, 1);
     P.list = wl_registry_bind(G.reg, G.extl_name, &ext_foreign_toplevel_list_v1_interface, 1);
     ext_foreign_toplevel_list_v1_add_listener(P.list, &LIST_EV, NULL);
     wl_callback_add_listener(wl_display_sync(G.dpy), &SYNC_EV, (void *)(intptr_t)P.gen);

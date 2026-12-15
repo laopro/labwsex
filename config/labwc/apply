@@ -84,11 +84,13 @@ if ! command -v plasmashell >/dev/null; then
     setgtk gtk-icon-theme-name "$icons"
     [ -n "$cursor" ] && setgtk gtk-cursor-theme-name "$cursor"
     setgtk gtk-cursor-theme-size "$csize"
+    setgtk gtk-decoration-layout "icon:minimize,maximize,close" # botones como Windows en apps con barra propia
   done
   if command -v gsettings >/dev/null; then
     gsettings set org.gnome.desktop.interface icon-theme "$icons" 2>/dev/null
     [ -n "$cursor" ] && gsettings set org.gnome.desktop.interface cursor-theme "$cursor" 2>/dev/null
     gsettings set org.gnome.desktop.interface cursor-size "$csize" 2>/dev/null
+    gsettings set org.gnome.desktop.wm.preferences button-layout 'icon:minimize,maximize,close' 2>/dev/null
   fi
 fi
 

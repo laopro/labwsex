@@ -2,6 +2,7 @@
  * Bateria/brillo/perfil, avisos, sonido, Bluetooth y Wi-Fi. Al cerrarlos no queda nada en memoria
  * (el teclado solo se pide mientras se escribe una contrasena). */
 #include "shell.h"
+#include <math.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -1436,6 +1437,17 @@ static void pane_scroll(Surf *f, int x, int y, int dir) {
   int s = CLAMP(P.scroll + dir * 44, 0, max);
   if (s != P.scroll) { P.scroll = s; surf_dirty(f); }
 }
+static void pane_scroll_px(Surf *f, int x, int y, double px) { /* fino, salvo sliders y calendario (por pasos) */
+  static double acc;
+  int i = row_at(x, y);
+  if (i >= 0 && (P.r[i].k == R_CAL || P.r[i].k == R_SLIDER)) {
+    acc += px;
+    while (fabs(acc) >= 10) { int d = acc > 0 ? 1 : -1; acc -= d * 10; pane_scroll(f, x, y, d); }
+    return;
+  }
+  int s = CLAMP(P.scroll + (int)lround(px), 0, MAX(0, content_h() - body_view()));
+  if (s != P.scroll) { P.scroll = s; surf_dirty(f); }
+}
 static void pane_done(Surf *f) { pane_close(); }
 
 static void build_rows(void) {
@@ -1529,6 +1541,7 @@ void pane_toggle(int kind, Surf *bar, int ax, int aw) {
   P.surf.motion = pane_motion;
   P.surf.leave = pane_leave;
   P.surf.scroll = pane_scroll;
+  P.surf.scroll_px = pane_scroll_px;
   P.surf.closed = pane_done;
   bar_set_layer();
   place_popup(true);

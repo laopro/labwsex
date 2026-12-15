@@ -84,7 +84,7 @@ if [ $PKGS = 1 ]; then
     LIST="labwc foot swaylock grim slurp wl-clipboard wlr-randr cliphist wtype brightnessctl playerctl libnotify-bin btop
       thunar l3afpad swayimg mpv zathura xarchiver zip 7zip network-manager bluez pipewire-pulse wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr
       xdg-desktop-portal-gtk udisks2 gvfs polkitd upower power-profiles-daemon papirus-icon-theme fonts-noto-core xdg-user-dirs
-      build-essential pkg-config libgtk-3-dev pulseaudio-utils libjson-glib-dev libwayland-dev libfcft-dev libpixman-1-dev libsystemd-dev libxkbcommon-dev zlib1g-dev libgtk-3-bin
+      build-essential pkg-config libgtk-3-dev qt6-gtk-platformtheme pulseaudio-utils libjson-glib-dev libwayland-dev libfcft-dev libpixman-1-dev libsystemd-dev libxkbcommon-dev zlib1g-dev libgtk-3-bin
       libfontconfig-dev"
     got() { dpkg -s "$1" >/dev/null 2>&1; }
     [ $UPD = 1 ] || root apt-get update >/dev/null
@@ -174,7 +174,7 @@ if [ -e "$CFG/labwc/environment" ]; then
     case $l in *=*) k=${l%%=*}; grep -q "^$k=" "$CFG/labwc/environment" || echo "$l" >> "$CFG/labwc/environment" ;; esac
   done < config/labwc/environment
 else put config/labwc/environment "$CFG/labwc/environment"; fi
-for f in themes/Win/openbox-3/* themes/Win/gtk-3.0/* themes/Win/gtk-4.0/*; do put "$f" "$HOME/.themes/Win/${f#themes/Win/}"; done
+for f in themes/Win/openbox-3/* themes/Win/gtk-3.0/*.css themes/Win/gtk-3.0/assets/* themes/Win/gtk-4.0/*; do put "$f" "$HOME/.themes/Win/${f#themes/Win/}"; done
 for f in applications/*.desktop; do put "$f" "$DATA/applications/${f##*/}"; done
 [ -d extras/icons ] && { mkdir -p "$HOME/.icons"; cp -rn extras/icons/. "$HOME/.icons/"; }
 # comando para actualizar: labwsex update
@@ -192,7 +192,9 @@ else
 fi
 E="$CFG/labwc/environment"
 # cosas de KDE solo si KDE esta instalado
-command -v plasmashell >/dev/null || sed -i '/^QT_QPA_PLATFORMTHEME=kde$/d; /^XDG_MENU_PREFIX=plasma-$/d' "$E"
+command -v plasmashell >/dev/null || sed -i '/^XDG_MENU_PREFIX=plasma-$/d' "$E"
+# apps Qt: oscuras y con el acento, tomados del tema GTK "Win" (antes: el de KDE)
+sed -i 's/^QT_QPA_PLATFORMTHEME=kde$/QT_QPA_PLATFORMTHEME=gtk3/' "$E"
 # cursor que no existe -> el normal
 cur=$(sed -n 's/^XCURSOR_THEME=//p' "$E")
 if [ -n "$cur" ] && [ ! -d "$HOME/.icons/$cur" ] && [ ! -d "/usr/share/icons/$cur" ]; then sed -i '/^XCURSOR_THEME=/d' "$E"; fi

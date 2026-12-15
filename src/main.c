@@ -709,6 +709,8 @@ static void global(void *d, struct wl_registry *r, uint32_t name, const char *if
   else if (IS(zwlr_foreign_toplevel_manager_v1)) G.ftm = BIND(zwlr_foreign_toplevel_manager_v1, 3);
   else if (!strcmp(iface, "zwlr_output_power_manager_v1")) G.opm_name = name;
   else if (!strcmp(iface, "ext_foreign_toplevel_list_v1")) G.extl_name = name;
+  else if (!strcmp(iface, "ext_foreign_toplevel_image_capture_source_manager_v1")) G.tcap_name = name;
+  else if (!strcmp(iface, "ext_image_copy_capture_manager_v1")) G.ccap_name = name;
   else if (IS(wp_cursor_shape_manager_v1)) G.cursor = BIND(wp_cursor_shape_manager_v1, 1);
   else if (IS(ext_idle_notifier_v1)) G.idle = BIND(ext_idle_notifier_v1, 1);
   else if (IS(ext_data_control_manager_v1)) G.dctl = BIND(ext_data_control_manager_v1, 1);

@@ -887,6 +887,16 @@ static void move_sel(int dc, int dr) {
   }
   if (best) select_only(best);
 }
+/* escribir una letra salta al siguiente icono que empieza con ella, como en Windows */
+static void type_select(const char *u) {
+  size_t l = strlen(u);
+  int cur = -1;
+  for (int i = 0; i < D.n; i++) if (D.it[i]->sel) { cur = i; break; }
+  for (int k = 1; k <= D.n; k++) {
+    Item *t = D.it[(cur + k + D.n) % D.n];
+    if (t->label && !strncasecmp(t->label, u, l)) { select_only(t); return; }
+  }
+}
 bool desk_key(uint32_t sym, const char *u) {
   if (R.it) { rename_key(sym, u); return true; }
   if (!D.kfocus) return false;
@@ -901,6 +911,7 @@ bool desk_key(uint32_t sym, const char *u) {
   else if (sym == XKB_KEY_Right) move_sel(1, 0);
   else if (sym == XKB_KEY_Up) move_sel(0, -1);
   else if (sym == XKB_KEY_Down) move_sel(0, 1);
+  else if (u && (unsigned char)u[0] > 0x20 && u[0] != 0x7f && !kb_ctrl()) type_select(u);
   return true;
 }
 
