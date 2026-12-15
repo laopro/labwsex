@@ -621,7 +621,7 @@ static void rename_key(uint32_t sym, const char *u) {
 }
 
 /* ---------- raton ---------- */
-enum { DM_OPEN = 1, DM_DELETE, DM_RENAME, DM_EMPTY, DM_CUT, DM_COPY };
+enum { DM_OPEN = 1, DM_DELETE, DM_RENAME, DM_EMPTY, DM_CUT, DM_COPY, DM_PROPS };
 static void menu_pick(int id, void *data) {
   Item *t = data;
   bool alive = false;
@@ -632,9 +632,10 @@ static void menu_pick(int id, void *data) {
   else if (id == DM_RENAME) rename_start(t);
   else if (id == DM_CUT || id == DM_COPY) copy_selected(id == DM_CUT);
   else if (id == DM_EMPTY) { const char *v[] = {"gio", "trash", "--empty", NULL}; spawn(v, -1); }
+  else if (id == DM_PROPS) { char *p = item_path(t); file_properties(p); free(p); }
 }
 static void item_menu(Item *t, int x, int y) {
-  MItem *m = calloc(7, sizeof *m);
+  MItem *m = calloc(9, sizeof *m);
   int n = 0;
   m[n++] = (MItem){strdup("Open"), DM_OPEN, true};
   m[n++] = (MItem){strdup(""), 0, false, true};
@@ -645,6 +646,10 @@ static void item_menu(Item *t, int x, int y) {
     m[n++] = (MItem){strdup(""), 0, false, true};
     m[n++] = (MItem){strdup("Delete"), DM_DELETE, true};
     m[n++] = (MItem){strdup("Rename"), DM_RENAME, true};
+  }
+  if (file_properties_ok()) { /* como Windows: al final */
+    m[n++] = (MItem){strdup(""), 0, false, true};
+    m[n++] = (MItem){strdup("Properties"), DM_PROPS, true};
   }
   menu_show_at(&t->surf, x, y, m, n, menu_pick, t, NULL);
 }

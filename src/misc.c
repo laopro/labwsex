@@ -721,3 +721,22 @@ char *file_uris(char *const *paths, int n) {
   }
   return r ? r : strdup("");
 }
+/* Propiedades de un archivo: la ventana de Thunar (por D-Bus; Thunar se abre solo si no estaba). NULL = Papelera */
+static int props_reply(sd_bus_message *m, void *u, sd_bus_error *e) {
+  if (sd_bus_message_is_method_error(m, NULL)) notify_local("dialog-error", "Properties", "Thunar is needed to show properties");
+  return 0;
+}
+bool file_properties_ok(void) {
+  static int ok = -1;
+  if (ok < 0) { char *p = which("thunar"); ok = p != NULL; free(p); }
+  return ok;
+}
+void file_properties(const char *path) {
+  if (!G.user) return;
+  char *u = path ? file_uris((char *const *)&path, 1) : strdup("trash:///");
+  char *nl = strchr(u, '\r');
+  if (nl) *nl = 0;
+  sd_bus_call_method_async(G.user, NULL, "org.xfce.FileManager", "/org/xfce/FileManager", "org.xfce.FileManager", "DisplayFileProperties",
+                           props_reply, NULL, "sss", u, "", "");
+  free(u);
+}
