@@ -42,6 +42,8 @@ static struct {
   Output *out;
   int cols, rows;
   bool scanned, kfocus, trash_full;
+  char **undo; int nundo;
+  struct Item *kgrab; /* icono con el teclado en exclusiva (unos segundos) */
   sd_event_source *timer, *leave_t;
   Item *last; uint64_t last_ms; /* doble clic */
   Item *drag; int ox, oy, gx0, gy0; bool moving;
@@ -248,6 +250,28 @@ static bool drag_start(Item *t);
 static void item_press(Surf *f, int x, int y, uint32_t b, uint32_t serial);
 static void item_release(Surf *f, int x, int y, uint32_t b);
 static void item_motion(Surf *f, int x, int y);
+static sd_event_source *kgrab_t;
+static void kgrab_end(void) {
+  if (kgrab_t) { sd_event_source_disable_unref(kgrab_t); kgrab_t = NULL; }
+  if (!D.kgrab) return;
+  for (int i = 0; i < D.n; i++) if (D.it[i] == D.kgrab && D.kgrab->surf.ls) {
+    zwlr_layer_surface_v1_set_keyboard_interactivity(D.kgrab->surf.ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
+    wl_surface_commit(D.kgrab->surf.s);
+  }
+  D.kgrab = NULL;
+}
+/* el teclado exclusivo se suelta solo tras unos segundos sin usar el escritorio: nunca se queda atorado */
+static int kgrab_fire(sd_event_source *s, uint64_t t, void *u) {
+  sd_event_source_unref(s);
+  kgrab_t = NULL;
+  kgrab_end();
+  return 0;
+}
+static void kgrab_keep(int ms) {
+  if (!D.kgrab) return;
+  if (kgrab_t) { sd_event_source_disable_unref(kgrab_t); kgrab_t = NULL; }
+  kgrab_t = timer_after(ms, kgrab_fire, NULL);
+}
 static void item_leave(Surf *f);
 static void place(Item *t, int x, int y) {
   if (x == t->x && y == t->y) return;
@@ -331,6 +355,15 @@ static Item *keep(const char *file) {
   return t;
 }
 static void item_free(Item *t) {
+  if (D.kgrab == t) { /* se borro el icono que tenia el teclado: pasarlo a otro para que Ctrl+Z siga llegando */
+    D.kgrab = NULL;
+    for (int i = 0; i < D.n && kgrab_t; i++) if (D.it[i] != t && D.it[i]->surf.ls) {
+      zwlr_layer_surface_v1_set_keyboard_interactivity(D.it[i]->surf.ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
+      wl_surface_commit(D.it[i]->surf.s);
+      D.kgrab = D.it[i];
+      break;
+    }
+  }
   item_hide(t);
   free(t->file); free(t->label); free(t->icon); free(t->icon2); free(t->exec); free(t->url);
   free(t);
@@ -406,8 +439,25 @@ static void trash_selected(void) {
   int k = 0;
   for (int i = 0; i < D.n; i++) if (D.it[i]->sel && D.it[i]->file) paths[k++] = item_path(D.it[i]);
   files_trash(paths, k);
-  for (int i = 0; i < k; i++) free(paths[i]);
-  free(paths);
+  for (int i = 0; i < D.nundo; i++) free(D.undo[i]);
+  free(D.undo);
+  D.undo = paths; D.nundo = k; /* Ctrl+Z los saca de la papelera */
+}
+/* Ctrl+Z: devuelve lo ultimo que se mando a la papelera a donde estaba */
+static void undo_trash(void) {
+  if (!D.nundo) return;
+  const char **v = calloc(D.nundo + 5, sizeof *v);
+  int k = 0;
+  v[k++] = "/bin/sh"; v[k++] = "-c";
+  /* busca en la papelera (la mas reciente con esa ruta original) y la regresa */
+  v[k++] = "t=${XDG_DATA_HOME:-$HOME/.local/share}/Trash; for f; do for i in $(ls -t \"$t\"/info/ 2>/dev/null); do"
+           " grep -qxF \"Path=$f\" \"$t/info/$i\" && [ ! -e \"$f\" ] && mv -- \"$t/files/${i%.trashinfo}\" \"$f\" && rm -f -- \"$t/info/$i\" && break; done; done";
+  v[k++] = "sh";
+  for (int i = 0; i < D.nundo; i++) v[k++] = D.undo[i];
+  spawn(v, -1);
+  free(v);
+  for (int i = 0; i < D.nundo; i++) free(D.undo[i]);
+  free(D.undo); D.undo = NULL; D.nundo = 0;
 }
 /* Ctrl+C / Ctrl+X: los seleccionados al portapapeles, para pegarlos en cualquier gestor de archivos o en otra carpeta */
 static void copy_selected(bool cut) {
@@ -659,6 +709,15 @@ static void item_press(Surf *f, int x, int y, uint32_t b, uint32_t serial) {
   if (menu_is_open() && b != BTN_RIGHT) { menu_close(); return; }
   if (R.it) { rename_commit(); return; }
   kb_acquire();
+  /* labwc no le pasa el teclado a un icono del escritorio con un clic: se pide en exclusiva
+   * y se suelta solo a los 5 s sin usar el escritorio */
+  if (D.kgrab != t && zwlr_layer_shell_v1_get_version(G.layer) >= 4) {
+    kgrab_end();
+    zwlr_layer_surface_v1_set_keyboard_interactivity(t->surf.ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
+    wl_surface_commit(t->surf.s);
+    D.kgrab = t;
+  }
+  kgrab_keep(5000);
   if (b == BTN_RIGHT) {
     if (!t->sel) select_only(t);
     item_menu(t, x, y);
@@ -674,7 +733,10 @@ static void item_press(Surf *f, int x, int y, uint32_t b, uint32_t serial) {
 }
 static void item_motion(Surf *f, int x, int y) {
   Item *t = (Item *)f;
-  if (!t->hover) { t->hover = true; surf_dirty(f); }
+  if (!t->hover) {
+    t->hover = true;
+    surf_dirty(f);
+  }
   if (D.drag != t) return;
   int gx = t->x + x, gy = t->y + y;
   if (!D.moving && abs(gx - D.gx0) + abs(gy - D.gy0) > 5) {
@@ -865,9 +927,11 @@ static int leave_fire(sd_event_source *src, uint64_t t, void *u) {
 }
 void desk_kfocus(struct wl_surface *s, bool in) {
   Surf *f = s ? wl_surface_get_user_data(s) : NULL;
+  if (!s && !in) { D.kfocus = false; return; } /* el icono con el teclado se borro */
   if (!f || !is_item(f)) return;
   if (in) { D.kfocus = true; return; }
   D.kfocus = false;
+  kgrab_end();
   /* Al pasar del escritorio a un icono (o de icono a icono) labwc quita el teclado y lo vuelve a dar:
    * esperar un momento antes de deseleccionar, si no se pierde la seleccion de varios al arrastrarlos */
   if (!D.leave_t) D.leave_t = timer_after(80, leave_fire, NULL);
@@ -900,8 +964,10 @@ static void type_select(const char *u) {
 bool desk_key(uint32_t sym, const char *u) {
   if (R.it) { rename_key(sym, u); return true; }
   if (!D.kfocus) return false;
+  kgrab_keep(5000);
   if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) { for (int i = 0; i < D.n; i++) if (D.it[i]->sel) item_open(D.it[i]); }
   else if (sym == XKB_KEY_Delete) trash_selected();
+  else if (kb_ctrl() && (sym == XKB_KEY_z || sym == XKB_KEY_Z)) undo_trash();
   else if (sym == XKB_KEY_F2) { for (int i = 0; i < D.n; i++) if (D.it[i]->sel) { rename_start(D.it[i]); break; } }
   else if (sym == XKB_KEY_Escape) select_only(NULL);
   else if (kb_ctrl() && (sym == XKB_KEY_c || sym == XKB_KEY_C || sym == XKB_KEY_x || sym == XKB_KEY_X)) copy_selected(sym == XKB_KEY_x || sym == XKB_KEY_X);
