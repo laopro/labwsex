@@ -15,6 +15,9 @@ static gboolean need_apply;
 /* ---------- guardar ---------- */
 static gboolean do_save(gpointer u) {
   save_id = 0;
+  char *old = NULL, *bak = g_strconcat(ini_path, ".bak", NULL); /* respaldo: la version anterior queda en settings.ini.bak */
+  if (g_file_get_contents(ini_path, &old, NULL, NULL) && *old) g_file_set_contents(bak, old, -1, NULL);
+  g_free(old); g_free(bak);
   g_key_file_save_to_file(kf, ini_path, NULL);
   if (need_apply) {
     char *a = g_build_filename(cfg, "apply", NULL);
@@ -99,6 +102,7 @@ static GtkWidget *page(GtkStack *stack, const char *name, const char *title, voi
   gtk_container_add(GTK_CONTAINER(sc), box);
   g_object_set_data(G_OBJECT(sc), "box", box);
   g_object_set_data(G_OBJECT(sc), "build", build);
+  g_object_set_data(G_OBJECT(box), "rebuild", build);
   gtk_stack_add_titled(stack, sc, name, name);
   return box;
 }
@@ -1216,6 +1220,8 @@ static void pg_power(GtkWidget *b) {
 }
 
 static void pg_display(GtkWidget *b) {
+  section(b, "Color");
+  sw(b, "Night light", "Warmer colors that are easier on the eyes at night", "display", "night_light", FALSE, FALSE);
   display_page(b);
 }
 
@@ -1242,6 +1248,397 @@ static void pg_default_apps(GtkWidget *b) {
   apps_page(b);
 }
 
+/* ---------- paginas que leen el sistema: Bluetooth, Sonido, Red, Fecha y hora ----------
+ * Usan las herramientas de siempre (bluetoothctl, pactl, nmcli, timedatectl); al terminar una accion la pagina se vuelve a armar */
+static char *sh_out(const char *cmd) {
+  char *argv[] = {"/bin/sh", "-c", (char *)cmd, NULL}, *out = NULL;
+  if (!g_spawn_sync(NULL, argv, NULL, G_SPAWN_STDERR_TO_DEV_NULL, NULL, NULL, &out, NULL, NULL, NULL)) return g_strdup("");
+  return out ? out : g_strdup("");
+}
+static void page_refresh(GtkWidget *box) {
+  void (*build)(GtkWidget *) = g_object_get_data(G_OBJECT(box), "rebuild");
+  if (!build) return;
+  GList *ch = gtk_container_get_children(GTK_CONTAINER(box));
+  for (GList *l = ch ? ch->next : NULL; l; l = l->next) gtk_widget_destroy(l->data); /* el primero es el titulo */
+  g_list_free(ch);
+  build(box);
+  gtk_widget_show_all(box);
+}
+static void bg_done(GPid pid, gint st, gpointer box) { g_spawn_close_pid(pid); if (box) page_refresh(box); }
+static void sh_async(const char *cmd, GtkWidget *box) {
+  char *argv[] = {"/bin/sh", "-c", (char *)cmd, NULL};
+  GPid pid;
+  if (g_spawn_async(NULL, argv, NULL, G_SPAWN_DO_NOT_REAP_CHILD | G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL, NULL, NULL, &pid, NULL))
+    g_child_watch_add(pid, bg_done, box);
+}
+/* lo que necesita la contrasena de administrador: en una terminal (no hay agente de polkit en la sesion) */
+static void sh_admin(const char *cmd, GtkWidget *box) {
+  char *inner = g_strdup_printf("echo 'Enter your password to change this setting'; echo; %s || { echo; echo 'Could not change it. Press Enter.'; read x; }", cmd);
+  char *q = g_shell_quote(inner);
+  char *full = g_strdup_printf("foot -T Administrator -W 70x8 sh -c %s", q);
+  sh_async(full, box);
+  g_free(inner); g_free(q); g_free(full);
+}
+static void on_cmd_btn(GtkButton *b, gpointer box) {
+  const char *cmd = g_object_get_data(G_OBJECT(b), "cmd");
+  gtk_widget_set_sensitive(GTK_WIDGET(b), FALSE);
+  const char *busy = g_object_get_data(G_OBJECT(b), "busy");
+  if (busy) gtk_button_set_label(b, busy);
+  sh_async(cmd, box);
+}
+static GtkWidget *cmd_btn(const char *label, const char *cmd, const char *busy, GtkWidget *box) {
+  GtkWidget *b = gtk_button_new_with_label(label);
+  g_object_set_data_full(G_OBJECT(b), "cmd", g_strdup(cmd), g_free);
+  if (busy) g_object_set_data(G_OBJECT(b), "busy", (gpointer)busy);
+  g_signal_connect(b, "clicked", G_CALLBACK(on_cmd_btn), box);
+  return b;
+}
+static GtkWidget *hbox2(GtkWidget *a, GtkWidget *b) {
+  GtkWidget *h = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+  if (a) gtk_box_pack_start(GTK_BOX(h), a, FALSE, FALSE, 0);
+  if (b) gtk_box_pack_start(GTK_BOX(h), b, FALSE, FALSE, 0);
+  return h;
+}
+static void text_row(GtkWidget *box, const char *t) {
+  GtkWidget *l = gtk_label_new(t);
+  gtk_label_set_xalign(GTK_LABEL(l), 0);
+  gtk_label_set_line_wrap(GTK_LABEL(l), TRUE);
+  gtk_style_context_add_class(gtk_widget_get_style_context(l), "dim");
+  gtk_box_pack_start(GTK_BOX(box), l, FALSE, FALSE, 4);
+}
+/* interruptor que corre un comando al cambiar */
+static void on_cmd_switch(GObject *o, GParamSpec *p, gpointer box) {
+  const char *on = g_object_get_data(o, "on"), *off = g_object_get_data(o, "off");
+  gboolean admin = GPOINTER_TO_INT(g_object_get_data(o, "admin"));
+  const char *c = gtk_switch_get_active(GTK_SWITCH(o)) ? on : off;
+  if (admin) sh_admin(c, box); else sh_async(c, box);
+}
+static GtkWidget *cmd_switch(GtkWidget *box, const char *title, const char *sub, gboolean state, const char *on, const char *off, gboolean admin) {
+  GtkWidget *s = gtk_switch_new(), *l = gtk_label_new(state ? "On" : "Off");
+  gtk_switch_set_active(GTK_SWITCH(s), state);
+  gtk_style_context_add_class(gtk_widget_get_style_context(l), "onoff");
+  g_object_set_data_full(G_OBJECT(s), "on", g_strdup(on), g_free);
+  g_object_set_data_full(G_OBJECT(s), "off", g_strdup(off), g_free);
+  g_object_set_data(G_OBJECT(s), "admin", GINT_TO_POINTER(admin));
+  g_signal_connect(s, "notify::active", G_CALLBACK(on_cmd_switch), box);
+  g_signal_connect(s, "notify::active", G_CALLBACK(onoff_set), l);
+  row(box, title, sub, hbox2(l, s));
+  return s;
+}
+
+/* ----- Bluetooth ----- */
+static void pg_bluetooth(GtkWidget *b) {
+  char *show = sh_out("bluetoothctl show");
+  if (!strstr(show, "Controller")) { text_row(b, "No Bluetooth adapter was found."); g_free(show); return; }
+  gboolean on = strstr(show, "Powered: yes") != NULL;
+  g_free(show);
+  cmd_switch(b, "Bluetooth", NULL, on, "bluetoothctl power on", "bluetoothctl power off", FALSE);
+  if (!on) { text_row(b, "Turn on Bluetooth to connect headphones, speakers, mice and other devices."); return; }
+  section(b, "Your devices");
+  char *pl = sh_out("bluetoothctl devices Paired");
+  char **ln = g_strsplit(pl, "\n", -1);
+  int n = 0;
+  GString *paired = g_string_new("");
+  char *connected = sh_out("bluetoothctl devices Connected"); /* una sola consulta para todos */
+  for (char **l = ln; *l; l++) {
+    char mac[18] = "";
+    if (strncmp(*l, "Device ", 7) || strlen(*l) < 25) continue;
+    memcpy(mac, *l + 7, 17);
+    const char *name = *l + 25;
+    g_string_append_printf(paired, "%s ", mac);
+    gboolean conn = strstr(connected, mac) != NULL;
+    char *act = g_strdup_printf("bluetoothctl %s %s", conn ? "disconnect" : "connect", mac), *rm = g_strdup_printf("bluetoothctl remove %s", mac);
+    row(b, name, conn ? "Connected" : "Not connected",
+        hbox2(cmd_btn(conn ? "Disconnect" : "Connect", act, conn ? "Disconnecting…" : "Connecting…", b), cmd_btn("Remove device", rm, "Removing…", b)));
+    g_free(act); g_free(rm);
+    n++;
+  }
+  if (!n) text_row(b, "No devices yet.");
+  g_strfreev(ln); g_free(pl); g_free(connected);
+  section(b, "Add a device");
+  row(b, "Find devices nearby", "Put the device in pairing mode first",
+      cmd_btn("Search", "bluetoothctl --timeout 10 scan on", "Searching…", b));
+  char *all = sh_out("bluetoothctl devices");
+  ln = g_strsplit(all, "\n", -1);
+  for (char **l = ln; *l; l++) {
+    char mac[18] = "";
+    if (strncmp(*l, "Device ", 7) || strlen(*l) < 25) continue;
+    memcpy(mac, *l + 7, 17);
+    const char *name = *l + 25;
+    if (strstr(paired->str, mac)) continue;
+    char dashed[18];
+    g_strlcpy(dashed, mac, sizeof dashed);
+    for (char *q = dashed; *q; q++) if (*q == ':') *q = '-';
+    if (!strcmp(name, dashed)) continue; /* sin nombre: no se sabe que es */
+    char *pair = g_strdup_printf("bluetoothctl --timeout 20 pair %s && bluetoothctl trust %s && bluetoothctl connect %s", mac, mac, mac);
+    row(b, name, NULL, cmd_btn("Pair", pair, "Pairing…", b));
+    g_free(pair);
+  }
+  g_strfreev(ln); g_free(all);
+  g_string_free(paired, TRUE);
+}
+
+/* ----- Sonido ----- */
+static JsonArray *pa_list(const char *what, JsonParser **keep) {
+  char *c = g_strdup_printf("pactl -f json list %s", what), *out = sh_out(c);
+  g_free(c);
+  JsonParser *p = json_parser_new();
+  JsonArray *a = NULL;
+  if (json_parser_load_from_data(p, out, -1, NULL) && JSON_NODE_HOLDS_ARRAY(json_parser_get_root(p))) a = json_node_get_array(json_parser_get_root(p));
+  g_free(out);
+  *keep = p;
+  return a;
+}
+static int pa_vol(JsonObject *o) { /* % del primer canal */
+  JsonObject *v = json_object_has_member(o, "volume") ? json_object_get_object_member(o, "volume") : NULL;
+  if (!v) return 0;
+  GList *m = json_object_get_members(v);
+  int pct = 0;
+  if (m) {
+    JsonObject *ch = json_object_get_object_member(v, m->data);
+    if (ch && json_object_has_member(ch, "value_percent")) pct = atoi(json_object_get_string_member(ch, "value_percent"));
+  }
+  g_list_free(m);
+  return pct;
+}
+static void on_pa_combo(GtkComboBox *c, gpointer what) {
+  const char *id = gtk_combo_box_get_active_id(c);
+  if (!id) return;
+  char *q = g_shell_quote(id), *cmd = g_strdup_printf("pactl set-default-%s %s", (char *)what, q);
+  sh_async(cmd, g_object_get_data(G_OBJECT(c), "box"));
+  g_free(q); g_free(cmd);
+}
+/* el volumen se manda cuando el control se detiene un momento: no un pactl por cada pixel arrastrado */
+static guint pa_t;
+static GtkRange *pa_r;
+static gboolean pa_send(gpointer u) {
+  pa_t = 0;
+  char *cmd = g_strdup_printf("pactl %s %d%%", (char *)g_object_get_data(G_OBJECT(pa_r), "t"), (int)gtk_range_get_value(pa_r));
+  sh_async(cmd, NULL);
+  g_free(cmd);
+  return G_SOURCE_REMOVE;
+}
+static void pa_gone(GtkWidget *w, gpointer u) { if (pa_r == GTK_RANGE(w)) { if (pa_t) { g_source_remove(pa_t); pa_send(NULL); } pa_r = NULL; } }
+static void on_pa_scale(GtkRange *r, gpointer target) {
+  if (pa_t && pa_r != r) { g_source_remove(pa_t); pa_send(NULL); } /* otro control: mandar el anterior ya */
+  pa_r = r;
+  if (pa_t) g_source_remove(pa_t);
+  pa_t = g_timeout_add(80, pa_send, NULL);
+}
+static GtkWidget *vol_scale(int val, const char *target) {
+  GtkWidget *s = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
+  gtk_range_set_value(GTK_RANGE(s), val);
+  gtk_scale_set_value_pos(GTK_SCALE(s), GTK_POS_LEFT);
+  gtk_scale_set_digits(GTK_SCALE(s), 0);
+  gtk_widget_set_size_request(s, 220, -1);
+  g_object_set_data_full(G_OBJECT(s), "t", g_strdup(target), g_free);
+  g_signal_connect(s, "value-changed", G_CALLBACK(on_pa_scale), g_object_get_data(G_OBJECT(s), "t"));
+  g_signal_connect(s, "destroy", G_CALLBACK(pa_gone), NULL);
+  return s;
+}
+static void pa_device(GtkWidget *b, const char *kind, const char *what, const char *title) {
+  JsonParser *p;
+  JsonArray *a = pa_list(kind, &p);
+  char *defcmd = g_strdup_printf("pactl get-default-%s", what), *def = g_strstrip(sh_out(defcmd));
+  GtkWidget *c = gtk_combo_box_text_new();
+  int vol = -1, n = 0;
+  for (guint i = 0; a && i < json_array_get_length(a); i++) {
+    JsonObject *o = json_array_get_object_element(a, i);
+    const char *name = json_object_get_string_member(o, "name"), *desc = json_object_get_string_member(o, "description");
+    if (!name || g_str_has_suffix(name, ".monitor")) continue;
+    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c), name, desc ? desc : name);
+    if (!strcmp(name, def)) vol = pa_vol(o);
+    n++;
+  }
+  section(b, title);
+  if (!n) { text_row(b, "No devices."); g_free(def); g_free(defcmd); g_object_unref(p); return; }
+  gtk_combo_box_set_active_id(GTK_COMBO_BOX(c), def);
+  g_object_set_data(G_OBJECT(c), "box", b);
+  g_signal_connect(c, "changed", G_CALLBACK(on_pa_combo), (gpointer)what);
+  row(b, !strcmp(what, "sink") ? "Choose your output device" : "Choose your input device", NULL, c);
+  if (vol >= 0) {
+    char *t = g_strdup_printf("set-%s-volume @DEFAULT_%s@", what, !strcmp(what, "sink") ? "SINK" : "SOURCE");
+    row(b, !strcmp(what, "sink") ? "Volume" : "Input volume", NULL, vol_scale(vol, t));
+    g_free(t);
+  }
+  g_free(def); g_free(defcmd); g_object_unref(p);
+}
+static void pg_sound(GtkWidget *b) {
+  pa_device(b, "sinks", "sink", "Output");
+  pa_device(b, "sources", "source", "Input");
+  JsonParser *p;
+  JsonArray *a = pa_list("sink-inputs", &p);
+  section(b, "App volume");
+  int n = 0;
+  for (guint i = 0; a && i < json_array_get_length(a); i++) {
+    JsonObject *o = json_array_get_object_element(a, i);
+    JsonObject *pr = json_object_has_member(o, "properties") ? json_object_get_object_member(o, "properties") : NULL;
+    const char *app = pr && json_object_has_member(pr, "application.name") ? json_object_get_string_member(pr, "application.name") : "App";
+    char *t = g_strdup_printf("set-sink-input-volume %" G_GINT64_FORMAT, json_object_get_int_member(o, "index"));
+    row(b, app, NULL, vol_scale(pa_vol(o), t));
+    g_free(t);
+    n++;
+  }
+  if (!n) text_row(b, "No apps are playing sound right now.");
+  g_object_unref(p);
+  section(b, "Related settings");
+  GtkWidget *more = gtk_button_new_with_label("Open");
+  g_signal_connect_swapped(more, "clicked", G_CALLBACK(run), "pavucontrol");
+  row(b, "More sound options", "Every device and app, profiles and ports", more);
+  GtkWidget *rf = gtk_button_new_with_label("Refresh");
+  g_signal_connect_swapped(rf, "clicked", G_CALLBACK(page_refresh), b);
+  row(b, "Update this page", "After plugging in headphones or opening an app", rf);
+}
+
+/* ----- Red ----- */
+static char **nm_fields(const char *line) { /* nmcli -t: separado por ':' y '\:' dentro del texto */
+  GPtrArray *f = g_ptr_array_new();
+  GString *cur = g_string_new("");
+  for (const char *c = line; *c; c++) {
+    if (*c == '\\' && c[1]) { g_string_append_c(cur, *++c); continue; }
+    if (*c == ':') { g_ptr_array_add(f, g_string_free(cur, FALSE)); cur = g_string_new(""); continue; }
+    g_string_append_c(cur, *c);
+  }
+  g_ptr_array_add(f, g_string_free(cur, FALSE));
+  g_ptr_array_add(f, NULL);
+  return (char **)g_ptr_array_free(f, FALSE);
+}
+static void wifi_connect(GtkButton *btn, gpointer box) {
+  const char *ssid = g_object_get_data(G_OBJECT(btn), "ssid");
+  gboolean known = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(btn), "known")), sec = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(btn), "sec"));
+  char *q = g_shell_quote(ssid), *cmd = NULL;
+  if (known) cmd = g_strdup_printf("nmcli connection up id %s", q);
+  else if (!sec) cmd = g_strdup_printf("nmcli device wifi connect %s", q);
+  else {
+    GtkWidget *d = gtk_dialog_new_with_buttons("Connect", GTK_WINDOW(main_win), GTK_DIALOG_MODAL, "Cancel", GTK_RESPONSE_CANCEL, "Connect", GTK_RESPONSE_OK, NULL);
+    GtkWidget *ca = gtk_dialog_get_content_area(GTK_DIALOG(d)), *e = gtk_entry_new();
+    char *t = g_strdup_printf("Enter the network security key for \"%s\"", ssid);
+    GtkWidget *l = gtk_label_new(t);
+    g_free(t);
+    gtk_entry_set_visibility(GTK_ENTRY(e), FALSE);
+    gtk_entry_set_activates_default(GTK_ENTRY(e), TRUE);
+    gtk_dialog_set_default_response(GTK_DIALOG(d), GTK_RESPONSE_OK);
+    gtk_container_set_border_width(GTK_CONTAINER(ca), 16);
+    gtk_box_set_spacing(GTK_BOX(ca), 10);
+    gtk_container_add(GTK_CONTAINER(ca), l);
+    gtk_container_add(GTK_CONTAINER(ca), e);
+    gtk_widget_show_all(d);
+    if (gtk_dialog_run(GTK_DIALOG(d)) == GTK_RESPONSE_OK && *gtk_entry_get_text(GTK_ENTRY(e))) {
+      char *pw = g_shell_quote(gtk_entry_get_text(GTK_ENTRY(e)));
+      cmd = g_strdup_printf("nmcli device wifi connect %s password %s", q, pw);
+      g_free(pw);
+    }
+    gtk_widget_destroy(d);
+  }
+  if (cmd) { gtk_widget_set_sensitive(GTK_WIDGET(btn), FALSE); gtk_button_set_label(btn, "Connecting…"); sh_async(cmd, box); }
+  g_free(q); g_free(cmd);
+}
+static void pg_network(GtkWidget *b) {
+  char *radio = g_strstrip(sh_out("nmcli radio wifi"));
+  if (!*radio) { text_row(b, "NetworkManager is not running."); g_free(radio); return; }
+  gboolean on = !strcmp(radio, "enabled");
+  g_free(radio);
+  section(b, "Status");
+  char *act = sh_out("nmcli -t -f NAME,TYPE connection show --active");
+  char **ln = g_strsplit(act, "\n", -1);
+  int n = 0;
+  for (char **l = ln; *l; l++) {
+    char **f = nm_fields(*l);
+    if (f[0] && f[1] && *f[0] && !strstr(f[1], "loopback") && !strstr(f[1], "bridge") && !strstr(f[1], "tun")) {
+      gboolean wifi = strstr(f[1], "wireless") != NULL;
+      char *q = g_shell_quote(f[0]), *dn = g_strdup_printf("nmcli connection down id %s", q);
+      row(b, f[0], wifi ? "Connected · Wi-Fi" : "Connected · Ethernet", cmd_btn("Disconnect", dn, "Disconnecting…", b));
+      g_free(dn); g_free(q);
+      n++;
+    }
+    g_strfreev(f);
+  }
+  if (!n) text_row(b, "You're not connected to any network.");
+  g_strfreev(ln); g_free(act);
+  section(b, "Wi-Fi");
+  cmd_switch(b, "Wi-Fi", NULL, on, "nmcli radio wifi on", "nmcli radio wifi off", FALSE);
+  if (!on) return;
+  char *saved = sh_out("nmcli -t -f NAME,TYPE connection show");
+  GString *known = g_string_new("\n");
+  ln = g_strsplit(saved, "\n", -1);
+  for (char **l = ln; *l; l++) { char **f = nm_fields(*l); if (f[0] && f[1] && strstr(f[1], "wireless")) g_string_append_printf(known, "%s\n", f[0]); g_strfreev(f); }
+  g_strfreev(ln); g_free(saved);
+  row(b, "Available networks", NULL, cmd_btn("Refresh", "nmcli device wifi rescan; sleep 3", "Searching…", b));
+  char *list = sh_out("nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list");
+  ln = g_strsplit(list, "\n", -1);
+  GString *seen = g_string_new("\n");
+  n = 0;
+  for (char **l = ln; *l && n < 15; l++) {
+    char **f = nm_fields(*l);
+    if (f[0] && f[1] && f[2] && f[3] && *f[1]) {
+      char *k = g_strdup_printf("\n%s\n", f[1]);
+      if (!strstr(seen->str, k)) {
+        g_string_append_printf(seen, "%s\n", f[1]);
+        gboolean use = !strcmp(f[0], "*"), sec = *f[3] && strcmp(f[3], "--"), kn = strstr(known->str, k) != NULL;
+        char *sub = g_strdup_printf("%s%s · Signal %s%%", use ? "Connected · " : "", sec ? "Secured" : "Open", f[2]);
+        GtkWidget *w;
+        if (use) w = gtk_label_new("");
+        else {
+          w = gtk_button_new_with_label("Connect");
+          g_object_set_data_full(G_OBJECT(w), "ssid", g_strdup(f[1]), g_free);
+          g_object_set_data(G_OBJECT(w), "known", GINT_TO_POINTER(kn));
+          g_object_set_data(G_OBJECT(w), "sec", GINT_TO_POINTER(sec));
+          g_signal_connect(w, "clicked", G_CALLBACK(wifi_connect), b);
+        }
+        row(b, f[1], sub, w);
+        g_free(sub);
+        n++;
+      }
+      g_free(k);
+    }
+    g_strfreev(f);
+  }
+  if (!n) text_row(b, "No networks found.");
+  g_strfreev(ln); g_free(list); g_string_free(seen, TRUE);
+  section(b, "Known networks");
+  ln = g_strsplit(known->str, "\n", -1);
+  n = 0;
+  for (char **l = ln; *l; l++) {
+    if (!**l) continue;
+    char *q = g_shell_quote(*l), *c = g_strdup_printf("nmcli connection delete id %s", q);
+    row(b, *l, NULL, cmd_btn("Forget", c, "Forgetting…", b));
+    g_free(q); g_free(c);
+    n++;
+  }
+  if (!n) text_row(b, "No saved networks.");
+  g_strfreev(ln); g_string_free(known, TRUE);
+}
+
+/* ----- Fecha y hora ----- */
+static void on_tz(GtkComboBox *c, gpointer box) {
+  const char *tz = gtk_combo_box_get_active_id(c);
+  if (!tz) return;
+  char *q = g_shell_quote(tz), *cmd = g_strdup_printf("timedatectl set-timezone %s", q);
+  sh_admin(cmd, box);
+  g_free(q); g_free(cmd);
+}
+static void pg_datetime(GtkWidget *b) {
+  GDateTime *now = g_date_time_new_now_local();
+  char *t = g_date_time_format(now, sget("bar", "clock_24h", "false")[0] == 't' ? "%A, %B %-d, %Y   %H:%M" : "%A, %B %-d, %Y   %-I:%M %p");
+  section(b, "Current date and time");
+  text_row(b, t);
+  g_free(t); g_date_time_unref(now);
+  char *ntp = g_strstrip(sh_out("timedatectl show -p NTP --value"));
+  cmd_switch(b, "Set time automatically", "Uses an internet time server", !strcmp(ntp, "yes"), "timedatectl set-ntp true", "timedatectl set-ntp false", TRUE);
+  g_free(ntp);
+  char *cur = g_strstrip(sh_out("timedatectl show -p Timezone --value")), *all = sh_out("timedatectl list-timezones");
+  GtkWidget *c = gtk_combo_box_text_new();
+  char **ln = g_strsplit(all, "\n", -1);
+  for (char **l = ln; *l; l++) if (**l) gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c), *l, *l);
+  gtk_combo_box_set_active_id(GTK_COMBO_BOX(c), cur);
+  g_signal_connect(c, "changed", G_CALLBACK(on_tz), b);
+  row(b, "Time zone", "Asks for your password", c);
+  g_strfreev(ln); g_free(all); g_free(cur);
+  section(b, "Formats");
+  sw(b, "24-hour clock", NULL, "bar", "clock_24h", FALSE, FALSE);
+  sw(b, "Show the date on the taskbar", NULL, "bar", "show_date", TRUE, FALSE);
+}
+
 static void pg_about(GtkWidget *b) {
   char *mt = memory_text();
   GtkWidget *ml = gtk_label_new(mt);
@@ -1263,14 +1660,16 @@ static void pg_about(GtkWidget *b) {
 typedef struct { const char *name, *icon; } PageInfo;
 typedef struct { const char *name, *desc, *icon; PageInfo pg[6]; } Cat;
 static const Cat CATS[] = {
-  {"System", "Display, power, notifications", "computer-symbolic",
-   {{"Display", "video-display-symbolic"}, {"Power", "system-shutdown-symbolic"}, {"Notifications", "preferences-system-notifications-symbolic"},
-    {"Clipboard", "edit-paste-symbolic"}, {"About", "help-about-symbolic"}}},
-  {"Devices", "Keyboard, mouse, touchpad, shortcuts", "input-keyboard-symbolic",
-   {{"Keyboard & mouse", "input-mouse-symbolic"}, {"Shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic"}}},
-  {"Personalization", "Background, colors, taskbar, Start", "preferences-desktop-wallpaper-symbolic",
+  {"System", "", "computer-symbolic",
+   {{"Display", "video-display-symbolic"}, {"Sound", "audio-volume-high-symbolic"}, {"Notifications", "preferences-system-notifications-symbolic"},
+    {"Power", "system-shutdown-symbolic"}, {"Clipboard", "edit-paste-symbolic"}, {"About", "help-about-symbolic"}}},
+  {"Devices", "", "input-keyboard-symbolic",
+   {{"Bluetooth", "bluetooth-active-symbolic"}, {"Keyboard & mouse", "input-mouse-symbolic"}, {"Shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic"}}},
+  {"Network & Internet", "", "network-wireless-symbolic", {{"Network", "network-wireless-symbolic"}}},
+  {"Personalization", "", "preferences-desktop-wallpaper-symbolic",
    {{"Personalization", "preferences-desktop-wallpaper-symbolic"}, {"Taskbar", "focus-windows-symbolic"}, {"Start menu", "view-app-grid-symbolic"}}},
-  {"Apps", "Default apps", "preferences-desktop-apps-symbolic", {{"Default apps", "application-x-executable-symbolic"}}},
+  {"Apps", "", "preferences-desktop-apps-symbolic", {{"Default apps", "application-x-executable-symbolic"}}},
+  {"Time & Language", "", "preferences-system-time-symbolic", {{"Date & time", "preferences-system-time-symbolic"}}},
 };
 #define NCATS (int)(sizeof CATS / sizeof *CATS)
 /* palabras para el buscador del inicio */
@@ -1280,6 +1679,10 @@ static const char *const FIND[][2] = {
   {"Keyboard & mouse", "touchpad layout language speed scroll teclado raton"}, {"Shortcuts", "keys hotkeys atajos"},
   {"Personalization", "background wallpaper colors accent theme icons cursor lock fondo"}, {"Taskbar", "bar clock tray icons bluetooth battery barra"},
   {"Start menu", "start apps pinned inicio"}, {"Default apps", "browser files editor video music aplicaciones predeterminadas"},
+  {"Sound", "audio volume speakers headphones microphone output input sonido volumen audifonos microfono"},
+  {"Bluetooth", "devices pair headphones mouse audifonos emparejar dispositivos"},
+  {"Network", "wifi wi-fi internet wireless ethernet password red contrasena"},
+  {"Date & time", "clock time zone ntp hora fecha zona reloj"},
 };
 static GtkStack *pages;
 static GtkListBox *side;
@@ -1434,6 +1837,10 @@ int main(int argc, char **argv) {
   page(st, "Clipboard", "Clipboard", pg_clipboard);
   page(st, "Default apps", "Default apps", pg_default_apps);
   page(st, "About", "About", pg_about);
+  page(st, "Bluetooth", "Bluetooth & other devices", pg_bluetooth);
+  page(st, "Sound", "Sound", pg_sound);
+  page(st, "Network", "Network & Internet", pg_network);
+  page(st, "Date & time", "Date & time", pg_datetime);
 
   gtk_widget_show_all(win);
   open_page(argc > 1 && gtk_stack_get_child_by_name(st, argv[1]) ? argv[1] : "Display"); /* labwc-settings Taskbar */

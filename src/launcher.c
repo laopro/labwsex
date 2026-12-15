@@ -48,26 +48,29 @@ static struct {
   int resizing;                    /* 1 ancho (columnas), 2 alto */
   bool grid, kbd;           /* cuadricula de letras, se movio con el teclado */
   int hz, hi;               /* bajo el puntero: zona e indice */
+  int hx;                   /* Win+V: x del puntero (para el boton "...") */
   int pop_n, pop_x, pop_y, pop_app, pop_id[16]; /* menu chico dentro del Inicio (energia, anclar, acciones de la app) */
   const char *pop_lbl[16];
   char *pop_name[8], *pop_exec[8]; /* acciones del .desktop (Sober: Settings; Firefox: New Window...) */
   int pop_nact;
 } L = {.hover = -1};
 
-#define W_CLIP 560
+#define W_CLIP 380
 #define W_POWER 300
 #define PAD 10
 #define SEARCH_H 40
 #define MSG_H 26
 #define ROW_H 40
-#define CLIP_ROW_H 52
+#define CLIP_ROW_H 76 /* tarjeta de 70 y 6 de separacion, como Windows 10 */
+#define CLIP_HEAD 44
 
 bool launcher_open(void) { return L.open; }
+bool launcher_owns(Surf *f) { return L.open && f == &L.surf; }
 
-static int rows_visible(void) { return L.mode == L_APPS ? S.menu_rows : L.mode == L_CLIP ? S.clip_rows : MAX(1, L.nidx); }
+static int rows_visible(void) { return L.mode == L_APPS ? S.menu_rows : L.mode == L_CLIP ? MAX(3, S.clip_rows * 2 / 3) : MAX(1, L.nidx); }
 static int row_h(void) { return L.mode == L_CLIP ? CLIP_ROW_H : ROW_H; }
-static bool has_search(void) { return L.mode == L_APPS || L.mode == L_CLIP; }
-static int list_y(void) { return PAD + (has_search() ? SEARCH_H + 6 : 0) + (L.msg[0] ? MSG_H : 0); }
+static bool has_search(void) { return L.mode == L_APPS; }
+static int list_y(void) { return L.mode == L_CLIP ? CLIP_HEAD : PAD + (has_search() ? SEARCH_H + 6 : 0) + (L.msg[0] ? MSG_H : 0); }
 #define RAIL_W 48
 #define SROW 36
 #define TILE 100
@@ -76,7 +79,7 @@ static int list_y(void) { return PAD + (has_search() ? SEARCH_H + 6 : 0) + (L.ms
 #define EDGE 6
 static int start_rows(void) { return L.rows ? L.rows : MAX(S.menu_rows, 8); }
 static int tiles_w(void) { return L.npins ? 2 * PAD + TCOLS * TILE + (TCOLS - 1) * TGAP : 0; }
-static int width(void) { return L.mode == L_APPS ? S.menu_width + tiles_w() : L.mode == L_CLIP ? MAX(W_CLIP, S.menu_width) : W_POWER; }
+static int width(void) { return L.mode == L_APPS ? S.menu_width + tiles_w() : L.mode == L_CLIP ? W_CLIP : W_POWER; }
 static int height(void) { return L.mode == L_APPS ? 2 * PAD + start_rows() * SROW : list_y() + rows_visible() * row_h() + PAD; }
 
 /* ================= apps (.desktop) ================= */
@@ -426,16 +429,28 @@ static void load_clips(void) {
   }
   free(out);
 }
+static pixman_image_t *trim(pixman_image_t *im) { /* quitar el marco transparente (las miniaturas vienen en un cuadrado) */
+  if (!im) return NULL;
+  int w = pixman_image_get_width(im), h = pixman_image_get_height(im), st = pixman_image_get_stride(im) / 4;
+  uint32_t *d = pixman_image_get_data(im);
+  int x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (d[y * st + x] >> 24) { x0 = MIN(x0, x); x1 = MAX(x1, x); y0 = MIN(y0, y); y1 = MAX(y1, y); }
+  if (x1 < 0 || (x0 == 0 && y0 == 0 && x1 == w - 1 && y1 == h - 1)) return im;
+  pixman_image_t *o = pixman_image_create_bits(PIXMAN_a8r8g8b8, x1 - x0 + 1, y1 - y0 + 1, NULL, 0);
+  pixman_image_composite32(PIXMAN_OP_SRC, im, NULL, o, x0, y0, 0, 0, 0, 0, x1 - x0 + 1, y1 - y0 + 1);
+  pixman_image_unref(im);
+  return o;
+}
 static void clip_thumb(Clip *c, int px) {
   if (c->tried || !c->image) return;
   c->tried = true;
-  if (c->pin) { c->thumb = icon_load_file(c->line, px); return; }
+  if (c->pin) { c->thumb = trim(icon_load_file(c->line, px)); return; }
   char id[32];
   snprintf(id, sizeof id, "%.*s", (int)strcspn(c->line, "\t"), c->line);
   const char *a[] = {"cliphist", "decode", id, NULL};
   size_t n = 0;
   char *b = run_out_len(a, &n);
-  c->thumb = icon_from_memory((const uint8_t *)b, n, px);
+  c->thumb = trim(icon_from_memory((const uint8_t *)b, n, px));
   free(b);
 }
 /* copia y despues pega en la ventana que vuelve a tener el foco, como Windows.
@@ -458,7 +473,9 @@ static void clip_delete(Clip *c) {
 }
 static void clip_pin(Clip *c) {
   if (c->pin) { unlink(c->line); return; }
-  char *pd = clip_dir("pins", false), name[64];
+  char *pd = clip_dir("pins", false), *top = clip_dir(NULL, false), name[64];
+  mkdir(top, 0700); mkdir(pd, 0700); /* la primera vez no existen */
+  free(top);
   struct timespec ts;
   clock_gettime(CLOCK_REALTIME, &ts);
   snprintf(name, sizeof name, "%lld%09ld%s", (long long)ts.tv_sec, ts.tv_nsec, c->image ? ".png" : ".txt");
@@ -498,8 +515,88 @@ static void draw_icon(Ctx *c, const char *name, int x, int y, int px) {
   if (img) icon_draw(c, img, x, y, px);
 }
 static void start_paint(Surf *f, Ctx *c);
+/* hasta 2 renglones que caben en w (corta por palabras; el segundo termina en "…" si no cabe) */
+static void text2(Ctx *c, int x, int y, int w, uint32_t col, const char *t) {
+  char buf[512];
+  snprintf(buf, sizeof buf, "%s", t ? t : "");
+  for (char *q = buf; *q; q++) if (*q == '\n' || *q == '\t') *q = ' ';
+  size_t n = strlen(buf), cut = n;
+  if (text_width(c, F_NORMAL, buf) > w) {
+    for (cut = n; cut > 1; cut--) { char k = buf[cut]; buf[cut] = 0; int tw = text_width(c, F_NORMAL, buf); buf[cut] = k; if (tw <= w) break; }
+    size_t sp = cut; while (sp > cut / 2 && buf[sp] != ' ') sp--; /* cortar en un espacio si hay uno cerca */
+    if (buf[sp] == ' ') cut = sp;
+  }
+  char a = buf[cut]; buf[cut] = 0;
+  text_draw(c, F_NORMAL, x, y, 20, w, col, buf);
+  buf[cut] = a;
+  const char *rest = buf + cut; while (*rest == ' ') rest++;
+  if (*rest) text_draw(c, F_NORMAL, x, y + 20, 20, w, col, rest); /* text_draw ya pone "…" si no cabe */
+}
+static void draw_fit(Ctx *c, pixman_image_t *img, int x, int y, int bw, int bh) { /* imagen entera dentro de bw x bh, sin deformar */
+  int iw = pixman_image_get_width(img), ih = pixman_image_get_height(img), S = c->s;
+  if (iw <= 0 || ih <= 0) return;
+  double k = MIN(1.0, MIN((double)bw * S / iw, (double)bh * S / ih));
+  int dw = (int)(iw * k), dh = (int)(ih * k);
+  pixman_transform_t t;
+  pixman_transform_init_scale(&t, pixman_double_to_fixed(1 / k), pixman_double_to_fixed(1 / k));
+  pixman_image_set_transform(img, &t);
+  pixman_image_set_filter(img, PIXMAN_FILTER_BILINEAR, NULL, 0);
+  pixman_image_composite32(PIXMAN_OP_OVER, img, NULL, c->img, 0, 0, 0, 0, x * S, y * S + (bh * S - dh) / 2, dw, dh);
+  pixman_image_set_transform(img, NULL);
+}
+#define CARD 0xff333333
+#define CARD_HOT 0xff3d3d3d
+static void clip_paint(Surf *f, Ctx *c) { /* Win+V de Windows 10: titulo, "Clear all" y una tarjeta por elemento */
+  fill(c, 0, 0, f->w, f->h, 0xff262626);
+  fill(c, 0, 0, f->w, 1, C_BORDER); fill(c, 0, f->h - 1, f->w, 1, C_BORDER);
+  fill(c, 0, 0, 1, f->h, C_BORDER); fill(c, f->w - 1, 0, 1, f->h, C_BORDER);
+  int w = f->w - 2 * PAD;
+  if (L.q[0]) { draw_icon(c, "system-search-symbolic", PAD + 2, (CLIP_HEAD - 16) / 2, 16); text_draw(c, F_NORMAL, PAD + 26, 0, CLIP_HEAD, w - 110, C_FG, L.q); }
+  else text_draw(c, F_BOLD, PAD + 2, 0, CLIP_HEAD, w - 100, C_FG, "Clipboard");
+  if (L.nclips) {
+    int cw = text_width(c, F_NORMAL, "Clear all");
+    text_draw(c, F_NORMAL, f->w - PAD - cw - 2, 0, CLIP_HEAD, cw + 4, L.hover == -2 ? C_FG : C_ACCENT_HI, "Clear all");
+  }
+  int y = list_y(), rh = row_h();
+  if (!L.nidx) {
+    text_draw(c, F_NORMAL, PAD + 2, y, 30, w, C_FG, L.nclips ? "No matches" : "Nothing here");
+    if (!L.nclips) text_draw(c, F_NORMAL, PAD + 2, y + 26, 20, w, C_DIM, "You can paste from your clipboard history once you copy something.");
+    return;
+  }
+  pixman_region32_t clip;
+  pixman_region32_init_rect(&clip, 0, y * c->s, f->w * c->s, rows_visible() * rh * c->s);
+  pixman_image_set_clip_region32(c->img, &clip);
+  for (int r = 0; r <= rows_visible() && L.top + r < L.nidx; r++) {
+    int i = L.idx[L.top + r], ry = y + r * rh - L.off, ch = rh - 6;
+    bool sel = L.top + r == L.sel, hot = L.top + r == L.hover;
+    Clip *k = &L.clips[i];
+    fill(c, PAD, ry, w, ch, hot || sel ? CARD_HOT : CARD);
+    if (sel && L.kbd) { /* elegido con el teclado: marco blanco, como Windows */
+      fill(c, PAD, ry, w, 2, C_WHITE); fill(c, PAD, ry + ch - 2, w, 2, C_WHITE);
+      fill(c, PAD, ry, 2, ch, C_WHITE); fill(c, PAD + w - 2, ry, 2, ch, C_WHITE);
+    }
+    int tx = PAD + 12, tw = w - 12 - 40;
+    if (k->image) {
+      clip_thumb(k, 320 * c->s);
+      if (k->thumb) draw_fit(c, k->thumb, tx, ry + 7, tw, ch - 14);
+      else draw_icon(c, "image-x-generic", tx, ry + (ch - 24) / 2, 24);
+    } else text2(c, tx, ry + (ch - 40) / 2, tw, C_FG, k->text);
+    /* "..." arriba a la derecha (menu) y el alfiler si esta anclado */
+    bool mh = hot && L.hx >= PAD + w - 34;
+    if (mh) fill(c, PAD + w - 34, ry + 4, 30, 24, 0xff4a4a4a);
+    text_draw(c, F_BOLD, PAD + w - 28, ry + 4, 24, 24, C_FG, "···");
+    if (k->pin) draw_icon(c, "pin-symbolic", PAD + w - 26, ry + ch - 24, 16);
+  }
+  pixman_image_set_clip_region32(c->img, NULL);
+  pixman_region32_fini(&clip);
+  if (L.nidx > rows_visible()) {
+    int lh = rows_visible() * rh, th = MAX(16, lh * rows_visible() / L.nidx), ty = y + (lh - th) * (L.top * rh + L.off) / MAX(1, (L.nidx - rows_visible()) * rh);
+    fill_round(c, f->w - PAD + 3, ty, 3, th, 1, C_BTN_LINE);
+  }
+}
 static void l_paint(Surf *f, Ctx *c) {
   if (L.mode == L_APPS) { start_paint(f, c); return; }
+  if (L.mode == L_CLIP) { clip_paint(f, c); return; }
   fill(c, 0, 0, f->w, f->h, C_BG);
   fill(c, 0, 0, f->w, 1, C_BORDER);
   fill(c, 0, f->h - 1, f->w, 1, C_BORDER);
@@ -1047,6 +1144,25 @@ static void reload_clips_keep(void) {
   refilter();
   surf_dirty(&L.surf);
 }
+static void clip_clear_all(void) { const char *v[] = {"cliphist", "wipe", NULL}; char *o = run_out(v); free(o); L.sel = 0; reload_clips_keep(); } /* los anclados se quedan */
+static void clip_menu_act(int id, void *u) {
+  int r = (int)(intptr_t)u;
+  if (!L.open || L.mode != L_CLIP || r < 0 || r >= L.nidx) return;
+  Clip *k = &L.clips[L.idx[r]];
+  if (id == 1) clip_delete(k);
+  else if (id == 2) clip_pin(k);
+  else if (id == 3) { clip_clear_all(); return; }
+  L.sel = 0;
+  reload_clips_keep();
+}
+static void clip_menu(Surf *f, int r, int x, int y) { /* como Windows 10: Delete, Pin/Unpin, Clear all */
+  MItem *it = calloc(4, sizeof *it);
+  int n = 0;
+  it[n++] = (MItem){strdup("Delete"), 1, true};
+  it[n++] = (MItem){strdup(L.clips[L.idx[r]].pin ? "Unpin" : "Pin"), 2, true};
+  it[n++] = (MItem){strdup("Clear all"), 3, true};
+  menu_show_at(f, x, y, it, n, clip_menu_act, (void *)(intptr_t)r, NULL);
+}
 void launcher_key(uint32_t sym, const char *utf8) {
   if (!L.open) return;
   if (L.mode == L_APPS) { start_key(sym, utf8); return; }
@@ -1054,8 +1170,8 @@ void launcher_key(uint32_t sym, const char *utf8) {
   switch (sym) {
   case XKB_KEY_Escape: launcher_close(); return;
   case XKB_KEY_Return: case XKB_KEY_KP_Enter: run_selected_app(); return;
-  case XKB_KEY_Up: case XKB_KEY_KP_Up: case XKB_KEY_ISO_Left_Tab: move_sel(-1); return;
-  case XKB_KEY_Down: case XKB_KEY_KP_Down: case XKB_KEY_Tab: move_sel(1); return;
+  case XKB_KEY_Up: case XKB_KEY_KP_Up: case XKB_KEY_ISO_Left_Tab: L.kbd = true; move_sel(-1); return;
+  case XKB_KEY_Down: case XKB_KEY_KP_Down: case XKB_KEY_Tab: L.kbd = true; move_sel(1); return;
   case XKB_KEY_Page_Up: move_sel(-rows_visible()); return;
   case XKB_KEY_Page_Down: move_sel(rows_visible()); return;
   case XKB_KEY_Home: if (!n) { move_sel(-L.nidx); return; } break;
@@ -1072,7 +1188,7 @@ void launcher_key(uint32_t sym, const char *utf8) {
     if (L.nidx) { clip_pin(&L.clips[L.idx[L.sel]]); L.sel = 0; reload_clips_keep(); }
     return;
   }
-  if (!has_search()) return;
+  if (!has_search() && L.mode != L_CLIP) return; /* Win+V: sin caja, pero escribir filtra */
   if (sym == XKB_KEY_BackSpace) {
     if (!n) return;
     while (n > 0 && (L.q[n - 1] & 0xc0) == 0x80) n--;
@@ -1098,7 +1214,10 @@ static int row_at(int y) {
 static void l_motion(Surf *f, int x, int y) {
   if (L.mode == L_APPS) { start_motion(x, y); return; }
   int r = row_at(y);
-  if (r != L.hover) { L.hover = r; surf_dirty(f); }
+  if (L.mode == L_CLIP && y < CLIP_HEAD && x > f->w - PAD - 80 && L.nclips) r = -2; /* "Clear all" */
+  bool side = L.hx >= f->w - PAD - 34;
+  L.hx = x;
+  if (r != L.hover || (L.mode == L_CLIP && side != (x >= f->w - PAD - 34))) { L.hover = r; surf_dirty(f); }
 }
 static void l_leave(Surf *f) {
   if (L.mode == L_APPS) { if (L.hz != Z_POP && L.hz) { L.hz = Z_NONE; surf_dirty(f); } return; }
@@ -1106,9 +1225,12 @@ static void l_leave(Surf *f) {
 }
 static void l_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   if (L.mode == L_APPS) { start_press(x, y, button); return; }
+  if (L.mode == L_CLIP && y < CLIP_HEAD && x > f->w - PAD - 80 && L.nclips && button == 0x110) { clip_clear_all(); return; }
   int r = row_at(y);
   if (r < 0) return;
   L.sel = r;
+  L.kbd = false;
+  if (L.mode == L_CLIP && (button == 0x111 || x >= f->w - PAD - 34)) { clip_menu(f, r, x, y); return; } /* "..." o clic derecho */
   if (button == 0x110) run_selected_app();
 }
 static void l_release(Surf *f, int x, int y, uint32_t button) { if (L.mode == L_APPS) start_release(x, y); }
@@ -1187,8 +1309,7 @@ static void open_mode(int mode) {
   L.hz = Z_NONE;
   if (mode == L_APPS) { load_apps(); load_pins(); start_build(); }
   else if (mode == L_CLIP) {
-    load_clips();
-    snprintf(L.msg, sizeof L.msg, "%s · Del delete · Ctrl+P pin · Ctrl+Shift+Del clear all", S.clip_paste ? "Enter paste" : "Enter copy");
+    load_clips(); /* como Windows 10: sin buscador ni ayuda; escribir igual filtra */
   } else if (mode == L_SHUTDOWN) {
     snprintf(L.msg, sizeof L.msg, "What do you want to do?");
     L.sel = 99;

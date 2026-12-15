@@ -254,6 +254,7 @@ static void battery_rows(void) {
     brightness_row(true);
     if (P.n == n1) P.n = n0; /* sin pantalla con brillo: fuera el titulo */
   }
+  if (G.gamma_name) add(R_TOGGLE, 30, "Night light", NULL)->on = S.night; /* junto al brillo: colores calidos de noche */
   add(R_LINK, 20, "Power & sleep settings", NULL);
 }
 static void set_brightness(int pct) {
@@ -266,6 +267,7 @@ static void set_profile(int k) { sd_bus_set_property(G.sys, PP, PP_PATH, PP, "Ac
 static void battery_act(Row *r, int part) {
   if (r->id == 10) set_profile(r->val);
   else if (r->id == 20) { pane_close(); open_settings("Power"); return; }
+  else if (r->id == 30) settings_set("display", "night_light", S.night ? "false" : "true");
   rebuild();
 }
 
@@ -830,7 +832,7 @@ static void bt_rows(void) {
   add(R_TOGGLE, 1, "Bluetooth", NULL)->on = on;
   if (P.status[0]) add(R_TEXT, 0, P.status, NULL);
   add(R_SEP, 0, NULL, NULL);
-  if (!on) { add(R_TEXT, 0, "Bluetooth is off", NULL); return; }
+  if (!on) { add(R_TEXT, 0, "Bluetooth is off", NULL); add(R_LINK, 900, "Bluetooth settings", NULL); return; }
   /* conectados primero, luego emparejados, luego el resto */
   for (int pass = 0; pass < 3; pass++)
     for (int i = 0; i < n; i++) {
@@ -850,6 +852,7 @@ static void bt_rows(void) {
     }
   add(R_BUTTON, 2, P.scan_timer ? "Searching..." : "Search for devices", NULL);
   P.bt_checked = true;
+  add(R_LINK, 900, "Bluetooth settings", NULL); /* como Windows 10: al final, la pagina de Configuracion */
 }
 static int bt_done(sd_bus_message *m, void *u, sd_bus_error *e) {
   const sd_bus_error *err = sd_bus_message_get_error(m);
@@ -917,6 +920,7 @@ static int bt_scan_tick(sd_event_source *s, uint64_t t, void *u) {
   return 0;
 }
 static void bt_act(Row *r, int part) {
+  if (r->id == 900) { pane_close(); open_settings("Bluetooth"); return; }
   if (r->id == 1) {
     if (!r->on) { const char *a[] = {"rfkill", "unblock", "bluetooth", NULL}; char *o = run_out(a); free(o); }
     sd_bus_set_property(G.sys, "org.bluez", P.adapter, "org.bluez.Adapter1", "Powered", NULL, "b", (int)!r->on);
@@ -1058,7 +1062,7 @@ static void wifi_rows(void) {
   add(R_TOGGLE, 1, "Wi-Fi", NULL)->on = wifi_on;
   if (P.status[0]) add(R_TEXT, 0, P.status, NULL);
   add(R_SEP, 0, NULL, NULL);
-  if (!wifi_on) { add(R_TEXT, 0, "Wi-Fi is turned off", NULL); return; }
+  if (!wifi_on) { add(R_TEXT, 0, "Wi-Fi is turned off", NULL); add(R_LINK, 900, "Network & Internet settings", NULL); return; }
   Net *nets = wnets;
   int n = nwnets;
   for (int i = 0; i < n; i++) {
@@ -1083,6 +1087,7 @@ static void wifi_rows(void) {
     snprintf(b->data, sizeof b->data, "%s", nets[i].ssid);
   }
   if (!n) add(R_TEXT, 0, "No networks", NULL);
+  add(R_LINK, 900, "Network & Internet settings", NULL); /* como Windows 10: al final, la pagina de Configuracion */
 }
 static void wifi_after(const char *out, int st, void *u) {
   free(wifi_known); wifi_known = NULL; /* pudo cambiar (olvidar, conectar a una nueva) */
@@ -1123,6 +1128,7 @@ static void wifi_ask(const char *ssid) {
   rebuild();
 }
 static void wifi_act(Row *r, int part) {
+  if (r->id == 900) { pane_close(); open_settings("Network"); return; }
   if (r->id == 1) { /* encender/apagar por D-Bus, sin nmcli */
     r->on = !r->on;
     surf_dirty(&P.surf);

@@ -8,7 +8,7 @@ PROTOS = wlr-foreign-toplevel:wlr-foreign-toplevel-management-unstable-v1 wlr-la
          viewporter:viewporter xdg-shell:xdg-shell ext-idle-notify:ext-idle-notify-v1 ext-data-control:ext-data-control-v1 \
          cursor-shape:cursor-shape-v1 tablet:tablet-unstable-v2 ext-toplevel-list:ext-foreign-toplevel-list-v1 \
          wlr-output-power:wlr-output-power-management-unstable-v1 ext-capture-source:ext-image-capture-source-v1 \
-         ext-copy-capture:ext-image-copy-capture-v1
+         ext-copy-capture:ext-image-copy-capture-v1 wlr-gamma:wlr-gamma-control-unstable-v1
 GEN_H = $(foreach p,$(PROTOS),$(word 1,$(subst :, ,$(p))).h)
 GEN_C = $(GEN_H:.h=.c)
 SRC = main.c conf.c draw.c bar.c tray.c notify.c mount.c misc.c pane.c launcher.c screens.c snip.c desk.c preview.c

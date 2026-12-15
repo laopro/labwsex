@@ -384,7 +384,7 @@ static void menu_open(Surf *bar, int ax, int ay, int aw, int ah, bool up, MItem 
     if (free_data) free_data(data);
     return;
   }
-  panel("close"); /* nada de Inicio ni paneles encima del menu */
+  if (!launcher_owns(bar)) panel("close"); /* nada de Inicio ni paneles encima del menu (salvo el menu propio de Win+V) */
   M.all = items; M.nall = n; M.fn = fn; M.data = data; M.free_data = free_data; M.open = true; M.owner = -1;
   bool subs = false;
   for (int i = 0; i < n; i++) subs |= items[i].submenu;
@@ -576,7 +576,7 @@ static int vol_later(sd_event_source *e, uint64_t t, void *u) { bar_refresh_volu
 static void run_in_term(const char *cmd) { const char *v[] = {"foot", "-e", "sh", "-c", cmd, NULL}; spawn(v, -1); }
 enum { X_SETTINGS = 1, X_SYSTEM, X_POWER, X_DISPLAY, X_NET, X_TERM, X_ADMIN, X_TASKS, X_FILES, X_SEARCH, X_LOCK, X_SLEEP, X_HIB,
        X_LOGOUT, X_REBOOT, X_OFF, X_DESK, X_TASKBAR,
-       X_BATPCT, X_NETRESET, X_MIXER, X_SOUND, X_MUTE, X_BTSET, X_KBD, X_CLK24, X_CLKDATE, X_DND, X_CLEAR, X_HIDEM0 };
+       X_BATPCT, X_NETRESET, X_MIXER, X_SOUND, X_MUTE, X_BTSET, X_KBD, X_CLK24, X_CLKDATE, X_DND, X_CLEAR, X_NETSET, X_DATE, X_HIDEM0 };
 static void x_action(int id, void *u) {
   switch (id) {
   case X_SETTINGS: open_settings(NULL); break;
@@ -601,9 +601,11 @@ static void x_action(int id, void *u) {
   case X_BATPCT: settings_set("bar", "battery_percent", S.bat_pct ? "false" : "true"); break;
   case X_NETRESET: spawn_sh("nmcli networking off && sleep 2 && nmcli networking on"); break;
   case X_MIXER: spawn_sh("command -v pavucontrol >/dev/null && exec pavucontrol -t 1; exec pwvucontrol"); break; /* apps: pestana Reproduccion */
-  case X_SOUND: spawn_sh("command -v pavucontrol >/dev/null && exec pavucontrol -t 3; exec pwvucontrol"); break; /* dispositivos de salida */
+  case X_SOUND: open_settings("Sound"); break;
   case X_MUTE: { const char *v[] = {"pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle", NULL}; spawn(v, -1); timer_after(200, vol_later, NULL); break; }
-  case X_BTSET: run_in_term("command -v bluetui >/dev/null && exec bluetui || exec bluetoothctl"); break;
+  case X_BTSET: open_settings("Bluetooth"); break;
+  case X_NETSET: open_settings("Network"); break;
+  case X_DATE: open_settings("Date & time"); break;
   case X_KBD: open_settings("Keyboard & mouse"); break;
   case X_CLK24: settings_set("bar", "clock_24h", S.clock24 ? "false" : "true"); break;
   case X_CLKDATE: settings_set("bar", "show_date", S.show_date ? "false" : "true"); break;
@@ -696,15 +698,15 @@ void drag_icon(Surf *from, pixman_image_t *img) {
 static bool vol_muted(void) { return !strcmp(vol_s, "Muted"); }
 #define MC(l, id, on) (MItem){strdup(l), id, true, false, true, on}
 static void status_menu(Surf *bar, int kind, int idx, int x, int w) { /* clic derecho en Wi-Fi, volumen, bateria... como Windows 10 */
-  MItem *it = calloc(8, sizeof *it);
+  MItem *it = calloc(12, sizeof *it);
   int n = 0;
   switch (kind) {
   case K_BAT: it[n++] = MI("Power options", X_POWER); it[n++] = MC("Show battery percentage", X_BATPCT, S.bat_pct); break;
-  case K_NET: it[n++] = MI("Open network settings", X_NET); it[n++] = MI("Restart network", X_NETRESET); break;
+  case K_NET: it[n++] = MI("Open network settings", X_NETSET); it[n++] = MI("Restart network", X_NETRESET); break;
   case K_VOL: it[n++] = MI("Open volume mixer", X_MIXER); it[n++] = MI("Sound settings", X_SOUND); it[n++] = MSEP; it[n++] = MC("Mute", X_MUTE, vol_muted()); break;
   case K_BT: it[n++] = MI("Bluetooth settings", X_BTSET); break;
   case K_LAYOUT: it[n++] = MI("Keyboard preferences", X_KBD); break;
-  case K_CLOCK: it[n++] = MC("24-hour clock", X_CLK24, S.clock24); it[n++] = MC("Show date", X_CLKDATE, S.show_date); it[n++] = MSEP;
+  case K_CLOCK: it[n++] = MI("Adjust date/time", X_DATE); it[n++] = MSEP; it[n++] = MC("24-hour clock", X_CLK24, S.clock24); it[n++] = MC("Show date", X_CLKDATE, S.show_date); it[n++] = MSEP;
     it[n++] = MI("Task Manager", X_TASKS); it[n++] = MI("Taskbar settings", X_TASKBAR); break;
   case K_NOTIF: it[n++] = MC("Do not disturb", X_DND, notif_dnd()); it[n++] = MI("Clear all notifications", X_CLEAR); break;
   case K_METER: it[n++] = MI("Task Manager", X_TASKS); it[n++] = MI("Hide this meter", X_HIDEM0 + idx); break;

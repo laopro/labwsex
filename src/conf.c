@@ -53,6 +53,11 @@ void settings_load(void) {
   char *p = path_join(G.cfg, "settings.ini");
   free(ini);
   ini = read_file(p, NULL);
+  if (!ini || !*ini) { /* se perdio o quedo vacio: volver al respaldo */
+    char *bak = path_join(G.cfg, "settings.ini.bak"), *b = read_file(bak, NULL);
+    if (b && *b) { free(ini); ini = b; b = NULL; FILE *f = fopen(p, "we"); if (f) { fputs(ini, f); fclose(f); } }
+    free(b); free(bak);
+  }
   free(p);
   S.accent = color("appearance", "accent", 0xff0078d4);
   S.accent_hi = lighten(S.accent);
@@ -64,6 +69,7 @@ void settings_load(void) {
   S.clock24 = flag("bar", "clock_24h", false);
   S.show_date = flag("bar", "show_date", true);
   S.show_bt = flag("bar", "show_bluetooth", false);
+  S.night = flag("display", "night_light", false);
   S.show_net = flag("bar", "show_network", true); /* apagados: van en la cajita ^ */
   S.show_vol = flag("bar", "show_volume", true);
   S.show_bat = flag("bar", "show_battery", true);
@@ -128,6 +134,7 @@ void settings_load(void) {
   if (memcmp(old.meter, S.meter, sizeof S.meter)) bar_meters_changed();
   if (old.notif_top != S.notif_top || old.accent != S.accent || old.font_px != S.font_px) notify_settings_changed();
   bar_dirty_all();
+  if (S.night != old.night) night_apply();
 }
 
 /* cambia una clave de settings.ini (la barra la usa al arrastrar el Bluetooth a/desde la cajita) */
@@ -154,6 +161,12 @@ void settings_set(const char *section, const char *key, const char *val) {
   if (!done) d += in ? sprintf(d, "%s=%s\n", key, val) : sprintf(d, "%s[%s]\n%s=%s\n", d > o ? "\n" : "", section, key, val);
   *d = 0;
   char *p = path_join(G.cfg, "settings.ini"), *tmp = path_join(G.cfg, ".settings.ini.tmp");
+  if (cur && *cur) { /* respaldo: la version anterior queda en settings.ini.bak */
+    char *bak = path_join(G.cfg, "settings.ini.bak");
+    FILE *bf = fopen(bak, "we");
+    if (bf) { fputs(cur, bf); fclose(bf); }
+    free(bak);
+  }
   FILE *f = fopen(tmp, "we");
   if (f) { fputs(o, f); fclose(f); rename(tmp, p); }
   free(p); free(tmp); free(o); free(cur);

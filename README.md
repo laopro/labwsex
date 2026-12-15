@@ -5,6 +5,12 @@ At idle the whole desktop (compositor + taskbar + notifications) uses about **12
 the taskbar barely touches the CPU (about 0.07 % on average). Everything else (menus, panels, previews,
 screenshots) only exists while it is open.
 
+![Settings](docs/settings.png)
+
+| Start menu | Clipboard (Win+V) |
+|---|---|
+| ![Start menu](docs/start.png) | ![Clipboard](docs/clipboard.png) |
+
 ## Install
 
 ```sh
@@ -53,13 +59,14 @@ Your previous config is copied to `~/.config/labwc-ligero-respaldo-DATE`. To rem
 
 | | |
 |---|---|
-| Taskbar | Start, windows (with text or icons only, grouped or not), pinned apps (drag to reorder), window previews with live thumbnails and a close button on hover (minimized windows too), tray with the ^ overflow box, USB drives, Wi-Fi, Bluetooth, volume and battery icons (with %, reorderable by dragging), keyboard layout, clock, notifications, show desktop |
-| Panels | Wi-Fi, Bluetooth, sound (output/input), battery + brightness + power profile, calendar, notifications: drawn by the taskbar itself in C, no extra programs |
+| Taskbar | Start, windows (with text or icons only, grouped or not), pinned apps (drag to reorder), window previews with live thumbnails and a close button on hover (minimized windows too), tray with the ^ overflow box, USB drives, Wi-Fi, Bluetooth, volume and battery icons (reorder by dragging, or drag them into the ^ box to hide them), right-click menus on every icon like Windows 10, keyboard layout picker, clock, notifications, show desktop |
+| Panels | Wi-Fi, Bluetooth, sound (output/input), battery + brightness + power profile + night light, calendar, notifications: drawn by the taskbar itself in C, no extra programs |
+| Settings | Windows 10 style app with search: Display (night light), Sound (devices and per-app volume), Notifications, Power, Clipboard, Bluetooth (pair and manage devices), Keyboard & mouse, Shortcuts, Network (Wi-Fi networks and passwords), Personalization, Taskbar, Start menu, Default apps, Date & time. Your settings file is backed up on every change |
 | Start menu | Search as you type (most used apps first), smooth scrolling with touchpad momentum, right click with the app's own actions (e.g. Sober's settings), pin to Start/taskbar, uninstall for Flatpak apps |
 | Desktop | Icons for your Desktop folder and the Recycle Bin: drag, rubber-band select, rename (F2), Delete to the Recycle Bin and Ctrl+Z to bring it back, copy/cut/paste, type a letter to jump to an icon, Properties (with Thunar) |
 | Alt+Tab | Horizontal boxes with a preview of each window, its icon and name |
 | Drives | Automatic mounting of USB drives and partitions; Windows partitions with fast startup open read-only |
-| Clipboard | Win+V history with images, pinning and automatic paste |
+| Clipboard | Win+V history like Windows 10: cards with text or images, "..." menu to pin or delete, Clear all, automatic paste |
 | Screenshots | Win+Shift+S (area, window or full screen, like Windows 10) and Print Screen, to the clipboard and Pictures/Screenshots |
 | Power | Screen off after 5 min on battery (10 plugged in), suspend after 15 (30), battery saver at 20 %, lock after 10 min, low/critical battery warnings |
 | Look | Windows 10 dark style with your accent color; GTK and Qt apps get Windows-like title bar buttons and follow the accent color |

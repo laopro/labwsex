@@ -49,6 +49,7 @@
 struct Settings {
   uint32_t accent, accent_hi;
   int bar_h, font_px;
+  bool night;
   bool bar_top, bar_all, clock24, show_date, show_bt, show_net, show_vol, show_bat, show_layout, show_power, show_desk, task_labels, task_group, bat_pct, tray_all;
   int lock_min, suspend_min, screen_min, screen_min_bat, suspend_min_bat, saver; /* con cargador / con bateria; saver: % del ahorro de bateria */
   bool dim_idle; /* oscurecer la pantalla 30 s antes de bloquear/suspender */
@@ -69,10 +70,12 @@ struct Settings {
 };
 extern struct Settings S;
 void settings_load(void);
+void night_apply(void);                          /* luz nocturna segun S.night (misc.c) */
 void settings_set(const char *section, const char *key, const char *val);
 int bar_bt(void);                                /* -1 sin Bluetooth, 0 apagado, 1 prendido */
 
 typedef struct Output Output;
+void night_output_gone(Output *o);
 typedef struct Surf Surf;
 
 typedef struct Buf {
@@ -126,9 +129,11 @@ struct Output {
   bool applied;
   Surf bar, wall;
   bool bar_up;
+  void *gamma; /* luz nocturna: zwlr_gamma_control_v1 mientras esta prendida */
 };
 
 struct G {
+  uint32_t gamma_name;
   struct wl_display *dpy;
   struct wl_registry *reg;
   struct wl_compositor *comp;
@@ -275,6 +280,7 @@ void bt_audio_use(const char *addr, CaptureFn done);
 void bt_ensure(const char *path); /* dispositivo Bluetooth: confianza + audio funcionando */ /* audifono Bluetooth como salida */
 void pane_toggle(int kind, Surf *bar, int ax, int aw);
 bool notif_dnd(void);
+bool launcher_owns(Surf *f);                     /* el menu sale de Win+V (no cerrarlo) */
 void notif_dnd_toggle(void);
 void notif_clear_all(void);
 int bar_hidden_n(void);                          /* iconos de sistema (red, volumen, bateria, Bluetooth) que van en la cajita */

@@ -713,6 +713,7 @@ static void global(void *d, struct wl_registry *r, uint32_t name, const char *if
   else if (IS(wp_viewporter)) G.vp = BIND(wp_viewporter, 1);
   else if (IS(zwlr_foreign_toplevel_manager_v1)) G.ftm = BIND(zwlr_foreign_toplevel_manager_v1, 3);
   else if (!strcmp(iface, "zwlr_output_power_manager_v1")) G.opm_name = name;
+  else if (!strcmp(iface, "zwlr_gamma_control_manager_v1")) G.gamma_name = name;
   else if (!strcmp(iface, "ext_foreign_toplevel_list_v1")) G.extl_name = name;
   else if (!strcmp(iface, "ext_foreign_toplevel_image_capture_source_manager_v1")) G.tcap_name = name;
   else if (!strcmp(iface, "ext_image_copy_capture_manager_v1")) G.ccap_name = name;
@@ -728,6 +729,7 @@ static void global(void *d, struct wl_registry *r, uint32_t name, const char *if
     o->wl = BIND(wl_output, 4);
     wl_output_add_listener(o->wl, &OUT_EV, o);
     wl_list_insert(G.outputs.prev, &o->link);
+    if (S.night) night_apply();
   }
 }
 static void global_remove(void *d, struct wl_registry *r, uint32_t name) {
@@ -739,6 +741,7 @@ static void global_remove(void *d, struct wl_registry *r, uint32_t name) {
     launcher_close();
     snip_close();
     bar_destroy(o);
+    night_output_gone(o);
     desk_output_gone(o);
     if (o->wall.data) wp_viewport_destroy(o->wall.data);
     surf_destroy(&o->wall);
