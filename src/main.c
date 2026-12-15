@@ -576,11 +576,13 @@ static void p_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_su
   G.px = wl_fixed_to_int(x); G.py = wl_fixed_to_int(y);
   if (G.cursor_dev) wp_cursor_shape_device_v1_set_shape(G.cursor_dev, serial, G.focus && G.focus->cursor ? G.focus->cursor : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
   if (G.focus && G.focus->motion) G.focus->motion(G.focus, G.px, G.py);
+  desk_pointer(G.focus, true);
 }
 static void p_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s) {
   kin_stop();
   Surf *f = s ? wl_surface_get_user_data(s) : NULL;
   if (f && f->leave) f->leave(f);
+  desk_pointer(f, false);
   if (G.focus == f) G.focus = NULL;
 }
 static void p_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {

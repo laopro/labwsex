@@ -937,6 +937,20 @@ void desk_kfocus(struct wl_surface *s, bool in) {
   if (!D.leave_t) D.leave_t = timer_after(80, leave_fire, NULL);
 }
 bool desk_wants_kb(void) { return D.kfocus || R.it; }
+/* El teclado en exclusiva no deja que otra ventana lo reciba ni con clic: soltarlo en cuanto
+ * el mouse se va del escritorio (a una ventana o a la barra) */
+static sd_event_source *ptr_t;
+static int ptr_fire(sd_event_source *s, uint64_t t, void *u) {
+  sd_event_source_unref(s);
+  ptr_t = NULL;
+  if (!R.it && !D.drag) kgrab_end();
+  return 0;
+}
+void desk_pointer(Surf *f, bool in) {
+  if (!f || !is_item(f)) return;
+  if (in) { if (ptr_t) { sd_event_source_disable_unref(ptr_t); ptr_t = NULL; } return; }
+  if (D.kgrab && !ptr_t) ptr_t = timer_after(40, ptr_fire, NULL);
+}
 static void move_sel(int dc, int dr) {
   Item *cur = NULL, *best = NULL;
   for (int i = 0; i < D.n && !cur; i++) if (D.it[i]->sel) cur = D.it[i];

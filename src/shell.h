@@ -362,4 +362,5 @@ bool desk_dnd_drop(struct wl_data_offer *o);
 void desk_dnd_leave(void);
 void desk_kfocus(struct wl_surface *s, bool in);
 bool desk_wants_kb(void);
+void desk_pointer(Surf *f, bool in);
 bool desk_key(uint32_t sym, const char *utf8);
