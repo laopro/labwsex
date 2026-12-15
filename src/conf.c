@@ -64,6 +64,9 @@ void settings_load(void) {
   S.clock24 = flag("bar", "clock_24h", false);
   S.show_date = flag("bar", "show_date", true);
   S.show_bt = flag("bar", "show_bluetooth", false);
+  S.show_net = flag("bar", "show_network", true); /* apagados: van en la cajita ^ */
+  S.show_vol = flag("bar", "show_volume", true);
+  S.show_bat = flag("bar", "show_battery", true);
   S.show_layout = flag("bar", "show_layout", true);
   S.show_power = flag("bar", "show_power", false);
   S.show_desk = flag("bar", "show_desktop_button", true);

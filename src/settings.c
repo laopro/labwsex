@@ -1137,7 +1137,10 @@ static void pg_taskbar(GtkWidget *b) {
   section(b, "Buttons");
   sw(b, "Battery percentage", "Next to the battery icon", "bar", "battery_percent", FALSE, FALSE);
   sw(b, "Always show all icons in the notification area", "Off: you can drag icons into the ^ box to hide them", "bar", "tray_all", FALSE, FALSE);
-  sw(b, "Bluetooth", NULL, "bar", "show_bluetooth", FALSE, FALSE);
+  sw(b, "Network", "Off: it goes in the ^ box", "bar", "show_network", TRUE, FALSE);
+  sw(b, "Volume", "Off: it goes in the ^ box", "bar", "show_volume", TRUE, FALSE);
+  sw(b, "Battery", "Off: it goes in the ^ box", "bar", "show_battery", TRUE, FALSE);
+  sw(b, "Bluetooth", "Off: it goes in the ^ box", "bar", "show_bluetooth", FALSE, FALSE);
   sw(b, "Keyboard language", "Only when you use more than one", "bar", "show_layout", TRUE, FALSE);
   sw(b, "Power", NULL, "bar", "show_power", FALSE, FALSE);
   sw(b, "Show desktop", "The small button at the far end", "bar", "show_desktop_button", TRUE, FALSE);

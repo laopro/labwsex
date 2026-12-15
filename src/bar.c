@@ -8,6 +8,9 @@
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
+#define BTN_LEFT 0x110
+#define BTN_RIGHT 0x111
+#define BTN_MIDDLE 0x112
 
 enum { K_NONE, K_START, K_TASK, K_PIN, K_METER, K_TRAY, K_DRIVES, K_NET, K_BT, K_VOL, K_LAYOUT, K_BAT, K_CLOCK, K_POWER, K_NOTIF, K_DESK, K_TRAYBOX };
 typedef struct { int x, w, kind, idx; } Hit;
@@ -52,12 +55,13 @@ static void restore_mark(Win *w) {
   free(p);
 }
 /* arrastrar un boton para reordenar; el clic izquierdo actua al soltar */
-static struct { Win *w; int x0, hx, hw; bool moved; } drag;
-static struct { int idx, hx; uint32_t button; } tdrag = {-1}; /* icono de la bandeja apretado (se usa al soltar) */
+static struct { Win *w; int x0, hx, hw, cx; bool moved; } drag;
+static struct { int kind, x0, hx, hw, last; bool moved; } sdrag = {K_NONE}; /* last: con el que se acaba de cambiar (evita que tiemble) */
+static struct { int idx, hx, x0, y0; uint32_t button; bool moved; } tdrag = {-1}; /* icono de la bandeja apretado (se usa al soltar) */
 static struct { Win *w; sd_event_source *t; bool in; Surf *bar; int x, wd; } gh; /* miniaturas de un grupo al pasar el raton */
 static void gh_in(bool in);
 /* arrastrar un anclado (o una ventana de una app anclada) cambia el orden de los anclados */
-static struct { int p, x0; bool moved; } pdrag = {-1};
+static struct { int p, x0, hx, cx; bool moved; } pdrag = {-1};
 static int nwins;
 /* Tras activar una ventana arrastrando un archivo, el teclado no cambia hasta soltarlo (wlroots lo bloquea durante
  * el arrastre): se vuelve a pedir el foco cada poco hasta que ocurra algo mas (otra ventana activa, se cierra...). */
@@ -645,6 +649,50 @@ static void empty_menu(Surf *bar, int x) { /* clic derecho en una parte vacia de
   it[n++] = MI("Taskbar settings", X_TASKBAR);
   menu_show(bar, x, 1, it, n, x_action, NULL, NULL);
 }
+static int bt_on; /* abajo: -1 sin Bluetooth */
+/* iconos de sistema que se pueden mandar a la cajita ^ (como Windows 10) */
+static char bt_ic[2][2][48] = {{"bluetooth-disabled", "bluetooth-disabled-symbolic"}, {"bluetooth-active", "bluetooth-active-symbolic"}};
+static const int HIDEABLE[] = {K_NET, K_VOL, K_BT, K_BAT};
+static bool stat_avail(int k) { return k == K_BT ? bt_on >= 0 : k == K_BAT ? have_bat : true; }
+static bool stat_shown(int k) { return k == K_NET ? S.show_net : k == K_VOL ? S.show_vol : k == K_BT ? S.show_bt : k == K_BAT ? S.show_bat : true; }
+int bar_hidden_n(void) { int n = 0; for (int i = 0; i < 4; i++) n += stat_avail(HIDEABLE[i]) && !stat_shown(HIDEABLE[i]); return n; }
+int bar_hidden_kind(int j) {
+  for (int i = 0; i < 4; i++) if (stat_avail(HIDEABLE[i]) && !stat_shown(HIDEABLE[i]) && j-- == 0) return HIDEABLE[i];
+  return 0;
+}
+pixman_image_t *bar_stat_img(int k, int px) {
+  char (*ic)[48] = k == K_NET ? net_ic : k == K_VOL ? vol_ic : k == K_BAT ? bat_ic : k == K_BT ? bt_ic[bt_on == 1] : NULL;
+  pixman_image_t *img = NULL;
+  for (int i = 0; ic && i < 2 && !img; i++) img = *ic[i] ? icon_get(ic[i], px, NULL) : NULL;
+  return img;
+}
+void bar_stat_set(int k, bool show) {
+  const char *key = k == K_NET ? "show_network" : k == K_VOL ? "show_volume" : k == K_BT ? "show_bluetooth" : k == K_BAT ? "show_battery" : NULL;
+  if (key) settings_set("bar", key, show ? "true" : "false");
+}
+static void status_menu(Surf *bar, int kind, int idx, int x, int w);
+void bar_stat_open(int k, Surf *bar, int ax, int aw, uint32_t button) {
+  if (button == BTN_RIGHT) { status_menu(bar, k, 0, ax, aw); return; }
+  int pk = k == K_NET ? PANE_NET : k == K_BT ? PANE_BT : k == K_VOL ? PANE_VOL : k == K_BAT ? PANE_BAT : -1;
+  if (button == BTN_LEFT && pk >= 0) pane_toggle(pk, bar, ax, aw);
+}
+/* el icono que sigue al raton: se pone como imagen del puntero (lo mueve el compositor, sin costo) */
+static struct { Surf s; pixman_image_t *img; } dic;
+static void dic_paint(Surf *f, Ctx *c) {
+  fill_round(c, 0, 0, 30, 30, 4, 0x55000000 | (S.accent & 0xffffff));
+  if (dic.img) icon_draw(c, dic.img, 6, 6, 18);
+}
+void drag_icon(Surf *from, pixman_image_t *img) {
+  if (dic.s.s) { pointer_surface(NULL, 0, 0); surf_destroy(&dic.s); }
+  if (dic.img) { pixman_image_unref(dic.img); dic.img = NULL; }
+  if (!from || !img) return;
+  dic.img = pixman_image_ref(img);
+  surf_init(&dic.s);
+  dic.s.out = from->out;
+  dic.s.paint = dic_paint;
+  surf_plain(&dic.s, 30, 30);
+  pointer_surface(dic.s.s, 15, 15);
+}
 static bool vol_muted(void) { return !strcmp(vol_s, "Muted"); }
 #define MC(l, id, on) (MItem){strdup(l), id, true, false, true, on}
 static void status_menu(Surf *bar, int kind, int idx, int x, int w) { /* clic derecho en Wi-Fi, volumen, bateria... como Windows 10 */
@@ -664,7 +712,6 @@ static void status_menu(Surf *bar, int kind, int idx, int x, int w) { /* clic de
   if (!n) { free(it); return; }
   menu_show(bar, x, w, it, n, x_action, NULL, NULL);
 }
-void bar_bt_menu(Surf *bar, int ax, int aw) { status_menu(bar, K_BT, 0, ax, aw); }
 static void marks_clear(void) { Win *w; wl_list_for_each(w, &wins, link) w->hidden = 0; marks_dead_ms = 0; desk_restore = false; }
 /* devolver las que oculto Win+D, la mas vieja primero (cada una sale al frente al restaurarse), y front al final arriba */
 static void restore_hidden(Win *front) {
@@ -1546,7 +1593,6 @@ static int icon_mod(Ctx *c, BarData *b, int right, int pad, const char *icon, in
 #define NSTAT 5
 static int sorder[NSTAT] = {K_BAT, K_NET, K_BT, K_VOL, K_LAYOUT}; /* como Windows 10 */
 static bool sorder_read;
-static struct { int kind, x0, hx, hw, last; bool moved; } sdrag = {K_NONE}; /* last: con el que se acaba de cambiar (evita que tiemble) */
 static const char *const SNAME[] = {[K_NET] = "net", [K_BT] = "bt", [K_VOL] = "vol", [K_LAYOUT] = "layout", [K_BAT] = "bat"};
 static bool is_stat(int k) { return k == K_NET || k == K_BT || k == K_VOL || k == K_LAYOUT || k == K_BAT; }
 static void sorder_load(void) {
@@ -1595,10 +1641,35 @@ static int status_mod(Ctx *c, BarData *b, int right, char ic[2][48], const char 
   if (bg) fill(c, x, 0, w, BAR_H, bg);
   else if (shown(kind)) fill(c, x, 0, w, BAR_H, C_ACTIVE);
   else if (hot(b, kind, 0)) fill(c, x, 0, w, BAR_H, C_HOVER);
-  icon_draw(c, img, x + 8, (BAR_H - is) / 2, is);
-  if (tw) text_draw(c, F_NORMAL, x + 8 + is + 6, 0, BAR_H, 0, C_FG, text);
+  bool gap = sdrag.kind == kind && sdrag.moved; /* se esta arrastrando: queda el hueco, como Windows */
+  if (!gap) icon_draw(c, img, x + 8, (BAR_H - is) / 2, is);
+  if (tw && !gap) text_draw(c, F_NORMAL, x + 8 + is + 6, 0, BAR_H, 0, C_FG, text);
   hit_add(b, x, w, kind, 0);
   return x - 2;
+}
+/* botones de ventanas al arrastrar: el arrastrado sigue al raton y los demas se deslizan a su lugar.
+ * Solo mientras se arrastra y un momento despues; el resto del tiempo no hay animacion ni temporizador */
+static struct { const void *bar, *key; int ax; } anim[64];
+static int nanim;
+static uint64_t anim_until;
+static bool anim_more;
+static sd_event_source *anim_t;
+static void anim_on(void) { anim_until = mono_ms() + 400; }
+static int anim_tick(sd_event_source *e, uint64_t t, void *u) { sd_event_source_unref(e); anim_t = NULL; bar_dirty_all(); return 0; }
+static int anim_x(const void *bar, const void *key, int target, int dragx) {
+  int i = 0;
+  while (i < nanim && !(anim[i].bar == bar && anim[i].key == key)) i++;
+  if (i == nanim) { if (nanim == 64) return dragx >= 0 ? dragx : target; anim[nanim++] = (typeof(anim[0])){bar, key, target}; }
+  if (dragx >= 0) { anim[i].ax = dragx; anim_more = true; return dragx; }
+  if (mono_ms() > anim_until) anim[i].ax = target;
+  int d = target - anim[i].ax;
+  if (d) { anim[i].ax = abs(d) < 3 ? target : anim[i].ax + d * 2 / 5; anim_more = true; }
+  return anim[i].ax;
+}
+static void anim_done(void) {
+  if (anim_more && !anim_t) anim_t = timer_after(16, anim_tick, NULL);
+  if (!anim_more && mono_ms() > anim_until) nanim = 0; /* ya no hace falta recordar nada */
+  anim_more = false;
 }
 static void bar_paint(Surf *f, Ctx *c) {
   BarData *b = f->data;
@@ -1615,15 +1686,14 @@ static void bar_paint(Surf *f, Ctx *c) {
   r = notif_mod(c, b, r);
   if (S.show_power) r = text_mod(c, b, r, 9, "Power", K_POWER, 0);
   r = clock_mod(c, b, r);
-  static char bt_ic[2][2][48] = {{"bluetooth-disabled", "bluetooth-disabled-symbolic"}, {"bluetooth-active", "bluetooth-active-symbolic"}};
   sorder_load();
   for (int k = NSTAT - 1; k >= 0; k--) /* de derecha a izquierda, en el orden que dejo el usuario */
     switch (sorder[k]) {
-    case K_BAT: if (have_bat) r = status_mod(c, b, r, bat_ic, S.bat_pct ? bat_pct_s : NULL, bat_s, K_BAT, bat_low ? C_RED : 0); break;
+    case K_BAT: if (have_bat && S.show_bat) r = status_mod(c, b, r, bat_ic, S.bat_pct ? bat_pct_s : NULL, bat_s, K_BAT, bat_low ? C_RED : 0); break;
     case K_LAYOUT: if (*layout_s && S.show_layout) r = text_mod(c, b, r, 9, layout_s, K_LAYOUT, 0); break;
-    case K_VOL: r = status_mod(c, b, r, vol_ic, NULL, vol_s, K_VOL, 0); break;
+    case K_VOL: if (S.show_vol) r = status_mod(c, b, r, vol_ic, NULL, vol_s, K_VOL, 0); break;
     case K_BT: if (S.show_bt) r = status_mod(c, b, r, bt_ic[bt_on == 1], NULL, "BT", K_BT, 0); break;
-    case K_NET: r = status_mod(c, b, r, net_ic, NULL, net_s, K_NET, 0); break;
+    case K_NET: if (S.show_net) r = status_mod(c, b, r, net_ic, NULL, net_s, K_NET, 0); break;
     }
   r = meters_mod(c, b, r); /* a la izquierda del Wi-Fi */
   if (mount_count()) r = icon_mod(c, b, r, 10, "drive-removable-media-symbolic", K_DRIVES, false);
@@ -1675,19 +1745,35 @@ static void bar_paint(Surf *f, Ctx *c) {
   if (!ns) return;
   const int PINW = 48, GAP = S.task_labels ? 2 : 0; /* solo iconos: botones pegados, como Windows */
   int w = !S.task_labels ? PINW : nw ? CLAMP((avail - np * (PINW + GAP)) / nw - GAP, 38, 190) : 0;
-  for (int k = 0; k < ns; k++) {
+  /* lugar de cada boton; el que se arrastra se dibuja al final, encima */
+  int xs[64], nd = 0, dk = -1, x1 = x;
+  for (int k = 0; k < ns && k < 64; k++) {
+    int bw = sl[k].w ? w : PINW;
+    if (x1 + bw > r) break;
+    xs[k] = x1; nd = k + 1;
+    x1 += bw + GAP;
+    if ((drag.w && drag.moved && sl[k].w && (sl[k].w == drag.w || (S.task_group && same_app(sl[k].w, drag.w)))) ||
+        (pdrag.p >= 0 && pdrag.moved && !sl[k].w && sl[k].pin == pdrag.p) ||
+        (pdrag.p >= 0 && pdrag.moved && sl[k].w && sl[k].pin == pdrag.p && dk < 0)) dk = k;
+  }
+  int lo = sw + 2, hi = MAX(lo, x1 - GAP);
+  for (int q = 0; q <= nd; q++) {
+    int k = q < nd ? q : dk;
+    if (k < 0 || (q < nd && k == dk)) continue;
     Win *win = sl[k].w;
+    int bw = win ? w : PINW, dx = -1;
+    if (k == dk) dx = CLAMP((win && drag.w && drag.moved ? drag.hx + drag.cx - drag.x0 : pdrag.hx + pdrag.cx - pdrag.x0), lo, hi - bw);
+    const void *key = win ? (const void *)win : (const void *)tpins[sl[k].pin].id;
+    int hx = xs[k]; /* donde responde al clic: su lugar real */
+    x = anim_x(b, key, hx, dx);
     if (!win) { /* anclada y cerrada: solo el icono, sin raya */
-      if (x + PINW > r) break;
       if (hot(b, K_PIN, sl[k].pin)) fill(c, x, 0, PINW, BAR_H, C_HOVER);
       pixman_image_t *ic = icon_get(tpins[sl[k].pin].icon, 24 * c->s, NULL);
       if (!ic) ic = icon_get("application-x-executable", 24 * c->s, NULL);
       icon_draw(c, ic, x + (PINW - 24) / 2, (BAR_H - 24) / 2, 24);
-      hit_add(b, x, PINW, K_PIN, sl[k].pin);
-      x += PINW + GAP;
+      hit_add(b, hx, PINW, K_PIN, sl[k].pin);
       continue;
     }
-    if (x + w > r) break;
     int i = sl[k].idx;
     /* Windows 10: sin fondo; la activa mas clara con raya completa, las demas con raya corta */
     int gn = S.task_group ? group_count(win) : 1;
@@ -1713,9 +1799,9 @@ static void bar_paint(Surf *f, Ctx *c) {
     bool lab = S.task_labels && w >= 70;
     icon_draw(c, ic, lab ? x + 8 : x + (w - is) / 2, (BAR_H - is) / 2, is);
     if (lab) text_draw(c, F_NORMAL, x + 36, 0, BAR_H - 2, w - 44 - (gn > 1 ? 10 : 0), C_FG, gn > 1 && cur->name ? cur->name : cur->title ? cur->title : "");
-    hit_add(b, x, w, K_TASK, i);
-    x += w + GAP;
+    hit_add(b, hx, w, K_TASK, i);
   }
+  anim_done();
 }
 static Hit *hit_at(BarData *b, int x) {
   for (int i = 0; i < b->n; i++) if (x >= b->hit[i].x && x < b->hit[i].x + b->hit[i].w) return &b->hit[i];
@@ -1783,23 +1869,30 @@ static int pin_under(Hit *t) { /* que anclado hay bajo el raton (su boton o una 
 static void bar_motion(Surf *f, int x, int y) {
   BarData *b = f->data;
   if (sdrag.kind != K_NONE) {
-    if (!sdrag.moved && abs(x - sdrag.x0) < 8) return;
-    sdrag.moved = true;
+    if (!sdrag.moved && abs(x - sdrag.x0) < 8 && y >= -4 && y <= BAR_H + 4) return;
+    if (!sdrag.moved) { sdrag.moved = true; drag_icon(f, bar_stat_img(sdrag.kind, 18 * f->scale)); bar_dirty_all(); }
+    if (y < 0 || y > BAR_H) return; /* fuera de la barra: al soltar va a la cajita */
     Hit *t = hit_at(b, x);
     int tk = t && is_stat(t->kind) ? t->kind : K_NONE;
     if (tk != K_NONE && tk != sdrag.kind && tk != sdrag.last) { sorder_move(sdrag.kind, tk); sdrag.last = tk; }
     else if (tk != sdrag.last) sdrag.last = K_NONE;
     return;
   }
+  if (tdrag.idx >= 0 && tdrag.button == BTN_LEFT) {
+    if (!tdrag.moved && abs(x - tdrag.x0) < 8 && abs(y - tdrag.y0) < 8) return;
+    if (!tdrag.moved) { tdrag.moved = true; drag_icon(f, tray_img(tdrag.idx, true, 18 * f->scale)); tray_drag_slot(tdrag.idx); }
+    return;
+  }
   if (pdrag.p >= 0) {
     if (!pdrag.moved && abs(x - pdrag.x0) < 8) return;
-    pdrag.moved = true;
+    pdrag.moved = true; pdrag.cx = x; anim_on(); bar_dirty_all();
     pdrag.p = tpin_move(pdrag.p, pin_under(hit_at(b, x)));
     return;
   }
   if (drag.w) {
     if (!drag.moved && abs(x - drag.x0) < 8) return;
     drag.moved = true; gh_cancel(); preview_close();
+    drag.cx = x; anim_on(); bar_dirty_all();
     Hit *t = hit_at(b, x);
     int mp = tpin_of(drag.w->desk);
     if (mp >= 0) { int to = pin_under(t); if (to >= 0 && to != mp) tpin_move(mp, to); return; } /* se mueve todo el grupo */
@@ -1832,9 +1925,6 @@ static Win *win_at(int idx) {
   wl_list_for_each(w, &wins, link) if (i++ == idx) return w;
   return NULL;
 }
-#define BTN_LEFT 0x110
-#define BTN_RIGHT 0x111
-#define BTN_MIDDLE 0x112
 static void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   BarData *b = f->data;
   Hit *h = hit_at(b, x);
@@ -1848,7 +1938,7 @@ static void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   case K_TASK: {
     Win *w = win_at(h->idx);
     if (!w) break;
-    if (left) { drag.w = w; drag.x0 = x; drag.hx = h->x; drag.hw = h->w; drag.moved = false; }
+    if (left) { drag.w = w; drag.x0 = drag.cx = x; drag.hx = h->x; drag.hw = h->w; drag.moved = false; }
     else if (button == BTN_MIDDLE) zwlr_foreign_toplevel_handle_v1_close(w->h);
     else if (button == BTN_RIGHT) task_menu(f, S.task_group ? group_active(w) : w, h->x, h->w);
     break;
@@ -1856,10 +1946,10 @@ static void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   case K_PIN:
     if (h->idx >= ntpins) break;
     if (button == BTN_RIGHT) pin_menu(f, h->idx, h->x, h->w);
-    else if (left) { pdrag.p = h->idx; pdrag.x0 = x; pdrag.moved = false; } /* abre al soltar si no se arrastro */
+    else if (left) { pdrag.p = h->idx; pdrag.x0 = pdrag.cx = x; pdrag.hx = h->x; pdrag.moved = false; } /* abre al soltar si no se arrastro */
     else tpin_launch(h->idx);
     break;
-  case K_TRAY: tdrag.idx = h->idx; tdrag.hx = h->x; tdrag.button = button; break; /* se usa al soltar: arrastrar arriba lo manda a la cajita */
+  case K_TRAY: tdrag.idx = h->idx; tdrag.hx = h->x; tdrag.button = button; tdrag.x0 = x; tdrag.y0 = G.py; tdrag.moved = false; break; /* se usa al soltar: arrastrar arriba lo manda a la cajita */
   case K_TRAYBOX: if (left) tray_box(f, h->x, h->w); break;
   case K_DRIVES: mount_menu(f, h->x, h->w); break;
   case K_NET: case K_BT: case K_VOL: case K_LAYOUT: case K_BAT: /* al soltar: abre su panel, o se acomodo arrastrando */
@@ -1879,7 +1969,8 @@ static void bar_release(Surf *f, int x, int y, uint32_t button) {
     int k = sdrag.kind;
     sdrag.kind = K_NONE;
     if (button != BTN_LEFT) return;
-    if (k == K_BT && (S.bar_top ? y > BAR_H : y < 0)) { settings_set("bar", "show_bluetooth", "false"); return; } /* arrastrado a la cajita ^ */
+    if (sdrag.moved) { drag_icon(NULL, NULL); bar_dirty_all(); }
+    if (sdrag.moved && k != K_LAYOUT && (S.bar_top ? y > BAR_H : y < 0)) { bar_stat_set(k, false); return; } /* soltado arriba: a la cajita ^ */
     if (sdrag.moved) { sorder_save(); return; }
     int pk = k == K_NET ? PANE_NET : k == K_BT ? PANE_BT : k == K_VOL ? PANE_VOL : k == K_BAT ? PANE_BAT : -1;
     if (pk >= 0) pane_toggle(pk, f, sdrag.hx, sdrag.hw);
@@ -1888,15 +1979,18 @@ static void bar_release(Surf *f, int x, int y, uint32_t button) {
   } /* icono de la cajita soltado en la barra: se queda en la barra */
   if (tdrag.idx >= 0) {
     int i = tdrag.idx;
+    bool moved = tdrag.moved;
     tdrag.idx = -1;
+    if (moved) { drag_icon(NULL, NULL); tray_drag_slot(-1); }
     bool up = S.bar_top ? y > BAR_H : y < 0; /* soltado fuera de la barra, hacia la cajita */
     if (up && button == BTN_LEFT) tray_hide(i);
-    else if (!up) { Hit *h = hit_at(f->data, x); if (h && h->kind == K_TRAY && h->idx == i) tray_press(f, tdrag.hx, i, tdrag.button); }
+    else if (!up && !moved) { Hit *h = hit_at(f->data, x); if (h && h->kind == K_TRAY && h->idx == i) tray_press(f, tdrag.hx, i, tdrag.button); }
     return;
   }
   if (pdrag.p >= 0) {
     int p = pdrag.p;
     bool moved = pdrag.moved;
+    if (moved) anim_on();
     pdrag.p = -1;
     if (button != BTN_LEFT) return;
     if (moved) tpins_save();
@@ -1906,6 +2000,7 @@ static void bar_release(Surf *f, int x, int y, uint32_t button) {
   Win *w = drag.w;
   bool moved = drag.moved;
   drag.w = NULL;
+  if (moved) { anim_on(); bar_dirty_all(); }
   if (!w || button != BTN_LEFT) return;
   if (moved) { if (tpin_of(w->desk) >= 0) tpins_save(); bar_dirty_all(); return; }
   if (S.task_group && group_count(w) > 1) { /* como Windows: el clic muestra las miniaturas del grupo */

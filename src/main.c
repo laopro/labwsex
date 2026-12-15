@@ -565,6 +565,11 @@ void surf_cursor(Surf *f, int shape) {
   f->cursor = shape;
   if (G.cursor_dev && G.focus == f) wp_cursor_shape_device_v1_set_shape(G.cursor_dev, enter_serial, shape ? shape : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
 }
+void pointer_surface(struct wl_surface *s, int hx, int hy) {
+  if (!G.pointer) return;
+  if (s) wl_pointer_set_cursor(G.pointer, enter_serial, s, hx, hy);
+  else if (G.cursor_dev) wp_cursor_shape_device_v1_set_shape(G.cursor_dev, enter_serial, G.focus && G.focus->cursor ? G.focus->cursor : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
+}
 static void p_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y) {
   enter_serial = serial;
   G.focus = s ? wl_surface_get_user_data(s) : NULL;

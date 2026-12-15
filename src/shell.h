@@ -49,7 +49,7 @@
 struct Settings {
   uint32_t accent, accent_hi;
   int bar_h, font_px;
-  bool bar_top, bar_all, clock24, show_date, show_bt, show_layout, show_power, show_desk, task_labels, task_group, bat_pct, tray_all;
+  bool bar_top, bar_all, clock24, show_date, show_bt, show_net, show_vol, show_bat, show_layout, show_power, show_desk, task_labels, task_group, bat_pct, tray_all;
   int lock_min, suspend_min, screen_min, screen_min_bat, suspend_min_bat, saver; /* con cargador / con bateria; saver: % del ahorro de bateria */
   bool dim_idle; /* oscurecer la pantalla 30 s antes de bloquear/suspender */
   int bat_low, bat_crit, hib_after; /* % y minutos; 0 = no */
@@ -277,7 +277,15 @@ void pane_toggle(int kind, Surf *bar, int ax, int aw);
 bool notif_dnd(void);
 void notif_dnd_toggle(void);
 void notif_clear_all(void);
-void bar_bt_menu(Surf *bar, int ax, int aw);     /* clic derecho del Bluetooth (barra o cajita) */
+int bar_hidden_n(void);                          /* iconos de sistema (red, volumen, bateria, Bluetooth) que van en la cajita */
+int bar_hidden_kind(int j);
+pixman_image_t *bar_stat_img(int kind, int px);
+void bar_stat_set(int kind, bool show);
+void bar_stat_open(int kind, Surf *bar, int ax, int aw, uint32_t button);
+void drag_icon(Surf *from, pixman_image_t *img); /* icono que sigue al raton al arrastrar (NULL: quitarlo) */
+void pointer_surface(struct wl_surface *s, int hx, int hy); /* main.c: imagen propia del puntero (NULL: la normal) */
+pixman_image_t *tray_img(int idx, bool bar, int px);
+void tray_drag_slot(int idx);                    /* hueco del que se esta arrastrando en la barra (-1: ninguno) */
 void pane_close(void);
 bool pane_open(void);
 

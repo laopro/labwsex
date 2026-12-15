@@ -79,10 +79,9 @@ static int count(bool bar) {
   return n;
 }
 int tray_count(void) { return count(true); }
-/* el Bluetooth que no esta en la barra va en la cajita, al final (como Windows 10) */
-static bool vbt(void) { return !S.show_bt && bar_bt() >= 0; }
-static bool is_vbt(int i) { return vbt() && i == count(false); }
-int tray_hidden(void) { return count(false) + vbt(); }
+/* los iconos de sistema que no estan en la barra van en la cajita, al final (como Windows 10) */
+static int vkind(int i) { int j = i - count(false); return j >= 0 && j < bar_hidden_n() ? bar_hidden_kind(j) : 0; }
+int tray_hidden(void) { return count(false) + bar_hidden_n(); }
 int tray_width(void) {
   int n = tray_count();
   return n ? 18 * n + 8 * (n - 1) + 18 : 0;
@@ -100,10 +99,14 @@ static pixman_image_t *item_img(Item *it, int px) {
   }
   return img ? img : icon_get("application-x-executable", px, NULL);
 }
+static int drag_slot = -1;
+void tray_drag_slot(int idx) { if (idx != drag_slot) { drag_slot = idx; bar_dirty_all(); } }
+pixman_image_t *tray_img(int idx, bool bar, int px) { Item *it = nth(idx, bar); return it ? item_img(it, px) : NULL; }
 void tray_paint(Ctx *c, int x, int h) {
   int i = 0;
   for (Item *it = items; it; it = it->next) {
     if (!has_icon(it) || !on_bar(it)) continue;
+    if (i == drag_slot) { i++; continue; } /* se esta arrastrando: queda el hueco */
     int px = 18 * c->s;
     bool att = it->status && !strcmp(it->status, "NeedsAttention") && it->att_icon && *it->att_icon;
     pixman_image_t *img = icon_get(att ? it->att_icon : it->icon, px, it->theme_path);
@@ -416,9 +419,8 @@ static void box_paint(Surf *f, Ctx *c) {
     Item *it = nth(i, false);
     int x = 4 + i % cols * CELL, y = 4 + i / cols * CELL;
     if (i == F.hover) fill(c, x, y, CELL, CELL, C_MENU_HOT);
-    pixman_image_t *img = it ? item_img(it, px) : NULL;
-    if (!it) { bool on = bar_bt() == 1; img = icon_get(on ? "bluetooth-active" : "bluetooth-disabled", px, NULL);
-      if (!img) img = icon_get(on ? "bluetooth-active-symbolic" : "bluetooth-disabled-symbolic", px, NULL); }
+    if (F.moved && i == F.down) continue; /* se esta arrastrando */
+    pixman_image_t *img = it ? item_img(it, px) : vkind(i) ? bar_stat_img(vkind(i), px) : NULL;
     if (img) icon_draw(c, img, x + (CELL - 18) / 2, y + (CELL - 18) / 2, 18);
   }
 }
@@ -427,13 +429,19 @@ static void box_size(int *w, int *h) {
   *w = cols * CELL + 8; *h = rows * CELL + 8;
 }
 static void box_motion(Surf *f, int x, int y) {
-  if (F.down >= 0 && (abs(x - F.x0) > 6 || abs(y - F.y0) > 6)) F.moved = true;
+  if (F.down >= 0 && !F.moved && (abs(x - F.x0) > 6 || abs(y - F.y0) > 6)) {
+    F.moved = true;
+    Item *it = nth(F.down, false);
+    int k = vkind(F.down);
+    drag_icon(f, it ? item_img(it, 18 * f->scale) : k ? bar_stat_img(k, 18 * f->scale) : NULL);
+    surf_dirty(f);
+  }
   int i = F.down >= 0 ? F.down : box_at(x, y);
   if (i != F.hover) { F.hover = i; surf_dirty(f); }
 }
 static void box_leave(Surf *f) {
   /* arrastrar un icono fuera de la cajita (hacia la barra) lo deja en la barra; labwc no avisa al soltar fuera de ella */
-  if (F.down >= 0) { tray_box_drop(); return; }
+  if (F.down >= 0) { drag_icon(NULL, NULL); tray_box_drop(); return; }
   if (F.hover >= 0) { F.hover = -1; surf_dirty(f); }
 }
 static void box_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
@@ -443,17 +451,17 @@ static void box_release(Surf *f, int x, int y, uint32_t button) {
   int i = F.down;
   bool moved = F.moved;
   F.down = -1;
+  if (moved) { drag_icon(NULL, NULL); surf_dirty(f); }
   Item *it = i >= 0 ? nth(i, false) : NULL;
-  bool bt = i >= 0 && is_vbt(i);
-  if (!it && !bt) return;
+  int vk = i >= 0 ? vkind(i) : 0;
+  if (!it && !vk) return;
   bool out = S.bar_top ? y < 0 : y >= f->h; /* soltado sobre la barra: se queda en la barra */
-  if (bt) {
-    if (moved) { if (out && button == 0x110) { box_close(); settings_set("bar", "show_bluetooth", "true"); } return; }
+  if (vk) {
+    if (moved) { if (out && button == 0x110) { box_close(); bar_stat_set(vk, true); } return; }
     if (box_at(x, y) != i) return;
     Surf *bar = F.bar; int ax = F.ax, aw = F.aw;
     box_close();
-    if (button == 0x111) bar_bt_menu(bar, ax, aw);
-    else if (button == 0x110) pane_toggle(PANE_BT, bar, ax, aw);
+    bar_stat_open(vk, bar, ax, aw, button);
     return;
   }
   if (moved) { if (out && button == 0x110) { set_on_bar(it, true); box_close(); } return; }
@@ -466,14 +474,15 @@ static void box_release(Surf *f, int x, int y, uint32_t button) {
 bool tray_box_drop(void) {
   if (F.down < 0) return false;
   Item *it = nth(F.down, false);
-  bool bt = is_vbt(F.down);
+  int vk = vkind(F.down);
   F.down = -1;
+  drag_icon(NULL, NULL);
   if (it) set_on_bar(it, true);
   box_close();
-  if (bt) settings_set("bar", "show_bluetooth", "true");
+  if (vk) bar_stat_set(vk, true);
   return true;
 }
-static void box_closed(Surf *f) { F.open = false; F.down = -1; bar_dirty_all(); }
+static void box_closed(Surf *f) { if (F.down >= 0 && F.moved) drag_icon(NULL, NULL); F.open = false; F.down = -1; bar_dirty_all(); }
 void tray_box(Surf *bar, int x, int w) {
   if (F.open) { box_close(); return; }
   if (!tray_hidden() || !bar->ls) return;
