@@ -2,6 +2,7 @@
  * Vive dentro de labwc-shell: abrirlo no crea ningun proceso y al cerrarlo se libera todo
  * (lista de apps, iconos, miniaturas y teclado). */
 #include "shell.h"
+#include <math.h>
 #include <ctype.h>
 #include <dirent.h>
 #include <fcntl.h>
@@ -28,6 +29,8 @@ typedef struct {
 static struct {
   bool open;
   int mode, sel, top, hover;
+  int off; /* Inicio: pixeles bajados dentro del renglon de arriba (desplazamiento fino) */
+  double acc;
   Surf surf;
   char q[128], msg[160];
   int *idx, nidx;
@@ -616,7 +619,7 @@ static void start_build(void) {
     }
   }
   free(ix);
-  L.top = 0;
+  L.top = 0; L.off = 0;
   L.sel = 0;
   while (L.sel < L.nent && !is_app(L.sel)) L.sel++;
 }
@@ -624,6 +627,7 @@ static void start_scroll_to(int e) {
   if (e < L.top) L.top = e;
   if (e >= L.top + list_rows()) L.top = e - list_rows() + 1;
   L.top = CLAMP(L.top, 0, MAX(0, L.nent - list_rows()));
+  L.off = 0;
 }
 static void start_move(int d) {
   int e = L.sel;
@@ -700,7 +704,7 @@ static int start_hit(int x, int y, int *idx) {
     }
     int y0 = PAD + (L.q[0] ? SROW : 0);
     if (y < y0) return Z_NONE;
-    int e = L.top + (y - y0) / SROW;
+    int e = L.top + (y - y0 + L.off) / SROW;
     if ((y - y0) / SROW < list_rows() && e < L.nent) { *idx = e; return Z_LIST; }
     return Z_NONE;
   }
@@ -742,6 +746,7 @@ static void start_resize(int x, int y) {
     if (n == start_rows()) return;
     L.rows = n;
     L.top = CLAMP(L.top, 0, MAX(0, L.nent - list_rows()));
+    L.off = 0;
   }
   surf_resize(&L.surf, width(), height());
   surf_dirty(&L.surf);
@@ -772,8 +777,11 @@ static void start_paint(Surf *f, Ctx *c) {
       fill(c, lx + 15 + tw, y + 10, 1, SROW - 20, C_FG);
       y += SROW;
     }
-    for (int r = 0; r < list_rows() && L.top + r < L.nent; r++) {
-      int e = L.top + r, ry = y + r * SROW;
+    pixman_region32_t clip; /* el renglon a medias no se sale de la lista */
+    pixman_region32_init_rect(&clip, 0, y * c->s, f->w * c->s, list_rows() * SROW * c->s);
+    pixman_image_set_clip_region32(c->img, &clip);
+    for (int r = 0; r <= list_rows() && L.top + r < L.nent; r++) {
+      int e = L.top + r, ry = y + r * SROW - L.off;
       bool hot = L.hz == Z_LIST && L.hi == e;
       if (L.ent[e].app < 0) {
         if (hot) fill(c, lx + 4, ry, lw - 8, SROW, C_HOVER);
@@ -787,9 +795,11 @@ static void start_paint(Surf *f, Ctx *c) {
       draw_icon(c, a->icon, lx + 12, ry + (SROW - 24) / 2, 24);
       text_draw(c, F_NORMAL, lx + 46, ry, SROW, lw - 56, C_FG, a->name);
     }
+    pixman_image_set_clip_region32(c->img, NULL);
+    pixman_region32_fini(&clip);
     if (!L.nent) text_draw(c, F_NORMAL, lx + 14, y, SROW, lw - 28, C_DIM, "No matches");
     if (L.nent > list_rows()) {
-      int lh = list_rows() * SROW, th = MAX(16, lh * list_rows() / L.nent), ty = y + (lh - th) * L.top / MAX(1, L.nent - list_rows());
+      int lh = list_rows() * SROW, th = MAX(16, lh * list_rows() / L.nent), ty = y + (lh - th) * (L.top * SROW + L.off) / MAX(1, (L.nent - list_rows()) * SROW);
       fill_round(c, lx + lw - 5, ty, 3, th, 1, C_BTN_LINE);
     }
   }
@@ -849,7 +859,7 @@ static void start_press(int x, int y, uint32_t button) {
   case Z_RAIL: if (!right) rail_act(i); break;
   case Z_GRID: {
     for (int e = 0; e < L.nent; e++)
-      if (L.ent[e].app < 0 && L.ent[e].letter == GRID[i]) { L.grid = false; L.top = CLAMP(e, 0, MAX(0, L.nent - list_rows())); surf_dirty(&L.surf); return; }
+      if (L.ent[e].app < 0 && L.ent[e].letter == GRID[i]) { L.grid = false; L.top = CLAMP(e, 0, MAX(0, L.nent - list_rows())); L.off = 0; surf_dirty(&L.surf); return; }
     break;
   }
   case Z_LIST:
@@ -893,7 +903,7 @@ static void start_wheel(int x, int y, int dir) {
     return;
   }
   int t = CLAMP(L.top + dir * 3, 0, MAX(0, L.nent - list_rows()));
-  if (t != L.top) { L.top = t; start_motion(x, y); surf_dirty(&L.surf); }
+  if (t != L.top) { L.top = t; L.off = 0; start_motion(x, y); surf_dirty(&L.surf); }
 }
 /* teclado: escribir busca; flechas y Enter; Esc cierra lo de encima primero */
 static bool start_key(uint32_t sym, const char *utf8) {
@@ -992,7 +1002,7 @@ void launcher_key(uint32_t sym, const char *utf8) {
     strcat(L.q, utf8);
   } else return;
   L.sel = 0;
-  L.top = 0;
+  L.top = 0; L.off = 0;
   refilter();
   surf_dirty(&L.surf);
 }
@@ -1022,6 +1032,18 @@ static void l_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   if (button == 0x110) run_selected_app();
 }
 static void l_release(Surf *f, int x, int y, uint32_t button) { if (L.mode == L_APPS) start_release(x, y); }
+static void l_scroll_px(Surf *f, int x, int y, double px) {
+  if (L.mode != L_APPS || L.pop_n || L.grid || x >= S.menu_width) { /* lo demas sigue por pasos */
+    L.acc += px;
+    while (fabs(L.acc) >= 10) { int d = L.acc > 0 ? 1 : -1; L.acc -= d * 10; f->scroll(f, x, y, d); }
+    return;
+  }
+  int max = MAX(0, L.nent - list_rows()) * SROW, p = CLAMP(L.top * SROW + L.off + (int)lround(px), 0, max);
+  if (p == L.top * SROW + L.off) return;
+  L.top = p / SROW; L.off = p % SROW;
+  start_motion(x, y);
+  surf_dirty(f);
+}
 static void l_scroll(Surf *f, int x, int y, int dir) {
   if (L.mode == L_APPS) { start_wheel(x, y, dir); return; }
   int t = CLAMP(L.top + dir * 3, 0, MAX(0, L.nidx - rows_visible()));
@@ -1067,7 +1089,7 @@ static void open_mode(int mode) {
   L.mode = mode;
   L.q[0] = 0;
   L.msg[0] = 0;
-  L.sel = L.top = 0;
+  L.sel = L.top = 0; L.off = 0;
   L.hover = -1;
   L.grid = L.kbd = false;
   L.pop_n = L.ttop = L.resizing = 0;
@@ -1083,7 +1105,7 @@ static void open_mode(int mode) {
     L.sel = 99;
   }
   if (mode != L_APPS) refilter();
-  if (mode == L_SHUTDOWN) { L.sel = L.nidx - 1; L.top = 0; } /* "Shut down" marcado */
+  if (mode == L_SHUTDOWN) { L.sel = L.nidx - 1; L.top = 0; L.off = 0; } /* "Shut down" marcado */
   L.open = true;
   surf_init(&L.surf);
   L.surf.paint = l_paint;
@@ -1092,6 +1114,7 @@ static void open_mode(int mode) {
   L.surf.press = l_press;
   L.surf.release = l_release;
   L.surf.scroll = l_scroll;
+  L.surf.scroll_px = l_scroll_px;
   L.surf.closed = l_closed;
   uint32_t edge = S.bar_top ? ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP : ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM;
   uint32_t anchor = mode == L_SHUTDOWN ? 0
