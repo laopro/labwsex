@@ -10,6 +10,7 @@
 #include <signal.h>
 #include <spawn.h>
 #include <sys/inotify.h>
+#include <sys/socket.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -922,6 +923,13 @@ int main(void) {
 
   G.dpy = wl_display_connect(NULL);
   if (!G.dpy) { fprintf(stderr, "labwc-shell: no Wayland display\n"); return 0; }
+  { /* LABWC_PID del labwc al que de verdad estamos conectados: si la barra se relanzo con variables de otra
+     * sesion, "labwc --exit" (Cerrar sesion) y "labwc --reconfigure" irian a un proceso que ya no existe */
+    struct ucred cr; socklen_t n = sizeof cr;
+    if (!getsockopt(wl_display_get_fd(G.dpy), SOL_SOCKET, SO_PEERCRED, &cr, &n) && cr.pid > 0) {
+      char v[16]; snprintf(v, sizeof v, "%d", (int)cr.pid); setenv("LABWC_PID", v, 1);
+    }
+  }
   sd_event_default(&G.ev);
   G.reg = wl_display_get_registry(G.dpy);
   wl_registry_add_listener(G.reg, &REG_EV, NULL);

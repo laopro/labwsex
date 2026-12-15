@@ -23,6 +23,8 @@ static char net_ic[2][48], vol_ic[2][48], bat_ic[2][48], bat_pct_s[8];
 static bool bat_low, have_bat;
 static char *layouts[4];
 static int nlayouts;
+static bool st_ready; /* ya se restauro lo de la sesion anterior: desde aqui se guardan los cambios */
+static void st_put(const char *k, const char *v);
 static char *led_paths[8];
 static int nleds;
 
@@ -1152,7 +1154,11 @@ static void refresh_layout(void) {
     free(v);
   }
   const char *s = nlayouts > 1 ? layouts[second ? 1 : 0] : "";
-  if (strcmp(s, layout_s)) { snprintf(layout_s, sizeof layout_s, "%s", s); bar_dirty_all(); }
+  if (strcmp(s, layout_s)) {
+    snprintf(layout_s, sizeof layout_s, "%s", s);
+    bar_dirty_all();
+    if (st_ready && *s) st_put("keyboard", s);
+  }
 }
 static void xkb_env(void);
 static void layouts_load(void) {
@@ -1242,7 +1248,13 @@ static void xkb_env(void) {
 /* Bluetooth encendido o apagado (BlueZ): se pregunta al iniciar y luego solo se escuchan sus cambios */
 static int bt_on = -1; /* -1: sin adaptador / sin BlueZ */
 int bar_bt(void) { return bt_on; }
-static void bt_set(int on) { if (on != bt_on) { bt_on = on; bar_dirty_all(); } }
+static char bt_path[96];
+static void bt_set(int on) {
+  if (on == bt_on) return;
+  bt_on = on;
+  bar_dirty_all();
+  if (st_ready && on >= 0) st_put("bluetooth", on ? "on" : "off");
+}
 static int bt_props(sd_bus_message *m) { /* a{sv} -> Powered, o -1 si no viene */
   int on = -1;
   if (sd_bus_message_enter_container(m, 'a', "{sv}") < 0) return -1;
@@ -1268,12 +1280,13 @@ static int bt_got(sd_bus_message *m, void *u, sd_bus_error *e) {
   int on = -1;
   if (sd_bus_message_is_method_error(m, NULL) || sd_bus_message_enter_container(m, 'a', "{oa{sa{sv}}}") < 0) { bt_set(-1); return 0; }
   while (on < 0 && sd_bus_message_enter_container(m, 'e', "oa{sa{sv}}") > 0) {
-    sd_bus_message_skip(m, "o");
+    const char *op = NULL;
+    sd_bus_message_read(m, "o", &op);
     sd_bus_message_enter_container(m, 'a', "{sa{sv}}");
     while (sd_bus_message_enter_container(m, 'e', "sa{sv}") > 0) {
       const char *ifc;
       sd_bus_message_read(m, "s", &ifc);
-      if (!strcmp(ifc, "org.bluez.Adapter1")) on = bt_props(m);
+      if (!strcmp(ifc, "org.bluez.Adapter1")) { on = bt_props(m); if (op) snprintf(bt_path, sizeof bt_path, "%s", op); }
       else sd_bus_message_skip(m, "a{sv}");
       sd_bus_message_exit_container(m);
     }
@@ -1355,10 +1368,87 @@ static void layout_menu(Surf *bar, int x, int w) { /* clic en el idioma: la list
   it[n++] = MI("Keyboard preferences", 100);
   menu_show(bar, x, w, it, n, layout_act, NULL, NULL);
 }
+/* ---------- recordar Wi-Fi, Bluetooth e idioma del teclado entre sesiones (~/.config/labwc/state) ---------- */
+#define NMS "org.freedesktop.NetworkManager"
+static bool st_get(const char *k, char *out, size_t n) {
+  char *p = path_join(G.cfg, "state"), *s = read_file(p, NULL);
+  free(p);
+  bool ok = false;
+  size_t kl = strlen(k);
+  for (char *l = s, *e; l && *l && !ok; l = e) {
+    e = l + strcspn(l, "\n");
+    if (!strncmp(l, k, kl) && l[kl] == '=') { snprintf(out, n, "%.*s", (int)(e - l - kl - 1), l + kl + 1); ok = true; }
+    if (*e) e++;
+  }
+  free(s);
+  return ok;
+}
+static void st_put(const char *k, const char *v) {
+  char cur[32];
+  if (st_get(k, cur, sizeof cur) && !strcmp(cur, v)) return;
+  char *p = path_join(G.cfg, "state"), *s = read_file(p, NULL), *tmp = path_join(G.cfg, ".state.tmp");
+  FILE *f = fopen(tmp, "we");
+  if (f) {
+    size_t kl = strlen(k);
+    for (char *l = s, *e; l && *l; l = e) {
+      e = l + strcspn(l, "\n");
+      if (!(!strncmp(l, k, kl) && l[kl] == '=') && e > l) fprintf(f, "%.*s\n", (int)(e - l), l);
+      if (*e) e++;
+    }
+    fprintf(f, "%s=%s\n", k, v);
+    fclose(f);
+    rename(tmp, p);
+  }
+  free(s); free(p); free(tmp);
+}
+static int wifi_changed(sd_bus_message *m, void *u, sd_bus_error *e) {
+  const char *ifc;
+  if (sd_bus_message_read(m, "s", &ifc) < 0 || strcmp(ifc, NMS) || sd_bus_message_enter_container(m, 'a', "{sv}") < 0) return 0;
+  while (sd_bus_message_enter_container(m, 'e', "sv") > 0) {
+    const char *k;
+    int b;
+    if (sd_bus_message_read(m, "s", &k) >= 0 && !strcmp(k, "WirelessEnabled") && sd_bus_message_read(m, "v", "b", &b) >= 0) {
+      if (st_ready) st_put("wifi", b ? "on" : "off");
+    } else sd_bus_message_skip(m, "v");
+    sd_bus_message_exit_container(m);
+  }
+  return 0;
+}
+static int st_restore(sd_event_source *src, uint64_t t, void *u) {
+  sd_event_source_unref(src);
+  char v[16];
+  int won = -1;
+  if (G.sys && sd_bus_get_property_trivial(G.sys, NMS, "/org/freedesktop/NetworkManager", NMS, "WirelessEnabled", NULL, 'b', &won) < 0) won = -1;
+  if (won >= 0 && !st_get("wifi", v, sizeof v)) st_put("wifi", won ? "on" : "off"); /* la primera vez: como esta ahora */
+  else if (won >= 0) {
+    int want = !strcmp(v, "on");
+    if (won != want)
+      sd_bus_call_method_async(G.sys, NULL, NMS, "/org/freedesktop/NetworkManager", "org.freedesktop.DBus.Properties", "Set", NULL, NULL,
+                               "ssv", NMS, "WirelessEnabled", "b", want);
+  }
+  if (bt_on >= 0 && !st_get("bluetooth", v, sizeof v)) st_put("bluetooth", bt_on ? "on" : "off");
+  else if (G.sys && bt_on >= 0 && bt_path[0]) {
+    int want = !strcmp(v, "on");
+    if (bt_on != want) {
+      if (want) { const char *a[] = {"rfkill", "unblock", "bluetooth", NULL}; char *o = run_out(a); free(o); }
+      sd_bus_set_property(G.sys, "org.bluez", bt_path, "org.bluez.Adapter1", "Powered", NULL, "b", want);
+    }
+  }
+  refresh_layout();
+  if (!st_get("keyboard", v, sizeof v)) { if (layout_s[0]) st_put("keyboard", layout_s); }
+  else {
+    layouts_load();
+    for (int i = 1; i < nlayouts; i++) if (!strcmp(layouts[i], v) && strcmp(layout_s, v)) { layout_pick(i); break; }
+  }
+  st_ready = true;
+  return 0;
+}
 void tasks_init(void) {
   wl_list_init(&wins);
   restore_mark(NULL);
   bt_watch();
+  if (G.sys) sd_bus_match_signal(G.sys, NULL, NMS, "/org/freedesktop/NetworkManager", "org.freedesktop.DBus.Properties", "PropertiesChanged", wifi_changed, NULL);
+  timer_after(2000, st_restore, NULL); /* BlueZ y NetworkManager ya respondieron */
   if (G.ftm) zwlr_foreign_toplevel_manager_v1_add_listener(G.ftm, &FTM_EV, NULL);
   layouts_load();
   const char *opt = getenv("XKB_DEFAULT_OPTIONS");
