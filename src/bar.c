@@ -751,6 +751,23 @@ static void t_done(void *d, struct zwlr_foreign_toplevel_handle_v1 *h) {
   if (w->chg || now - title_ms >= 2000) { w->chg = false; title_ms = now; bar_dirty_all(); return; }
   if (!title_t) title_t = timer_after(2000 - (now - title_ms), title_fire, NULL);
 }
+/* Thunar abierto por D-Bus (Propiedades, "mostrar en carpeta") se queda de fondo con --daemon (~50 MB):
+ * se cierra un rato despues de que no quede ninguna ventana suya. Sin auto-arranque: si no esta, no lo levanta */
+static sd_event_source *thunar_t;
+static bool is_thunar(Win *w) { return w->app_id && !strcasecmp(w->app_id, "thunar"); }
+static int thunar_fire(sd_event_source *s, uint64_t t, void *u) {
+  sd_event_source_unref(s);
+  thunar_t = NULL;
+  Win *w;
+  wl_list_for_each(w, &wins, link) if (is_thunar(w)) return 0;
+  sd_bus_message *m = NULL;
+  if (G.user && sd_bus_message_new_method_call(G.user, &m, "org.xfce.FileManager", "/org/xfce/FileManager", "org.xfce.Thunar", "Terminate") >= 0) {
+    sd_bus_message_set_auto_start(m, 0);
+    sd_bus_call_async(G.user, NULL, m, NULL, NULL, 0);
+    sd_bus_message_unref(m);
+  }
+  return 0;
+}
 static void t_closed(void *d, struct zwlr_foreign_toplevel_handle_v1 *h) {
   if (last_min == d) restore_mark(NULL);
   if (last_lost == d) last_lost = NULL;
@@ -765,7 +782,9 @@ static void t_closed(void *d, struct zwlr_foreign_toplevel_handle_v1 *h) {
   wl_list_remove(&w->link);
   nwins--;
   zwlr_foreign_toplevel_handle_v1_destroy(w->h);
+  bool th = is_thunar(w);
   free(w->title); free(w->app_id); free(w->icon); free(w->desk); free(w->name); free(w);
+  if (th) { if (thunar_t) sd_event_source_disable_unref(thunar_t); thunar_t = timer_after(15000, thunar_fire, NULL); }
   bar_dirty_all();
 }
 static void t_parent(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct zwlr_foreign_toplevel_handle_v1 *p) {}
