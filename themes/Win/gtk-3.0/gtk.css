@@ -72,20 +72,22 @@ headerbar .title { font-weight: normal; }
 headerbar .subtitle { opacity: .7; }
 headerbar button.titlebutton, .titlebar button.titlebutton {
   min-width: 46px; min-height: 30px; margin: 0 0 0 -6px; padding: 0; border: none; border-radius: 0;
-  background-color: transparent; background-repeat: no-repeat; background-position: center; box-shadow: none;
+  background-color: transparent; box-shadow: none;
 }
-button.titlebutton image { opacity: 0; } /* el dibujo va de fondo: lineas finas como Windows */
-button.titlebutton.minimize { background-image: url("assets/min.svg"); }
-button.titlebutton.maximize { background-image: url("assets/max.svg"); }
-.maximized button.titlebutton.maximize, .tiled button.titlebutton.maximize { background-image: url("assets/restore.svg"); }
-button.titlebutton.close { background-image: url("assets/close.svg"); }
-button.titlebutton.minimize:backdrop { background-image: url("assets/min-dim.svg"); }
-button.titlebutton.maximize:backdrop { background-image: url("assets/max-dim.svg"); }
-.maximized button.titlebutton.maximize:backdrop, .tiled button.titlebutton.maximize:backdrop { background-image: url("assets/restore-dim.svg"); }
-button.titlebutton.close:backdrop { background-image: url("assets/close-dim.svg"); }
+/* dibujo de los botones como Windows (lineas finas): se cambia el icono, no el fondo (Firefox repetia el fondo en mosaico) */
+button.titlebutton { background-image: none; }
+button.titlebutton.minimize image { -gtk-icon-source: url("assets/min.svg"); }
+button.titlebutton.maximize image { -gtk-icon-source: url("assets/max.svg"); }
+.maximized button.titlebutton.maximize image, .tiled button.titlebutton.maximize image { -gtk-icon-source: url("assets/restore.svg"); }
+button.titlebutton.close image { -gtk-icon-source: url("assets/close.svg"); }
+button.titlebutton.minimize:backdrop image { -gtk-icon-source: url("assets/min-dim.svg"); }
+button.titlebutton.maximize:backdrop image { -gtk-icon-source: url("assets/max-dim.svg"); }
+.maximized button.titlebutton.maximize:backdrop image, .tiled button.titlebutton.maximize:backdrop image { -gtk-icon-source: url("assets/restore-dim.svg"); }
+button.titlebutton.close:backdrop image { -gtk-icon-source: url("assets/close-dim.svg"); }
+button.titlebutton.close:hover image { -gtk-icon-source: url("assets/close.svg"); }
 button.titlebutton:hover { background-color: #3a3a3a; }
 button.titlebutton:active { background-color: #4d4d4d; }
-button.titlebutton.close:hover { background-color: #e81123; background-image: url("assets/close.svg"); }
+button.titlebutton.close:hover { background-color: #e81123; }
 button.titlebutton.close:active { background-color: #f1707a; }
 
 entry selection, text selection, label selection, entry selection:focus, text selection:focus, entry selection:backdrop, text selection:backdrop, label:backdrop selection, .view text selection:backdrop, textview text selection:backdrop, spinbutton:not(.vertical) selection:backdrop, row:backdrop:selected, .view:backdrop:selected, treeview.view:backdrop:selected, iconview:backdrop:selected, flowbox flowboxchild:backdrop:selected { background-color: @accent; color: #fff; }
