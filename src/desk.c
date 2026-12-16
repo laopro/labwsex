@@ -392,6 +392,30 @@ static void run_files(const char *arg) {
   spawn(v, -1);
   free(f);
 }
+/* Ejecutable con permiso (como Windows con un .exe/.bat): un script (#!) abre en una terminal que se queda
+ * abierta solo si fallo; un programa (ELF, AppImage) se ejecuta directo. Se mira el contenido y no solo el
+ * permiso: en discos NTFS/FAT todo tiene permiso de ejecucion */
+static bool run_exec(const char *p) {
+  struct stat st;
+  if (stat(p, &st) || !S_ISREG(st.st_mode) || access(p, X_OK)) return false;
+  unsigned char h[4] = {0};
+  int fd = open(p, O_RDONLY | O_CLOEXEC);
+  if (fd < 0) return false;
+  ssize_t n = read(fd, h, sizeof h);
+  close(fd);
+  bool script = n >= 2 && h[0] == '#' && h[1] == '!';
+  bool elf = n == 4 && !memcmp(h, "\x7f" "ELF", 4);
+  if (!script && !elf) return false;
+  if (script) {
+    const char *v[] = {"foot", "-T", p, "sh", "-c",
+      "cd \"$(dirname \"$1\")\" && \"$1\"; r=$?; [ $r = 0 ] || { printf '\\n[Termino con error %d. Enter para cerrar]' $r; read x; }", "sh", p, NULL};
+    spawn(v, -1);
+  } else {
+    const char *v[] = {"sh", "-c", "cd \"$(dirname \"$1\")\" && exec \"$1\"", "sh", p, NULL};
+    spawn(v, -1);
+  }
+  return true;
+}
 static void item_open(Item *t) {
   if (!t->file) { run_files("trash:///"); return; }
   char *p = item_path(t);
@@ -407,7 +431,7 @@ static void item_open(Item *t) {
     *d = 0;
     spawn_sh(cmd);
     free(cmd);
-  } else { const char *v[] = {"xdg-open", p, NULL}; spawn(v, -1); }
+  } else if (!run_exec(p)) { const char *v[] = {"xdg-open", p, NULL}; spawn(v, -1); }
   free(p);
 }
 static void trash_selected(void) {
