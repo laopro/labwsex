@@ -70,12 +70,8 @@ setk osd.window-switcher.style-classic.item.active.bg.color "#3a3a3a"
 setk osd.window-switcher.style-classic.item.active.border.color "#$accent"
 setk menu.items.active.bg.color "#414141"   # Windows 10: gris al pasar
 
-# ---- tema GTK "Win" (aspecto de Windows 10; solo en esta sesion): el color de acento ----
-gt=$HOME/.themes/Win/gtk-3.0
-if [ -f "$gt/gtk.css" ]; then
-  printf '@define-color accent #%s;\n@define-color accent_color #%s;\n@define-color accent_bg_color #%s;\n' "$accent" "$accent" "$accent" > "$gt/accent.css"
-  grep -q '^GTK_THEME=' "$env" || echo 'GTK_THEME=Win' >> "$env"
-fi
+# ---- apps GTK y Qt: sin tema propio, solo en modo oscuro (GTK_THEME=Adwaita:dark y QT_QPA_PLATFORMTHEME=xdgdesktopportal en environment) ----
+command -v gsettings >/dev/null && gsettings set org.gnome.desktop.interface color-scheme prefer-dark 2>/dev/null
 
 # ---- GTK: solo si no hay KDE (KDE comparte estos archivos y se deja como esta) ----
 if ! command -v plasmashell >/dev/null; then
@@ -86,13 +82,11 @@ if ! command -v plasmashell >/dev/null; then
     setgtk gtk-icon-theme-name "$icons"
     [ -n "$cursor" ] && setgtk gtk-cursor-theme-name "$cursor"
     setgtk gtk-cursor-theme-size "$csize"
-    setgtk gtk-decoration-layout "icon:minimize,maximize,close" # botones como Windows en apps con barra propia
   done
   if command -v gsettings >/dev/null; then
     gsettings set org.gnome.desktop.interface icon-theme "$icons" 2>/dev/null
     [ -n "$cursor" ] && gsettings set org.gnome.desktop.interface cursor-theme "$cursor" 2>/dev/null
     gsettings set org.gnome.desktop.interface cursor-size "$csize" 2>/dev/null
-    gsettings set org.gnome.desktop.wm.preferences button-layout 'icon:minimize,maximize,close' 2>/dev/null
   fi
 fi
 

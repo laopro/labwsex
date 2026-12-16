@@ -174,7 +174,7 @@ if [ -e "$CFG/labwc/environment" ]; then
     case $l in *=*) k=${l%%=*}; grep -q "^$k=" "$CFG/labwc/environment" || echo "$l" >> "$CFG/labwc/environment" ;; esac
   done < config/labwc/environment
 else put config/labwc/environment "$CFG/labwc/environment"; fi
-for f in themes/Win/openbox-3/* themes/Win/gtk-3.0/*.css themes/Win/gtk-3.0/assets/* themes/Win/gtk-4.0/*; do put "$f" "$HOME/.themes/Win/${f#themes/Win/}"; done
+for f in themes/Win/openbox-3/*; do put "$f" "$HOME/.themes/Win/${f#themes/Win/}"; done
 for f in applications/*.desktop; do put "$f" "$DATA/applications/${f##*/}"; done
 [ -d extras/icons ] && { mkdir -p "$HOME/.icons"; cp -rn extras/icons/. "$HOME/.icons/"; }
 # comando para actualizar: labwsex update
@@ -193,8 +193,9 @@ fi
 E="$CFG/labwc/environment"
 # cosas de KDE solo si KDE esta instalado
 command -v plasmashell >/dev/null || sed -i '/^XDG_MENU_PREFIX=plasma-$/d' "$E"
-# apps Qt: oscuras y con el acento, tomados del tema GTK "Win" (antes: el de KDE)
-sed -i 's/^QT_QPA_PLATFORMTHEME=kde$/QT_QPA_PLATFORMTHEME=gtk3/' "$E"
+# apps GTK y Qt sin personalizar, solo en modo oscuro (antes: tema GTK "Win" y Qt imitando a GTK)
+sed -i 's/^QT_QPA_PLATFORMTHEME=\(kde\|gtk3\)$/QT_QPA_PLATFORMTHEME=xdgdesktopportal/; s/^GTK_THEME=Win$/GTK_THEME=Adwaita:dark/' "$E"
+rm -rf "$HOME/.themes/Win/gtk-3.0" "$HOME/.themes/Win/gtk-4.0"
 # cursor que no existe -> el normal
 cur=$(sed -n 's/^XCURSOR_THEME=//p' "$E")
 if [ -n "$cur" ] && [ ! -d "$HOME/.icons/$cur" ] && [ ! -d "/usr/share/icons/$cur" ]; then sed -i '/^XCURSOR_THEME=/d' "$E"; fi
