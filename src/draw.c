@@ -3,6 +3,10 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <math.h>
+#include <setjmp.h>
+#include <stdio.h>
+#include <jpeglib.h>
+#include <dlfcn.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #define NANOSVG_IMPLEMENTATION
@@ -11,7 +15,7 @@
 #include "vendor/nanosvgrast.h"
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
-#define STBI_ONLY_JPEG
+#define STBI_ONLY_JPEG /* solo si falta libjpeg */
 #define STBI_ONLY_BMP
 #define STBI_ONLY_GIF
 #define STBI_NO_LINEAR
@@ -228,6 +232,7 @@ static pixman_image_t *scaled(pixman_image_t *src, int sw, int sh, int dw, int d
   return dst;
 }
 /* RGBA (sin premultiplicar) -> pixman ARGB premultiplicado, escalado a px x px centrado */
+static pixman_image_t *jpeg_icon(const char *path, const uint8_t *buf, size_t len, int px);
 static pixman_image_t *from_rgba(uint8_t *rgba, int w, int h, int px) {
   uint32_t *d = (uint32_t *)rgba;
   for (int i = 0; i < w * h; i++) {
@@ -268,6 +273,7 @@ static pixman_image_t *load_svg(const char *path, int px) {
 pixman_image_t *icon_load_file(const char *path, int px) {
   size_t n = strlen(path);
   if (n > 4 && !strcasecmp(path + n - 4, ".svg")) return load_svg(path, px);
+  if ((n > 4 && !strcasecmp(path + n - 4, ".jpg")) || (n > 5 && !strcasecmp(path + n - 5, ".jpeg"))) { pixman_image_t *j = jpeg_icon(path, NULL, 0, px); if (j) return j; }
   int w, h, ch;
   uint8_t *rgba = stbi_load(path, &w, &h, &ch, 4);
   if (!rgba) return NULL;
@@ -288,14 +294,91 @@ pixman_image_t *icon_from_argb(int w, int h, const uint8_t *data, bool be, int p
   free(rgba);
   return out;
 }
+/* JPEG con libjpeg-turbo: se decodifica ya reducido (1/2, 1/4, 1/8) a lo que pide la pantalla.
+ * Una foto 4K para una pantalla 1080p ocupa 4 veces menos memoria y CPU al abrirla. */
+struct jerr { struct jpeg_error_mgr m; jmp_buf jb; };
+static void jexit(j_common_ptr c) { longjmp(((struct jerr *)c->err)->jb, 1); }
+/* libjpeg se abre solo mientras decodifica y se suelta despues: no ocupa memoria el resto del tiempo */
+static struct {
+  typeof(jpeg_std_error) *std_error; typeof(jpeg_CreateDecompress) *create; typeof(jpeg_stdio_src) *stdio_src;
+  typeof(jpeg_mem_src) *mem_src; typeof(jpeg_read_header) *read_header; typeof(jpeg_start_decompress) *start;
+  typeof(jpeg_read_scanlines) *read_scanlines; typeof(jpeg_finish_decompress) *finish; typeof(jpeg_destroy_decompress) *destroy;
+} J;
+static uint32_t *load_jpeg_lib(const char *path, const uint8_t *buf, size_t len, int W, int H, int *pw, int *ph);
+static void *jpeg_open(void) {
+  void *h = dlopen(JPEG_LIB_VERSION >= 80 ? "libjpeg.so.8" : JPEG_LIB_VERSION >= 70 ? "libjpeg.so.7" : "libjpeg.so.62", RTLD_NOW | RTLD_LOCAL);
+  if (!h) return NULL;
+  void **f = (void **)&J;
+  const char *n[] = {"jpeg_std_error", "jpeg_CreateDecompress", "jpeg_stdio_src", "jpeg_mem_src", "jpeg_read_header",
+                     "jpeg_start_decompress", "jpeg_read_scanlines", "jpeg_finish_decompress", "jpeg_destroy_decompress"};
+  for (size_t i = 0; i < sizeof n / sizeof *n; i++)
+    if (!(f[i] = dlsym(h, n[i]))) { dlclose(h); return NULL; }
+  return h;
+}
+static uint32_t *load_jpeg_src(const char *path, const uint8_t *buf, size_t len, int W, int H, int *pw, int *ph) {
+  if (!path && (!buf || len < 4 || buf[0] != 0xff || buf[1] != 0xd8)) return NULL;
+  void *lib = jpeg_open();
+  if (!lib) return NULL;
+  uint32_t *r = load_jpeg_lib(path, buf, len, W, H, pw, ph);
+  dlclose(lib);
+  return r;
+}
+static uint32_t *load_jpeg_lib(const char *path, const uint8_t *buf, size_t len, int W, int H, int *pw, int *ph) {
+  FILE *f = path ? fopen(path, "rbe") : NULL;
+  if (path && !f) return NULL;
+  struct jpeg_decompress_struct c;
+  struct jerr e;
+  uint32_t *volatile px = NULL;
+  c.err = J.std_error(&e.m);
+  e.m.error_exit = jexit;
+  if (setjmp(e.jb)) { J.destroy(&c); if (f) fclose(f); free(px); return NULL; }
+  J.create(&c, JPEG_LIB_VERSION, sizeof c);
+  if (f) J.stdio_src(&c, f);
+  else J.mem_src(&c, buf, len);
+  if (J.read_header(&c, TRUE) != JPEG_HEADER_OK) longjmp(e.jb, 1);
+  double k = MAX((double)W / c.image_width, (double)H / c.image_height); /* cuanto se reduce para cubrir */
+  int den = 1;
+  while (den < 8 && k * den * 2 <= 1) den *= 2; /* sin quedar mas chica que la pantalla */
+  c.scale_num = 1; c.scale_denom = den;
+  c.out_color_space = JCS_EXT_BGRX; /* = x8r8g8b8 en memoria: directo para pixman */
+  c.dct_method = JDCT_ISLOW;
+  J.start(&c);
+  int w = c.output_width, h = c.output_height;
+  px = malloc((size_t)w * h * 4);
+  if (!px) longjmp(e.jb, 1);
+  while (c.output_scanline < c.output_height) {
+    JSAMPROW row = (JSAMPROW)(px + (size_t)c.output_scanline * w);
+    J.read_scanlines(&c, &row, 1);
+  }
+  J.finish(&c);
+  J.destroy(&c);
+  if (f) fclose(f);
+  *pw = w; *ph = h;
+  return px;
+}
+static uint32_t *load_jpeg(const char *path, int W, int H, int *pw, int *ph) { return load_jpeg_src(path, NULL, 0, W, H, pw, ph); }
+/* icono o miniatura JPEG: x8r8g8b8 -> los bytes RGBA que espera from_rgba */
+static pixman_image_t *jpeg_icon(const char *path, const uint8_t *buf, size_t len, int px) {
+  int w, h;
+  uint32_t *d = load_jpeg_src(path, buf, len, px, px, &w, &h);
+  if (!d) return NULL;
+  uint8_t *b = (uint8_t *)d;
+  for (int i = 0; i < w * h; i++) { uint32_t v = d[i]; b[i * 4] = v >> 16; b[i * 4 + 1] = v >> 8; b[i * 4 + 2] = v; b[i * 4 + 3] = 255; }
+  pixman_image_t *out = from_rgba(b, w, h, px);
+  free(d);
+  return out;
+}
 bool image_cover(const char *path, pixman_image_t *dst) {
   int w, h, ch, W = pixman_image_get_width(dst), H = pixman_image_get_height(dst);
-  uint8_t *rgb = stbi_load(path, &w, &h, &ch, 4);
-  if (!rgb) return false;
-  uint32_t *d = (uint32_t *)rgb;
-  for (int i = 0; i < w * h; i++) {
-    uint8_t *p = rgb + i * 4;
-    d[i] = 0xff000000u | p[0] << 16 | p[1] << 8 | p[2];
+  uint32_t *d = load_jpeg(path, W, H, &w, &h);
+  if (!d) {
+    uint8_t *rgb = stbi_load(path, &w, &h, &ch, 4);
+    if (!rgb) return false;
+    d = (uint32_t *)rgb;
+    for (int i = 0; i < w * h; i++) {
+      uint8_t *p = rgb + i * 4;
+      d[i] = 0xff000000u | p[0] << 16 | p[1] << 8 | p[2];
+    }
   }
   pixman_image_t *src = pixman_image_create_bits(PIXMAN_x8r8g8b8, w, h, d, w * 4);
   double k = MAX((double)W / w, (double)H / h); /* cubrir la pantalla recortando */
@@ -312,7 +395,7 @@ bool image_cover(const char *path, pixman_image_t *dst) {
   int ox = (int)((w * k - W) / 2), oy = (int)((h * k - H) / 2);
   pixman_image_composite32(PIXMAN_OP_SRC, src, NULL, dst, ox, oy, 0, 0, 0, 0, W, H);
   pixman_image_unref(src);
-  stbi_image_free(rgb);
+  free(d); /* stbi_image_free es free */
   return true;
 }
 void icon_draw(Ctx *c, pixman_image_t *img, int x, int y, int size) {
@@ -654,6 +737,50 @@ static char *desktop_file(const char *id) {
 }
 typedef struct DCache { struct DCache *next; char *id, *file; } DCache;
 static DCache *dcache;
+/* lector unico de archivos .desktop (menu Inicio, iconos del escritorio, "Abrir con"): solo [Desktop Entry];
+ * el nombre ya viene traducido (Name[es_MX], luego Name[es], luego Name) */
+bool dentry_read(const char *path, const char *lang, const char *lang2, DEntry *e) {
+  memset(e, 0, sizeof *e);
+  FILE *f = fopen(path, "re");
+  if (!f) return false;
+  char line[1024], *name = NULL, *l1 = NULL, *l2 = NULL, lk[48];
+  bool in = false;
+  while (fgets(line, sizeof line, f)) {
+    line[strcspn(line, "\r\n")] = 0;
+    if (line[0] == '[') { if (in) break; in = !strcmp(line, "[Desktop Entry]"); continue; }
+    char *eq = in ? strchr(line, '=') : NULL;
+    if (!eq) continue;
+    *eq = 0;
+    char *k = line, *v = eq + 1, **dst = NULL;
+    while (*v == ' ') v++;
+    for (char *t = eq - 1; t >= k && *t == ' '; t--) *t = 0;
+    if (!strcmp(k, "Name")) dst = &name;
+    else if (lang && *lang && (snprintf(lk, sizeof lk, "Name[%s]", lang), !strcmp(k, lk))) dst = &l1;
+    else if (lang2 && *lang2 && (snprintf(lk, sizeof lk, "Name[%s]", lang2), !strcmp(k, lk))) dst = &l2;
+    else if (!strcmp(k, "GenericName")) dst = &e->generic;
+    else if (!strcmp(k, "Exec")) dst = &e->exec;
+    else if (!strcmp(k, "Icon")) dst = &e->icon;
+    else if (!strcmp(k, "Keywords")) dst = &e->keywords;
+    else if (!strcmp(k, "OnlyShowIn")) dst = &e->only;
+    else if (!strcmp(k, "NotShowIn")) dst = &e->not;
+    else if (!strcmp(k, "URL")) dst = &e->url;
+    else if (!strcmp(k, "Type")) { e->app = !strcmp(v, "Application"); e->link = !strcmp(v, "Link"); }
+    else if (!strcmp(k, "NoDisplay")) e->nodisplay = !strcmp(v, "true");
+    else if (!strcmp(k, "Hidden")) e->hidden = !strcmp(v, "true");
+    else if (!strcmp(k, "Terminal")) e->term = !strcmp(v, "true");
+    if (dst) { free(*dst); *dst = strdup(v); }
+  }
+  fclose(f);
+  e->name = l1 ? l1 : l2 ? l2 : name;
+  if (e->name != l1) free(l1);
+  if (e->name != l2) free(l2);
+  if (e->name != name) free(name);
+  return true;
+}
+void dentry_free(DEntry *e) {
+  free(e->name); free(e->generic); free(e->exec); free(e->icon); free(e->keywords); free(e->only); free(e->not); free(e->url);
+  memset(e, 0, sizeof *e);
+}
 char *desktop_lookup(const char *app_id, const char *key) {
   if (!app_id || !*app_id) return NULL;
   DCache *c;
@@ -680,6 +807,8 @@ char *desktop_lookup(const char *app_id, const char *key) {
 pixman_image_t *icon_from_memory(const uint8_t *buf, size_t len, int px) {
   int w, h, ch;
   if (!buf || !len) return NULL;
+  pixman_image_t *j = jpeg_icon(NULL, buf, len, px);
+  if (j) return j;
   uint8_t *rgba = stbi_load_from_memory(buf, (int)len, &w, &h, &ch, 4);
   if (!rgba) return NULL;
   pixman_image_t *img = from_rgba(rgba, w, h, px);

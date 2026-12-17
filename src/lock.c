@@ -35,7 +35,7 @@ static struct {
 /* el mismo menu que Alt+F4, sin Bloquear ni Cerrar sesion */
 typedef struct { const char *label, *icon, *act; } Act;
 static const Act ACTS[] = {
-    {"Suspend", "system-suspend", "suspend"},
+    {"Sleep", "system-suspend", "suspend"},
     {"Hibernate", "system-hibernate", "hibernate"},
     {"Restart", "system-reboot", "reboot"},
     {"Shut down", "system-shutdown", "poweroff"},
@@ -49,6 +49,11 @@ static uint64_t now_ms(void) {
   return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 static char *marker(void) { return path_join(G.rt, "labwc-locked"); }
+/* solo redibujar lo que cambia: escribir no repinta toda la pantalla */
+struct Geo;
+static void geo(Surf *f, struct Geo *g);
+static void dirty_box(void);
+static void dirty_hit(Surf *f, int h);
 static void dirty_all(void) {
   for (int i = 0; i < K.n; i++) surf_dirty(&K.ls[i]->s);
 }
@@ -63,8 +68,10 @@ static char *first_line(const char *file) {
 }
 static void make_bg(LS *l, int W, int H) {
   if (l->bg) pixman_image_unref(l->bg);
-  l->bg = pixman_image_create_bits(PIXMAN_x8r8g8b8, W, H, NULL, W * 4);
+  bool half = G.rgb565; /* 16 bits con tramado, como el fondo del escritorio: la mitad de memoria */
+  l->bg = pixman_image_create_bits(half ? PIXMAN_r5g6b5 : PIXMAN_x8r8g8b8, W, H, NULL, half ? (W * 2 + 3) & ~3 : W * 4);
   if (!l->bg) return;
+  if (half) pixman_image_set_dither(l->bg, PIXMAN_DITHER_ORDERED_BLUE_NOISE_64);
   char *bg = first_line("lockscreen");
   if (!bg || !*bg || !strcmp(bg, "desktop")) { free(bg); bg = first_line("wallpaper"); }
   uint32_t col = 0xff1f2228;
@@ -78,10 +85,10 @@ static void make_bg(LS *l, int W, int H) {
 }
 
 /* ---------- medidas (las usan dibujo y clics) ---------- */
-typedef struct { int av, at, bx, by, bw, bh, px, py, ps, mx, my, mw, mh, lx, lw; } Geo;
+typedef struct Geo { int av, at, bx, by, bw, bh, px, py, ps, mx, my, mw, mh, lx, lw; } Geo;
 #define ROW_H 40
 #define TITLE_H 44
-static void geo(Surf *f, Geo *g) {
+static void geo(Surf *f, struct Geo *g) {
   g->av = 192;
   g->at = f->h / 2 - 210;
   g->bw = 300; g->bh = 36;
@@ -96,6 +103,22 @@ static void geo(Surf *f, Geo *g) {
   g->mh = TITLE_H + nrows * ROW_H + 8;
   g->mx = (f->w - g->mw) / 2;
   g->my = (f->h - g->mh) / 2;
+}
+static void dirty_box(void) { /* caja de la contrasena, "Welcome" y el aviso de abajo */
+  for (int i = 0; i < K.n; i++) {
+    Surf *f = &K.ls[i]->s;
+    Geo g;
+    geo(f, &g);
+    surf_dirty_rect(f, f->w / 2 - 260, g.by - 2, 520, g.bh + 48);
+  }
+}
+static void dirty_hit(Surf *f, int h) {
+  Geo g;
+  geo(f, &g);
+  if (h == H_POWER) surf_dirty_rect(f, g.px, g.py, g.ps, g.ps);
+  else if (h == H_LANG) surf_dirty_rect(f, g.lx, g.py, g.lw, g.ps);
+  else if (h == H_GO || h == H_BOX) surf_dirty_rect(f, g.bx, g.by, g.bw, g.bh);
+  else if (h >= H_MENU) surf_dirty_rect(f, g.mx, g.my, g.mw, g.mh);
 }
 static bool in(int x, int y, int rx, int ry, int rw, int rh) { return x >= rx && y >= ry && x < rx + rw && y < ry + rh; }
 static int hit(Surf *f, int x, int y) {
@@ -239,7 +262,7 @@ static void auth_done(int st, void *u) {
   K.busy = false;
   if (WIFEXITED(st) && WEXITSTATUS(st) == 0) { teardown(true); return; }
   K.wrong = true;
-  dirty_all();
+  dirty_box();
 }
 static void submit(void) {
   if (K.busy || !K.pwn) return;
@@ -263,7 +286,7 @@ static void submit(void) {
   K.pwn = 0;
   if (p < 0) { K.busy = false; K.wrong = true; }
   else wait_child(p, auth_done, NULL);
-  dirty_all();
+  dirty_box();
 }
 
 /* tras un minuto sin tocar nada vuelve la hora (como Windows) */
@@ -319,10 +342,10 @@ static void l_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
 }
 static void l_motion(Surf *f, int x, int y) {
   int h = hit(f, x, y);
-  if (h != K.hover) { K.hover = h; surf_dirty(f); }
+  if (h != K.hover) { dirty_hit(f, K.hover); dirty_hit(f, h); K.hover = h; }
 }
 static void l_leave(Surf *f) {
-  if (K.hover != H_NONE) { K.hover = H_NONE; surf_dirty(f); }
+  if (K.hover != H_NONE) { dirty_hit(f, K.hover); K.hover = H_NONE; }
 }
 static void pw_add(const char *u) {
   size_t l = strlen(u);
@@ -331,7 +354,7 @@ static void pw_add(const char *u) {
 void lock_key(uint32_t sym, const char *u) {
   if (!K.active) return;
   touched();
-  bar_layout_changed(); /* bloqueado, Win+Espacio no avisa a la barra: mirar el idioma con cada tecla */
+  if (sym >= XKB_KEY_ISO_Lock && sym <= XKB_KEY_ISO_Last_Group_Lock) bar_layout_changed(); /* Win+Espacio: bloqueado no avisa a la barra */
   bool text = (unsigned char)u[0] >= 0x20 && u[0] != 0x7f && !kb_ctrl();
   if (sym == XKB_KEY_XF86PowerOff) { power_key(); return; } /* lo que diga Settings > Power */
   if (K.view == V_CLOCK) {
@@ -346,6 +369,8 @@ void lock_key(uint32_t sym, const char *u) {
     else if (sym == XKB_KEY_Down || sym == XKB_KEY_Tab) K.sel = (K.sel + 1) % nrows;
     else if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) run(K.sel);
     K.hover = H_NONE;
+    dirty_all();
+    return;
   } else if (sym == XKB_KEY_Escape) { if (K.pwn || K.wrong) { explicit_bzero(K.pw, sizeof K.pw); K.pwn = 0; K.wrong = false; } else to_clock(); }
   else if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) submit();
   else if (sym == XKB_KEY_BackSpace) {
@@ -354,7 +379,7 @@ void lock_key(uint32_t sym, const char *u) {
     K.pw[K.pwn] = 0;
   } else if (kb_ctrl() && (sym == XKB_KEY_u || sym == XKB_KEY_U)) { explicit_bzero(K.pw, sizeof K.pw); K.pwn = 0; }
   else if (text) { pw_add(u); K.wrong = false; }
-  dirty_all();
+  if (K.view == V_LOGIN) dirty_box();
 }
 void lock_power_menu(void) {
   if (!K.active || K.busy) return;
@@ -364,11 +389,15 @@ void lock_power_menu(void) {
   K.hover = H_NONE;
   dirty_all();
 }
-void lock_dirty(void) {
-  if (K.active) dirty_all();
+void lock_dirty(void) { /* cambio el idioma */
+  for (int i = 0; i < K.n; i++) dirty_hit(&K.ls[i]->s, H_LANG);
 }
-void lock_tick(void) {
-  if (K.active && K.view == V_CLOCK) dirty_all();
+void lock_tick(void) { /* la hora: solo la esquina de abajo a la izquierda */
+  if (!K.active || K.view != V_CLOCK) return;
+  for (int i = 0; i < K.n; i++) {
+    Surf *f = &K.ls[i]->s;
+    surf_dirty_rect(f, 0, f->h / 2, f->w * 2 / 3, f->h - f->h / 2);
+  }
 }
 
 /* ---------- bloquear ---------- */
@@ -398,6 +427,7 @@ static void add_surfaces(void) {
     l->s.motion = l_motion;
     l->s.leave = l_leave;
     l->s.opaque = true;
+    l->s.rgb565 = true;
     surf_lock(&l->s, o, K.lk);
     K.ls[K.n++] = l;
   }

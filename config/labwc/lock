@@ -4,7 +4,7 @@
 # oscurecido segun "Lock screen dimming". La copia oscura se guarda en ~/.cache y se rehace si cambia algo.
 d=${0%/*}
 # la pantalla propia (hora, fecha y boton de apagar como Windows 10) la dibuja labwc-shell; swaylock solo si no esta
-if [ "$1" != swaylock ] && pgrep -x labwc-shell >/dev/null; then exec "$d/panel" lock; fi
+[ "$1" != swaylock ] && "$d/bin/labwc-msg" lock && exit 0
 bg=$(cat "$d/lockscreen" 2>/dev/null)
 case $bg in ''|desktop) bg=$(cat "$d/wallpaper" 2>/dev/null) ;; esac
 dim=$(awk -F= '/^\[/{s=$0} s=="[lock]" && $1=="dim"{print $2; exit}' "$d/settings.ini" 2>/dev/null); dim=${dim:-40}

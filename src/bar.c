@@ -1125,7 +1125,8 @@ static void volume_step(int dir) {
   const char *a[] = {"wpctl", "set-volume", "-l", "1", "@DEFAULT_AUDIO_SINK@", dir > 0 ? "5%+" : "5%-", NULL};
   capture(a, vol_changed, NULL);
 }
-static void brightness_step(int dir) {
+static int brightness_step(int dir) {
+  int pct = -1;
   DIR *d = opendir("/sys/class/backlight");
   struct dirent *e;
   while (d && (e = readdir(d))) {
@@ -1140,11 +1141,44 @@ static void brightness_step(int dir) {
       long v = CLAMP(cur + dir * step, 1, max);
       sd_bus_call_method_async(G.sys, NULL, "org.freedesktop.login1", "/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session",
                                "SetBrightness", NULL, NULL, "ssu", "backlight", e->d_name, (uint32_t)v);
+      pct = (int)((v * 100 + max / 2) / max);
     }
     free(m); free(c);
     break;
   }
   if (d) closedir(d);
+  return pct;
+}
+/* teclas de volumen, microfono y brillo ("osd vol up"...): antes un script abria sh, wpctl (2-3 veces), awk y
+ * notify-send en cada tecla; ahora solo wpctl para cambiar y leer, y el indicador lo dibuja la barra */
+static void osd_got(const char *out, int st, void *mic) {
+  const char *v = strstr(out, "Volume: ");
+  if (!v) return;
+  int pct = (int)(atof(v + 8) * 100 + .5);
+  bool muted = strstr(out, "MUTED") != NULL;
+  if (mic) { notify_osd(muted ? "microphone-sensitivity-muted" : "audio-input-microphone", muted ? "Microphone off" : "Microphone on", -1); return; }
+  bar_set_volume(pct, muted);
+  char t[32];
+  snprintf(t, sizeof t, "Volume %d%%", pct);
+  notify_osd(muted ? "audio-volume-muted" : "audio-volume-high", muted ? "Muted" : t, pct);
+}
+static void osd_set(const char *out, int st, void *mic) {
+  const char *a[] = {"wpctl", "get-volume", mic ? "@DEFAULT_AUDIO_SOURCE@" : "@DEFAULT_AUDIO_SINK@", NULL};
+  capture(a, osd_got, mic);
+}
+void bar_osd(const char *w) {
+  if (!strcmp(w, "bright up") || !strcmp(w, "bright down")) {
+    int p = brightness_step(!strcmp(w, "bright up") ? 1 : -1);
+    if (p >= 0) { char t[32]; snprintf(t, sizeof t, "Brightness %d%%", p); notify_osd("display-brightness", t, p); }
+    return;
+  }
+  if (!strcmp(w, "mic")) { const char *a[] = {"wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle", NULL}; capture(a, osd_set, (void *)1); return; }
+  if (!strcmp(w, "vol mute")) { const char *a[] = {"wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle", NULL}; capture(a, osd_set, NULL); return; }
+  bool up = !strcmp(w, "vol up");
+  if (!up && strcmp(w, "vol down")) return;
+  if (up && !strcmp(vol_s, "Muted")) { const char *a[] = {"wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0", NULL}; spawn(a, -1); }
+  const char *a[] = {"wpctl", "set-volume", "-l", "1", "@DEFAULT_AUDIO_SINK@", up ? "5%+" : "5%-", NULL};
+  capture(a, osd_set, NULL);
 }
 static void refresh_layout(void) {
   bool second = false;
@@ -1463,7 +1497,7 @@ void tasks_init(void) {
   layouts_load();
   const char *opt = getenv("XKB_DEFAULT_OPTIONS");
   char *p_rc = path_join(G.cfg, "rc.xml"), *rc = read_file(p_rc, NULL);
-  layout_told = opt && strstr(opt, "grp:win_space_toggle") && rc && strstr(rc, "panel layout");
+  layout_told = opt && strstr(opt, "grp:win_space_toggle") && rc && (strstr(rc, "panel layout") || strstr(rc, "labwc-msg layout"));
   free(rc);
   free(p_rc);
   DIR *d = opendir("/sys/class/leds");

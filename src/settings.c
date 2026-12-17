@@ -469,10 +469,10 @@ static void power_page(GtkWidget *b) {
   gboolean hib = logind_yes("CanHibernate");
   section(b, "Power button");
   if (hib)
-    combo(b, "When I press the power button", NULL, "power", "button", "menu", FALSE, "menu", "Show the shut down menu", "suspend", "Sleep",
+    combo(b, "When I press the power button", NULL, "power", "button", "menu", FALSE, "menu", "Ask me", "suspend", "Sleep",
           "hibernate", "Hibernate", "poweroff", "Shut down", "lock", "Lock", "nothing", "Do nothing", NULL);
   else
-    combo(b, "When I press the power button", NULL, "power", "button", "menu", FALSE, "menu", "Show the shut down menu", "suspend", "Sleep",
+    combo(b, "When I press the power button", NULL, "power", "button", "menu", FALSE, "menu", "Ask me", "suspend", "Sleep",
           "poweroff", "Shut down", "lock", "Lock", "nothing", "Do nothing", NULL);
   if (has_battery()) {
     section(b, "Battery");
@@ -869,7 +869,8 @@ static void display_page(GtkWidget *box) {
       char *id = g_strdup_printf("%dx%d@%s", w, h, g_ascii_formatd(rs, sizeof rs, "%.6f", r));
       if (!w || g_hash_table_contains(seen, id)) { g_free(id); continue; }
       gboolean pref = json_object_get_boolean_member_with_default(x, "preferred", FALSE);
-      char *lab = g_strdup_printf("%d × %d, %.0f Hz%s", w, h, r, pref ? " (recommended)" : "");
+      char *lab = r >= 1 ? g_strdup_printf("%d × %d, %.0f Hz%s", w, h, r, pref ? " (recommended)" : "")
+                         : g_strdup_printf("%d × %d%s", w, h, pref ? " (recommended)" : ""); /* sin frecuencia conocida */
       gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(m->mc), id, lab);
       g_free(lab);
       if (json_object_get_boolean_member_with_default(x, "current", FALSE)) { g_free(m->mode); m->mode = g_strdup(id); }

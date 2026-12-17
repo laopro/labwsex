@@ -221,58 +221,88 @@ static void buf_free(Buf *b) {
   if (b->data) munmap(b->data, b->size);
   memset(b, 0, sizeof *b);
 }
-static bool buf_alloc(Buf *b, int w, int h) {
+static bool buf_alloc(Buf *b, int w, int h, bool half) {
   buf_free(b);
-  size_t size = (size_t)w * h * 4;
+  int stride = half ? (w * 2 + 3) & ~3 : w * 4;
+  size_t size = (size_t)stride * h;
   int fd = memfd_create("labwc-shell", MFD_CLOEXEC);
   if (fd < 0 || ftruncate(fd, size) < 0) { if (fd >= 0) close(fd); return false; }
   b->data = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
   if (b->data == MAP_FAILED) { b->data = NULL; close(fd); return false; }
   struct wl_shm_pool *pool = wl_shm_create_pool(G.shm, fd, size);
-  b->b = wl_shm_pool_create_buffer(pool, 0, w, h, w * 4, WL_SHM_FORMAT_ARGB8888);
+  b->b = wl_shm_pool_create_buffer(pool, 0, w, h, stride, half ? WL_SHM_FORMAT_RGB565 : WL_SHM_FORMAT_ARGB8888);
   wl_shm_pool_destroy(pool);
   close(fd);
   wl_buffer_add_listener(b->b, &BUF_EV, b);
-  b->size = size; b->w = w; b->h = h;
-  b->img = pixman_image_create_bits_no_clear(PIXMAN_a8r8g8b8, w, h, b->data, w * 4);
+  b->size = size; b->w = w; b->h = h; b->stride = stride;
+  b->img = pixman_image_create_bits_no_clear(half ? PIXMAN_r5g6b5 : PIXMAN_a8r8g8b8, w, h, b->data, stride);
+  if (half) pixman_image_set_dither(b->img, PIXMAN_DITHER_ORDERED_BLUE_NOISE_64);
   return true;
+}
+static uint32_t tile_hash(const uint8_t *px, int stride, int bpp, int W, int H, int tx, int ty) {
+  uint32_t h = 2166136261u;
+  int x0 = tx * 64 * bpp, x1 = MIN(W, tx * 64 + 64) * bpp;
+  for (int y = ty * 64; y < MIN(H, ty * 64 + 64); y++) {
+    const uint8_t *r = px + (size_t)y * stride;
+    for (int x = x0; x + 4 <= x1; x += 4) h = (h ^ *(const uint32_t *)(r + x)) * 16777619u;
+    if (x1 & 3) h = (h ^ *(const uint16_t *)(r + x1 - 2)) * 16777619u;
+  }
+  return h;
 }
 static void surf_render(Surf *f) {
   if (!f->configured || !f->paint || !f->w || !f->h) return;
   int W = f->w * f->scale, H = f->h * f->scale;
   Buf *b = !f->buf[0].busy ? &f->buf[0] : !f->buf[1].busy ? &f->buf[1] : NULL;
   if (!b) return; /* ambos en uso: se dibuja al liberarse uno */
-  if (b->w != W || b->h != H) {
-    if (!buf_alloc(b, W, H)) return;
+  int bi = b - f->buf, oi = !bi;
+  bool fresh = false;
+  bool half = f->rgb565 && G.rgb565;
+  if (b->w != W || b->h != H || (b->stride == W * 4) == half) {
+    if (!buf_alloc(b, W, H, half)) return;
+    fresh = true;
     /* el otro buffer tiene el tamano viejo: liberarlo si no lo usa el compositor */
-    Buf *o = b == &f->buf[0] ? &f->buf[1] : &f->buf[0];
+    Buf *o = &f->buf[oi];
     if (!o->busy) buf_free(o);
   }
-  pixman_color_t clear = {0};
-  pixman_image_t *src = pixman_image_create_solid_fill(&clear);
-  pixman_image_composite32(PIXMAN_OP_SRC, src, NULL, b->img, 0, 0, 0, 0, 0, 0, W, H);
-  pixman_image_unref(src);
-  Ctx c = {b->img, f->scale};
-  f->paint(f, &c);
-  f->dirty = false;
-  /* Ahorro de bateria: comparar con el dibujo anterior por cuadros de 64 px. Si nada cambio no se manda nada
-   * (labwc ni se entera); si cambio un pedazo, solo ese se sube a la GPU. */
-  int ntx = (W + 63) / 64, nty = (H + 63) / 64, x0 = ntx, y0 = nty, x1 = -1, y1 = -1;
-  bool full = f->force || !f->tiles || f->ntx != ntx || f->nty != nty;
-  if (!f->tiles || f->ntx != ntx || f->nty != nty) {
+  int ntx = (W + 63) / 64, nty = (H + 63) / 64;
+  bool newtiles = !f->tiles || f->ntx != ntx || f->nty != nty;
+  if (newtiles) {
     free(f->tiles);
     f->tiles = calloc((size_t)ntx * nty, sizeof *f->tiles);
     f->ntx = ntx; f->nty = nty;
   }
-  const uint32_t *px = b->data;
-  for (int ty = 0; ty < nty && f->tiles; ty++)
-    for (int tx = 0; tx < ntx; tx++) {
-      uint32_t h = 2166136261u;
-      for (int y = ty * 64; y < MIN(H, ty * 64 + 64); y++) {
-        const uint32_t *r = px + (size_t)y * W;
-        for (int x = tx * 64; x < MIN(W, tx * 64 + 64); x++) h = (h ^ r[x]) * 16777619u;
-      }
-      uint32_t *t = &f->tiles[ty * ntx + tx];
+  /* Solo lo que cambio (surf_dirty_rect): se recorta el dibujo a ese rectangulo. Si no se sabe, todo. */
+  int *d = f->dmg[bi];
+  bool part = !fresh && !f->force && !f->dfull[bi] && d[2] > d[0] && d[3] > d[1] && !newtiles;
+  int S = f->scale, cx = 0, cy = 0, cw = W, ch = H;
+  if (part) {
+    cx = MAX(0, d[0] * S); cy = MAX(0, d[1] * S);
+    cw = MIN(W, d[2] * S) - cx; ch = MIN(H, d[3] * S) - cy;
+    if (cw <= 0 || ch <= 0) { f->dirty = false; memset(d, 0, sizeof f->dmg[bi]); return; }
+    pixman_region32_t r;
+    pixman_region32_init_rect(&r, cx, cy, cw, ch);
+    pixman_image_set_clip_region32(b->img, &r);
+    pixman_region32_fini(&r);
+  }
+  pixman_color_t clear = {0};
+  pixman_image_t *src = pixman_image_create_solid_fill(&clear);
+  pixman_image_composite32(PIXMAN_OP_SRC, src, NULL, b->img, 0, 0, 0, 0, cx, cy, cw, ch);
+  pixman_image_unref(src);
+  Ctx c = {b->img, f->scale};
+  f->paint(f, &c);
+  if (part) pixman_image_set_clip_region32(b->img, NULL);
+  f->dirty = false;
+  memset(d, 0, sizeof f->dmg[bi]);
+  f->dfull[bi] = false;
+  /* Ahorro de bateria: comparar con el dibujo anterior por cuadros de 64 px (solo los de la zona dibujada).
+   * Si nada cambio no se manda nada (labwc ni se entera); si cambio un pedazo, solo ese se sube a la GPU. */
+  int tx0 = cx / 64, ty0 = cy / 64, tx1 = (cx + cw - 1) / 64, ty1 = (cy + ch - 1) / 64;
+  int x0 = ntx, y0 = nty, x1 = -1, y1 = -1;
+  bool full = f->force || newtiles;
+  const uint8_t *px = b->data;
+  for (int ty = ty0; ty <= ty1 && f->tiles; ty++)
+    for (int tx = tx0; tx <= tx1; tx++) {
+      uint32_t h = tile_hash(px, b->stride, half ? 2 : 4, W, H, tx, ty), *t = &f->tiles[ty * ntx + tx];
       if (*t != h) { *t = h; x0 = MIN(x0, tx); x1 = MAX(x1, tx); y0 = MIN(y0, ty); y1 = MAX(y1, ty); }
     }
   f->force = false;
@@ -284,7 +314,17 @@ static void surf_render(Surf *f) {
   wl_surface_commit(f->s);
   b->busy = true;
 }
-void surf_dirty(Surf *f) { f->dirty = true; }
+void surf_dirty(Surf *f) { f->dirty = true; f->dfull[0] = f->dfull[1] = true; }
+void surf_dirty_rect(Surf *f, int x, int y, int w, int h) {
+  if (w <= 0 || h <= 0) return;
+  f->dirty = true;
+  for (int i = 0; i < 2; i++) {
+    if (f->dfull[i]) continue;
+    int *d = f->dmg[i];
+    if (d[2] <= d[0] || d[3] <= d[1]) { d[0] = x; d[1] = y; d[2] = x + w; d[3] = y + h; }
+    else { d[0] = MIN(d[0], x); d[1] = MIN(d[1], y); d[2] = MAX(d[2], x + w); d[3] = MAX(d[3], y + h); }
+  }
+}
 
 /* ---------- superficies ---------- */
 static void ls_configure(void *d, struct zwlr_layer_surface_v1 *ls, uint32_t serial, uint32_t w, uint32_t h) {
@@ -295,7 +335,7 @@ static void ls_configure(void *d, struct zwlr_layer_surface_v1 *ls, uint32_t ser
   if (h) f->h = h;
   f->configured = true;
   if (f->on_configure) { if (changed) f->on_configure(f); else wl_surface_commit(f->s); }
-  else { if (changed && f->on_resize) f->on_resize(f); f->dirty = true; f->force = true; }
+  else { if (changed && f->on_resize) f->on_resize(f); surf_dirty(f); f->force = true; }
 }
 static void ls_closed(void *d, struct zwlr_layer_surface_v1 *ls) {
   Surf *f = d;
@@ -311,7 +351,7 @@ static void s_enter(void *d, struct wl_surface *s, struct wl_output *wo) {
   Output *o;
   wl_list_for_each(o, &G.outputs, link) if (o->wl == wo) {
     f->out = o;
-    if (f->scale != o->scale) { f->scale = o->scale; f->dirty = true; f->force = true; }
+    if (f->scale != o->scale) { f->scale = o->scale; surf_dirty(f); f->force = true; }
   }
 }
 static void s_leave(void *d, struct wl_surface *s, struct wl_output *wo) {}
@@ -328,7 +368,7 @@ void surf_plain(Surf *f, int w, int h) {
   f->scale = out_scale(f->out);
   f->s = wl_compositor_create_surface(G.comp);
   wl_surface_add_listener(f->s, &SURF_EV, f);
-  f->w = w; f->h = h; f->configured = true; f->dirty = true; f->force = true;
+  f->w = w; f->h = h; f->configured = true; surf_dirty(f); f->force = true;
   wl_list_remove(&f->link);
   wl_list_insert(&G.surfs, &f->link);
 }
@@ -352,7 +392,7 @@ static void lks_configure(void *d, struct ext_session_lock_surface_v1 *l, uint32
   ext_session_lock_surface_v1_ack_configure(l, serial);
   if (w) f->w = w;
   if (h) f->h = h;
-  f->configured = true; f->dirty = true; f->force = true;
+  f->configured = true; surf_dirty(f); f->force = true;
 }
 static const struct ext_session_lock_surface_v1_listener LKS_EV = {lks_configure};
 void surf_lock(Surf *f, Output *o, struct ext_session_lock_v1 *lk) {
@@ -377,7 +417,7 @@ static void xs_configure(void *d, struct xdg_surface *xs, uint32_t serial) {
   Surf *f = d;
   xdg_surface_ack_configure(xs, serial);
   f->configured = true;
-  f->dirty = true;
+  surf_dirty(f);
   f->force = true;
 }
 static const struct xdg_surface_listener XS_EV = {xs_configure};
@@ -716,7 +756,7 @@ static void o_done(void *d, struct wl_output *wo) {
   screens_changed();
   if (!o->bar.s) bars_sync();
   else if (o->bar.scale != o->scale) {
-    o->bar.scale = o->scale; o->bar.dirty = true;
+    o->bar.scale = o->scale; surf_dirty(&o->bar);
     o->wall.scale = o->scale;
     if (o->wall.on_configure) o->wall.on_configure(&o->wall);
   }
@@ -792,7 +832,7 @@ static const struct wl_registry_listener REG_EV = {global, global_remove};
 
 void bar_dirty_all(void) {
   Output *o;
-  wl_list_for_each(o, &G.outputs, link) o->bar.dirty = true;
+  wl_list_for_each(o, &G.outputs, link) surf_dirty(&o->bar);
 }
 
 /* ---------- bucle ---------- */

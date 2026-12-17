@@ -597,6 +597,16 @@ void notify_local(const char *icon, const char *summary, const char *body) {
   history_add(n);
 }
 
+/* volumen y brillo (teclas): el mismo indicador que mandaba notify-send, sin abrir procesos ni pasar por D-Bus */
+void notify_osd(const char *icon, const char *summary, int value) {
+  Note *n = calloc(1, sizeof *n);
+  n->value = value;
+  n->app = strdup("osd"); n->icon = strdup(icon); n->summary = strdup(summary); n->body = strdup("");
+  n->osd = true;
+  n->sync = strdup("osd");
+  show(n, 0, -1, 1);
+}
+
 /* si un aviso llego antes que nosotros, D-Bus pudo abrir mako o el de KDE: se cierran y nos quedamos el nombre */
 static int take_name(sd_event_source *src, uint64_t t, void *u) {
   static int tries;

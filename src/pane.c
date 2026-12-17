@@ -21,7 +21,7 @@ enum { R_TITLE, R_TEXT, R_SLIDER, R_CHOICE, R_SEP, R_TOGGLE, R_ITEM, R_BUTTON, R
 typedef struct {
   int k, id, val;
   int x, y, w, h; /* lugar (y sin desplazar; los de abajo, desde el inicio del pie) */
-  bool on, trash, muted, busy;
+  bool on, trash, muted, busy, off; /* off: se ve apagada y no responde */
   char text[96], sub[160], icon[64], data[160];
 } Row;
 
@@ -335,8 +335,18 @@ static void cal_rows(void) {
 }
 /* ---------- Proyectar (Win+P): lo hace el script "project" con wlr-randr ---------- */
 static char proj_mode[12]; /* el modo actual: pc, dup, ext, second, none; vacio mientras se pregunta */
-static const char *PROJ[][3] = {{"pc", "PC screen only", "computer"}, {"dup", "Duplicate", "edit-copy"},
-                                {"ext", "Extend", "video-display"}, {"second", "Second screen only", "video-display"}};
+static const char *PROJ[][3] = {{"pc", "PC screen only", "@0"}, {"dup", "Duplicate", "@1"},
+                                {"ext", "Extend", "@2"}, {"second", "Second screen only", "@3"}};
+/* dibujo propio de cada modo (dos pantallas: llena = se usa, contorno = apagada); el tema de iconos no los tiene */
+static void proj_glyph(Ctx *c, int x, int y, int mode, uint32_t col) {
+  for (int i = 0; i < 2; i++) {
+    int sx = mode == 2 ? x + i * 10 : x + i * 11, sw = mode == 2 ? 10 : 9;
+    bool used = mode == 1 || mode == 2 || (mode == 0 ? i == 0 : i == 1);
+    if (used) fill(c, sx, y + 4, sw, 8, col);
+    else { fill(c, sx, y + 4, sw, 1, col); fill(c, sx, y + 11, sw, 1, col); fill(c, sx, y + 4, 1, 8, col); fill(c, sx + sw - 1, y + 4, 1, 8, col); }
+    if (mode != 2 || i == 0) fill(c, sx + sw / 2 - 1 + (mode == 2 ? 5 : 0), y + 13, 2, 2, col), fill(c, sx + sw / 2 - 3 + (mode == 2 ? 5 : 0), y + 15, 6, 1, col);
+  }
+}
 static void proj_rows(void) {
   add(R_TITLE, 0, "Project", NULL);
   if (!strcmp(proj_mode, "none")) add(R_TEXT, 0, "Only one screen is connected", NULL);
@@ -344,6 +354,7 @@ static void proj_rows(void) {
     Row *r = add(R_ITEM, 1 + i, PROJ[i][1], NULL);
     snprintf(r->icon, sizeof r->icon, "%s", PROJ[i][2]);
     r->on = !strcmp(proj_mode, PROJ[i][0]);
+    r->off = !strcmp(proj_mode, "none");
   }
 }
 static void proj_got(const char *out, int status, void *data) {
@@ -824,10 +835,12 @@ static int bt_read(BtDev *dv, int max, bool *powered) {
   sd_bus_message_unref(m);
   return n;
 }
+static bool bt_shown_on; /* para la altura: apagado o sin adaptador no hay lista que esperar */
 static void bt_rows(void) {
   BtDev dv[24];
-  bool on;
+  bool on = false;
   int n = bt_read(dv, 24, &on);
+  bt_shown_on = n >= 0 && P.adapter[0] && on;
   if (n < 0 || !P.adapter[0]) { add(R_TITLE, 0, "Bluetooth", NULL); add(R_TEXT, 0, "No Bluetooth adapter", NULL); return; }
   add(R_TOGGLE, 1, "Bluetooth", NULL)->on = on;
   if (P.status[0]) add(R_TEXT, 0, P.status, NULL);
@@ -1323,11 +1336,12 @@ static void pane_paint(Surf *f, Ctx *c) {
       } else text_draw(c, r->on ? F_BOLD : F_NORMAL, PAD + 4, y, h, w - 4, C_FG, r->text);
       break;
     case R_ITEM: {
-      if (hot) fill_round(c, PAD - 6, y + 2, w + 12, h - 4, 0, C_HOVER);
+      if (hot && !r->off) fill_round(c, PAD - 6, y + 2, w + 12, h - 4, 0, C_HOVER);
       if (r->on) fill(c, PAD - 6, y + 10, 3, h - 20, C_ACCENT);
       int ix = r->icon[0] ? 32 : 4, tw = w - ix - (r->trash ? 28 : 0);
-      if (r->icon[0]) draw_icon(c, r->icon, PAD + 2, y + (h - 20) / 2, 20);
-      if (!r->sub[0]) text_draw(c, r->on ? F_BOLD : F_NORMAL, PAD + ix, y, h, tw, C_FG, r->text);
+      if (r->icon[0] == '@') proj_glyph(c, PAD + 2, y + (h - 20) / 2, r->icon[1] - '0', r->off ? C_DIM : C_FG);
+      else if (r->icon[0]) draw_icon(c, r->icon, PAD + 2, y + (h - 20) / 2, 20);
+      if (!r->sub[0]) text_draw(c, r->on ? F_BOLD : F_NORMAL, PAD + ix, y, h, tw, r->off ? C_DIM : C_FG, r->text);
       else {
         text_draw(c, r->on ? F_BOLD : F_NORMAL, PAD + ix, y + 4, 20, tw, C_FG, r->text);
         text_draw(c, F_NORMAL, PAD + ix, y + 22, 18, tw, C_DIM, r->sub);
@@ -1493,7 +1507,7 @@ static void build_rows(void) {
 static int want_h(void) {
   int h = content_h();
   if (P.kind == PANE_NOTIF) h = MAX(h, 160); /* del tamano de lo que hay, no de toda la pantalla */
-  if (P.kind == PANE_NET || P.kind == PANE_BT) h = MAX(h, 300);
+  if (P.kind == PANE_NET || (P.kind == PANE_BT && bt_shown_on)) h = MAX(h, 300); /* la lista llega despues; apagado no hay lista */
   return MIN(h, MAXH);
 }
 static void place_popup(bool create) {

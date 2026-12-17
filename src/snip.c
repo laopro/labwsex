@@ -395,8 +395,13 @@ static void motion(Surf *f, int x, int y) {
     return;
   }
   if (P.at != f->data) return;
+  /* arrastrando: solo se redibuja donde estaba y donde queda el recuadro (con su letrero), no toda la pantalla */
+  int ax, ay, aw, ah, bx, by, bw, bh;
+  sel_rect(&ax, &ay, &aw, &ah);
   P.x1 = CLAMP(x, 0, f->w); P.y1 = CLAMP(y, 0, f->h);
-  surf_dirty(f);
+  sel_rect(&bx, &by, &bw, &bh);
+  int x0 = MIN(ax, bx), y0 = MIN(ay, by), x1 = MAX(ax + aw, bx + bw), y1 = MAX(ay + ah, by + bh);
+  surf_dirty_rect(f, x0 - 114, y0 - 38, x1 - x0 + 228, y1 - y0 + 76);
 }
 static void release(Surf *f, int x, int y, uint32_t button) {
   if (!P.drag || P.at != f->data || button != 0x110) return;

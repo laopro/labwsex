@@ -86,7 +86,7 @@ typedef struct Buf {
   struct wl_buffer *b;
   void *data;
   size_t size;
-  int w, h;
+  int w, h, stride;
   bool busy;
   pixman_image_t *img;
 } Buf;
@@ -106,6 +106,7 @@ struct Surf {
   struct ext_session_lock_surface_v1 *lks; /* pantalla de bloqueo (lock.c) */
   int w, h, scale;
   bool configured, dirty, opaque;
+  bool rgb565;                  /* opaca y grande (pantalla de bloqueo): buffers de 16 bits, la mitad de memoria */
   Buf buf[2];
   Output *out;
   void *data;
@@ -123,6 +124,8 @@ struct Surf {
   uint32_t *tiles;              /* huella de cada cuadro de 64 px del ultimo dibujo: solo se manda lo que cambio */
   int ntx, nty;
   bool force;                   /* el compositor pidio un dibujo (configure): mandarlo entero */
+  int dmg[2][4];                /* por buffer: lo que cambio desde que se dibujo (x0 y0 x1 y1, logico); vacio = todo */
+  bool dfull[2];                /* por buffer: redibujar entero */
 };
 
 struct Output {
@@ -183,6 +186,7 @@ void surf_subpopup(Surf *f, Surf *parent, int ax, int ay, int aw, int ah, int w,
 void surf_resize(Surf *f, int w, int h);
 void surf_destroy(Surf *f);
 void surf_dirty(Surf *f);
+void surf_dirty_rect(Surf *f, int x, int y, int w, int h); /* solo ese pedazo cambio: se redibuja y se manda solo eso */
 void surf_cursor(Surf *f, int shape); /* forma del puntero (0 = normal) */
 void bar_dirty_all(void);
 pid_t spawn(const char *const argv[], int in_fd);
@@ -215,6 +219,9 @@ pixman_image_t *logo_get(const char *name, int px, int maxw);
 void icon_draw(Ctx *c, pixman_image_t *img, int x, int y, int size);
 bool image_cover(const char *path, pixman_image_t *dst);
 char *desktop_lookup(const char *app_id, const char *key);
+typedef struct { char *name, *generic, *exec, *icon, *keywords, *only, *not, *url; bool app, link, nodisplay, hidden, term; } DEntry;
+bool dentry_read(const char *path, const char *lang, const char *lang2, DEntry *e); /* .desktop -> campos (nombre traducido) */
+void dentry_free(DEntry *e);
 
 /* bar.c */
 void bar_create(Output *o);
@@ -317,6 +324,8 @@ void tray_hide(int idx);                         /* el icono idx de la barra pas
 /* notify.c */
 void notify_init(void);
 void notify_local(const char *icon, const char *summary, const char *body);
+void notify_osd(const char *icon, const char *summary, int value); /* indicador de volumen/brillo */
+void bar_osd(const char *what);                                     /* bar.c: teclas de volumen, microfono y brillo */
 void notify_settings_changed(void);
 void notify_screens_changed(void);
 

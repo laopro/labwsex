@@ -146,33 +146,15 @@ static void file_icon(Item *t, const char *path, struct stat *st) {
 }
 /* acceso directo .desktop: nombre traducido, icono y orden. Solo se ejecuta si tiene permiso de ejecucion (como KDE) */
 static bool desktop_entry(Item *t, const char *path, struct stat *st) {
-  FILE *f = fopen(path, "re");
-  if (!f) return false;
-  char line[1024], *name = NULL, *lname = NULL, *lname2 = NULL;
-  bool in = false, link = false;
-  while (fgets(line, sizeof line, f)) {
-    line[strcspn(line, "\r\n")] = 0;
-    if (line[0] == '[') { if (in) break; in = !strcmp(line, "[Desktop Entry]"); continue; }
-    char *eq = in ? strchr(line, '=') : NULL;
-    if (!eq) continue;
-    *eq = 0;
-    char *k = line, *v = eq + 1, lk[48];
-    while (*v == ' ') v++;
-    for (char *s = eq - 1; s >= k && *s == ' '; s--) *s = 0;
-    if (!strcmp(k, "Name")) { free(name); name = strdup(v); }
-    else if (*D.lang && (snprintf(lk, sizeof lk, "Name[%s]", D.lang), !strcmp(k, lk))) { free(lname); lname = strdup(v); }
-    else if (*D.lang2 && (snprintf(lk, sizeof lk, "Name[%s]", D.lang2), !strcmp(k, lk))) { free(lname2); lname2 = strdup(v); }
-    else if (!strcmp(k, "Icon")) { free(t->icon); t->icon = strdup(v); }
-    else if (!strcmp(k, "Exec")) { free(t->exec); t->exec = strdup(v); }
-    else if (!strcmp(k, "URL")) { free(t->url); t->url = strdup(v); }
-    else if (!strcmp(k, "Type")) link = !strcmp(v, "Link");
-    else if (!strcmp(k, "Terminal")) t->term = !strcmp(v, "true");
-  }
-  fclose(f);
-  char *nm = lname ? lname : lname2 ? lname2 : name;
-  if (nm) t->label = strdup(nm);
-  free(name); free(lname); free(lname2);
-  if (!link) { free(t->url); t->url = NULL; }
+  DEntry e;
+  if (!dentry_read(path, D.lang, D.lang2, &e)) return false;
+  free(t->icon); free(t->exec); free(t->url);
+  t->label = e.name; t->icon = e.icon; t->exec = e.exec; t->url = e.link ? e.url : NULL;
+  if (!e.link) free(e.url);
+  t->term = e.term;
+  e.name = e.icon = e.exec = e.url = NULL;
+  bool link = e.link;
+  dentry_free(&e);
   t->app = (t->exec || t->url) && (st->st_mode & S_IXUSR);
   if (!t->icon) t->icon = strdup(link ? "text-html" : "application-x-executable");
   t->icon2 = strdup("application-x-executable");
@@ -692,33 +674,12 @@ static bool ow_load(const char *id) {
   for (char *d = strtok_r(dirs, ":", &sv); d; d = strtok_r(NULL, ":", &sv)) {
     char p[1024];
     snprintf(p, sizeof p, "%s/applications/%s", d, id);
-    FILE *f = fopen(p, "re");
-    if (!f) continue;
-    char line[1024], *name = NULL, *lname = NULL, *lname2 = NULL, *icon = NULL, *exec = NULL, lk[48];
-    bool in = false, hide = false, term = false;
-    while (fgets(line, sizeof line, f)) {
-      line[strcspn(line, "\r\n")] = 0;
-      if (line[0] == '[') { if (in) break; in = !strcmp(line, "[Desktop Entry]"); continue; }
-      char *eq = in ? strchr(line, '=') : NULL;
-      if (!eq) continue;
-      *eq = 0;
-      char *k = line, *v = eq + 1;
-      if (!strcmp(k, "Name")) { free(name); name = strdup(v); }
-      else if (*D.lang && (snprintf(lk, sizeof lk, "Name[%s]", D.lang), !strcmp(k, lk))) { free(lname); lname = strdup(v); }
-      else if (*D.lang2 && (snprintf(lk, sizeof lk, "Name[%s]", D.lang2), !strcmp(k, lk))) { free(lname2); lname2 = strdup(v); }
-      else if (!strcmp(k, "Icon")) { free(icon); icon = strdup(v); }
-      else if (!strcmp(k, "Exec")) { free(exec); exec = strdup(v); }
-      else if (!strcmp(k, "Hidden")) hide = !strcmp(v, "true");
-      else if (!strcmp(k, "Terminal")) term = !strcmp(v, "true");
-    }
-    fclose(f);
-    char *nm = lname ? lname : lname2 ? lname2 : name;
-    bool ok = !hide && nm && exec && ow_n < 16;
-    if (ok) {
-      for (int i = 0; i < ow_n; i++) if (!strcmp(ow[i].name, nm)) ok = false; /* la misma app dos veces */
-    }
-    if (ok) ow[ow_n++] = (OApp){strdup(nm), icon, exec, term}, icon = exec = NULL;
-    free(name); free(lname); free(lname2); free(icon); free(exec);
+    DEntry e;
+    if (!dentry_read(p, D.lang, D.lang2, &e)) continue;
+    bool ok = !e.hidden && e.name && e.exec && ow_n < 16;
+    for (int i = 0; ok && i < ow_n; i++) if (!strcmp(ow[i].name, e.name)) ok = false; /* la misma app dos veces */
+    if (ok) { ow[ow_n++] = (OApp){e.name, e.icon, e.exec, e.term}; e.name = e.icon = e.exec = NULL; }
+    dentry_free(&e);
     return ok; /* la primera carpeta que la tiene manda (la del usuario tapa a la del sistema) */
   }
   return false;
@@ -959,7 +920,10 @@ static void dmenu_free(void *d) {
 static void dmenu_pick(int id, void *d) {
   DMenu *m = d;
   if (id == DM_PASTE) { clip_paste_files(D.dir); return; }
-  if (id > 0 && id <= m->n && m->cmd[id - 1]) spawn_sh(m->cmd[id - 1]);
+  if (id <= 0 || id > m->n || !m->cmd[id - 1]) return;
+  const char *c = m->cmd[id - 1], *k = strstr(c, "/labwc-msg ");
+  if (k && !strpbrk(k, "\"'$;&|<>`")) shell_command(k + 11); /* orden para la barra misma: sin abrir procesos */
+  else spawn_sh(c);
 }
 static void desk_menu(int x, int y) {
   char *p = path_join(G.cfg, "menu.xml"), *xml = read_file(p, NULL);

@@ -83,7 +83,6 @@ static int width(void) { return L.mode == L_APPS ? S.menu_width + tiles_w() : L.
 static int height(void) { return L.mode == L_APPS ? 2 * PAD + start_rows() * SROW : list_y() + rows_visible() * row_h() + PAD; }
 
 /* ================= apps (.desktop) ================= */
-static char *dup_s(const char *s) { return s ? strdup(s) : NULL; }
 static bool list_has(const char *list, const char *word) { /* "a;b;c" contiene word */
   size_t n = strlen(word);
   for (const char *p = list; p && *p;) {
@@ -104,51 +103,20 @@ static bool desktop_match(const char *list) { /* alguno de XDG_CURRENT_DESKTOP (
 }
 static void load_desktop(const char *path, const char *id, const char *lang, const char *lang2) {
   for (int i = 0; i < L.napps; i++) if (!strcmp(L.apps[i].id, id)) return; /* el del usuario gana */
-  FILE *f = fopen(path, "re");
-  if (!f) return;
-  char line[1024], *name = NULL, *lname = NULL, *lname2 = NULL, *gen = NULL, *exec = NULL, *icon = NULL, *kw = NULL, *only = NULL, *not = NULL;
-  bool in = false, hide = false, term = false, app = false;
-  while (fgets(line, sizeof line, f)) {
-    line[strcspn(line, "\r\n")] = 0;
-    if (line[0] == '[') { if (in) break; in = !strcmp(line, "[Desktop Entry]"); continue; }
-    if (!in) continue;
-    char *eq = strchr(line, '=');
-    if (!eq) continue;
-    *eq = 0;
-    char *k = line, *v = eq + 1;
-    while (*v == ' ') v++;
-    for (char *t = eq - 1; t >= k && *t == ' '; t--) *t = 0;
-    char lk[48];
-    if (!strcmp(k, "Name")) { free(name); name = strdup(v); }
-    else if (lang && (snprintf(lk, sizeof lk, "Name[%s]", lang), !strcmp(k, lk))) { free(lname); lname = strdup(v); }
-    else if (lang2 && (snprintf(lk, sizeof lk, "Name[%s]", lang2), !strcmp(k, lk))) { free(lname2); lname2 = strdup(v); }
-    else if (!strcmp(k, "GenericName")) { free(gen); gen = strdup(v); }
-    else if (!strcmp(k, "Exec")) { free(exec); exec = strdup(v); }
-    else if (!strcmp(k, "Icon")) { free(icon); icon = strdup(v); }
-    else if (!strcmp(k, "Keywords")) { free(kw); kw = strdup(v); }
-    else if (!strcmp(k, "OnlyShowIn")) { free(only); only = strdup(v); }
-    else if (!strcmp(k, "NotShowIn")) { free(not); not = strdup(v); }
-    else if (!strcmp(k, "Type")) app = !strcmp(v, "Application");
-    else if (!strcmp(k, "NoDisplay") || !strcmp(k, "Hidden")) hide |= !strcmp(v, "true");
-    else if (!strcmp(k, "Terminal")) term = !strcmp(v, "true");
-  }
-  fclose(f);
-  bool ok = app && !hide && name && exec && (!only || desktop_match(only)) && !(not && desktop_match(not));
-  if (ok) {
+  DEntry e;
+  if (!dentry_read(path, lang, lang2, &e)) return;
+  if (e.app && !e.hidden && !e.nodisplay && e.name && e.exec && (!e.only || desktop_match(e.only)) && !(e.not && desktop_match(e.not))) {
     L.apps = realloc(L.apps, (L.napps + 1) * sizeof *L.apps);
     App *a = &L.apps[L.napps++];
     a->id = strdup(id);
     a->path = strdup(path);
-    a->name = dup_s(lname ? lname : lname2 ? lname2 : name);
-    a->generic = gen; gen = NULL;
-    a->exec = exec; exec = NULL;
-    a->icon = icon; icon = NULL;
-    a->keywords = kw; kw = NULL;
-    a->term = term;
+    a->name = e.name; a->generic = e.generic; a->exec = e.exec; a->icon = e.icon; a->keywords = e.keywords;
+    e.name = e.generic = e.exec = e.icon = e.keywords = NULL;
+    a->term = e.term;
     a->setting = false;
     a->uses = 0;
   }
-  free(name); free(lname); free(lname2); free(gen); free(exec); free(icon); free(kw); free(only); free(not);
+  dentry_free(&e);
 }
 static void scan_dir(const char *dir, const char *lang, const char *lang2) {
   DIR *d = opendir(dir);
@@ -337,9 +305,9 @@ static void load_actions(App *a) {
 /* ================= menu de energia ================= */
 static const char *const PWR[][3] = {
     {"Lock", "system-lock-screen", "\"$HOME\"/.config/labwc/lock"},
-    {"Suspend", "system-suspend", "@suspend"},
+    {"Sleep", "system-suspend", "@suspend"},
     {"Hibernate", "system-hibernate", "@hibernate"}, /* solo si el equipo puede */
-    {"Log out", "system-log-out", "labwc --exit"},
+    {"Sign out", "system-log-out", "labwc --exit"},
     {"Restart", "system-reboot", "systemctl reboot"},
     {"Shut down", "system-shutdown", "systemctl poweroff"},
 };
@@ -560,7 +528,7 @@ static void clip_paint(Surf *f, Ctx *c) { /* Win+V de Windows 10: titulo, "Clear
   int y = list_y(), rh = row_h();
   if (!L.nidx) {
     text_draw(c, F_NORMAL, PAD + 2, y, 30, w, C_FG, L.nclips ? "No matches" : "Nothing here");
-    if (!L.nclips) text_draw(c, F_NORMAL, PAD + 2, y + 26, 20, w, C_DIM, "You can paste from your clipboard history once you copy something.");
+    if (!L.nclips) text_draw(c, F_NORMAL, PAD + 2, y + 26, 20, w, C_DIM, "Things you copy will show up here.");
     return;
   }
   pixman_region32_t clip;
@@ -1341,6 +1309,7 @@ void shell_command(const char *what) {
   if (!strncmp(what, "desk ", 5)) { desk_command(what + 5); return; }
   if (!strcmp(what, "lock")) { lock_now(); return; }
   if (!strcmp(what, "powerkey")) { power_key(); return; }
+  if (!strncmp(what, "osd ", 4)) { bar_osd(what + 4); return; }
   if (!strcmp(what, "layout")) { bar_layout_changed(); return; }
   if (!strcmp(what, "volume")) { bar_refresh_volume(); return; } /* lo avisa "osd" tras las teclas */
   if (!strncmp(what, "task ", 5) || !strcmp(what, "up") || !strcmp(what, "alttab") || !strcmp(what, "showdesk")) { bar_key(what); return; }

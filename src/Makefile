@@ -2,8 +2,8 @@
 # labwc-shell: barra, ventanas, bandeja, avisos, fondo, automontaje, inactividad y portapapeles (sin GTK)
 PKGS = gtk+-3.0 json-glib-1.0 gio-unix-2.0
 SPKGS = wayland-client pixman-1 libsystemd xkbcommon
-FLAGS = -Os -flto -pipe -Wall -Wno-unused-parameter -Wno-deprecated-declarations
-LINK = -s -Wl,-O1,--as-needed
+FLAGS = -Os -flto -pipe -fno-plt -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections -Wall -Wno-unused-parameter -Wno-deprecated-declarations
+LINK = -s -Wl,-O1,--as-needed,--gc-sections,-z,now,-z,relro,--hash-style=gnu
 PROTOS = wlr-foreign-toplevel:wlr-foreign-toplevel-management-unstable-v1 wlr-layer-shell:wlr-layer-shell-unstable-v1 \
          viewporter:viewporter xdg-shell:xdg-shell ext-idle-notify:ext-idle-notify-v1 ext-data-control:ext-data-control-v1 \
          cursor-shape:cursor-shape-v1 tablet:tablet-unstable-v2 ext-toplevel-list:ext-foreign-toplevel-list-v1 \
@@ -15,7 +15,12 @@ GEN_H = $(foreach p,$(PROTOS),$(word 1,$(subst :, ,$(p))).h)
 GEN_C = $(GEN_H:.h=.c)
 SRC = main.c conf.c draw.c bar.c tray.c notify.c mount.c misc.c pane.c launcher.c screens.c snip.c desk.c preview.c lock.c
 
-all: ../bin/labwc-shell ../bin/labwc-settings
+all: ../bin/labwc-shell ../bin/labwc-settings ../bin/labwc-msg
+
+# labwc-msg (atajos -> barra): solo libc, sin sh ni pgrep en cada tecla
+../bin/labwc-msg: msg.c
+	@mkdir -p ../bin
+	$(CC) $(FLAGS) $(LINK) $< -o $@
 
 # labwc-settings: ajustes graficos (GTK, solo mientras esta abierto)
 ../bin/labwc-settings: settings.c keyboard.h
