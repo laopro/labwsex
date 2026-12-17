@@ -50,7 +50,7 @@ if [ $PKGS = 1 ]; then
     LIST="$CORE cliphist wtype brightnessctl playerctl libnotify btop thunar tumbler ffmpegthumbnailer l3afpad swayimg mpv zathura zathura-pdf-mupdf xarchiver zip 7zip
       networkmanager bluez bluez-utils pipewire wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
       udisks2 gvfs polkit upower power-profiles-daemon papirus-icon-theme noto-fonts xdg-user-dirs bluetui
-      base-devel pkgconf gtk3 libpulse json-glib wayland fcft pixman systemd-libs libxkbcommon
+      base-devel pkgconf gtk3 libpulse json-glib wayland fcft pixman systemd-libs libxkbcommon pam
      "
     # pipewire-pulse choca con pulseaudio: solo si no esta pulseaudio
     pacman -Qq pulseaudio >/dev/null 2>&1 || LIST="$LIST pipewire-pulse"
@@ -74,7 +74,7 @@ if [ $PKGS = 1 ]; then
     LIST="$CORE cliphist wtype brightnessctl playerctl libnotify btop Thunar tumbler ffmpegthumbnailer l3afpad swayimg mpv zathura zathura-pdf-mupdf xarchiver zip 7zip
       NetworkManager-tui bluez pipewire-pulseaudio wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
       udisks2 gvfs polkit upower power-profiles-daemon papirus-icon-theme google-noto-sans-fonts xdg-user-dirs
-      gcc make pkgconf-pkg-config gtk3-devel pulseaudio-utils json-glib-devel wayland-devel fcft-devel pixman-devel systemd-devel libxkbcommon-devel zlib-devel
+      gcc make pkgconf-pkg-config gtk3-devel pulseaudio-utils json-glib-devel wayland-devel fcft-devel pixman-devel systemd-devel libxkbcommon-devel zlib-devel pam-devel
       fontconfig-devel"
     got() { rpm -q --whatprovides "$1" >/dev/null 2>&1; }
     have() { dnf -q list "$1" >/dev/null 2>&1; }
@@ -84,7 +84,7 @@ if [ $PKGS = 1 ]; then
     LIST="labwc foot swaylock grim slurp wl-clipboard wlr-randr cliphist wtype brightnessctl playerctl libnotify-bin btop
       thunar tumbler ffmpegthumbnailer l3afpad swayimg mpv zathura xarchiver zip 7zip network-manager bluez pipewire-pulse wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr
       xdg-desktop-portal-gtk udisks2 gvfs polkitd upower power-profiles-daemon papirus-icon-theme fonts-noto-core xdg-user-dirs
-      build-essential pkg-config libgtk-3-dev qt6-gtk-platformtheme pulseaudio-utils libjson-glib-dev libwayland-dev libfcft-dev libpixman-1-dev libsystemd-dev libxkbcommon-dev zlib1g-dev libgtk-3-bin
+      build-essential pkg-config libgtk-3-dev qt6-gtk-platformtheme pulseaudio-utils libjson-glib-dev libwayland-dev libfcft-dev libpixman-1-dev libsystemd-dev libxkbcommon-dev zlib1g-dev libpam0g-dev libgtk-3-bin
       libfontconfig-dev"
     got() { dpkg -s "$1" >/dev/null 2>&1; }
     [ $UPD = 1 ] || root apt-get update >/dev/null
@@ -112,6 +112,7 @@ for p in labwc foot; do command -v $p >/dev/null || die "Falta $p (no se pudo in
 for p in cc make pkg-config wayland-scanner; do command -v $p >/dev/null || die "Falta $p para compilar."; done
 pkg-config --exists gtk+-3.0 json-glib-1.0 wayland-client pixman-1 libsystemd xkbcommon zlib || die "Faltan librerias de desarrollo (gtk3, json-glib, wayland, pixman, libsystemd)."
 [ -f /usr/include/fcft/fcft.h ] || die "Falta fcft (libreria de texto de foot y de la barra) con sus cabeceras."
+[ -f /usr/include/security/pam_appl.h ] || die "Faltan las cabeceras de PAM (pantalla de bloqueo)."
 
 # ---------- respaldo ----------
 B="$CFG/labwc-ligero-respaldo-$(date +%Y%m%d-%H%M%S)"

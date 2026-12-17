@@ -11,6 +11,7 @@
 #include <spawn.h>
 #include <sys/inotify.h>
 #include <sys/socket.h>
+#include "ext-session-lock.h"
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -346,6 +347,24 @@ void surf_layer(Surf *f, Output *o, uint32_t layer, uint32_t anchor, int w, int 
   wl_list_remove(&f->link);
   wl_list_insert(&G.surfs, &f->link);
 }
+static void lks_configure(void *d, struct ext_session_lock_surface_v1 *l, uint32_t serial, uint32_t w, uint32_t h) {
+  Surf *f = d;
+  ext_session_lock_surface_v1_ack_configure(l, serial);
+  if (w) f->w = w;
+  if (h) f->h = h;
+  f->configured = true; f->dirty = true; f->force = true;
+}
+static const struct ext_session_lock_surface_v1_listener LKS_EV = {lks_configure};
+void surf_lock(Surf *f, Output *o, struct ext_session_lock_v1 *lk) {
+  f->out = o;
+  f->scale = out_scale(o);
+  f->s = wl_compositor_create_surface(G.comp);
+  wl_surface_add_listener(f->s, &SURF_EV, f);
+  f->lks = ext_session_lock_v1_get_lock_surface(lk, f->s, o->wl);
+  ext_session_lock_surface_v1_add_listener(f->lks, &LKS_EV, f);
+  wl_list_remove(&f->link);
+  wl_list_insert(&G.surfs, &f->link);
+}
 void surf_resize(Surf *f, int w, int h) {
   if (f->ls && (w != f->w || h != f->h)) {
     zwlr_layer_surface_v1_set_size(f->ls, w, h);
@@ -443,13 +462,14 @@ void surf_destroy(Surf *f) {
   wl_list_init(&f->link);
   if (f->xp) xdg_popup_destroy(f->xp);
   if (f->xs) xdg_surface_destroy(f->xs);
+  if (f->lks) ext_session_lock_surface_v1_destroy(f->lks);
   if (f->ls) zwlr_layer_surface_v1_destroy(f->ls);
   if (f->s) wl_surface_destroy(f->s);
   buf_free(&f->buf[0]);
   buf_free(&f->buf[1]);
   free(f->tiles);
   f->tiles = NULL;
-  f->xp = NULL; f->xs = NULL; f->ls = NULL; f->s = NULL;
+  f->xp = NULL; f->xs = NULL; f->ls = NULL; f->lks = NULL; f->s = NULL;
   f->configured = false;
 }
 
@@ -480,7 +500,8 @@ static void key_dispatch(uint32_t key) {
   char u[16] = "";
   xkb_keysym_t sym = xkb_state_key_get_one_sym(xkb_st, key + 8);
   xkb_state_key_get_utf8(xkb_st, key + 8, u, sizeof u);
-  if (snip_open()) snip_key(sym);
+  if (lock_active()) lock_key(sym, u);
+  else if (snip_open()) snip_key(sym);
   else if (launcher_open()) launcher_key(sym, u);
   else if (menu_is_open()) menu_key(sym);
   else if (desk_key(sym, u)) {}
@@ -533,7 +554,7 @@ void kb_acquire(void) {
   kb_bind();
 }
 void kb_release(void) {
-  if (launcher_open() || snip_open() || pane_open() || menu_is_open() || desk_wants_kb()) return; /* otro lo sigue usando */
+  if (lock_active() || launcher_open() || snip_open() || pane_open() || menu_is_open() || desk_wants_kb()) return; /* otro lo sigue usando */
   want_kb = false;
   rep_stop();
   if (kbd) { wl_keyboard_release(kbd); kbd = NULL; }
@@ -691,6 +712,7 @@ static void o_mode(void *d, struct wl_output *o, uint32_t f, int32_t w, int32_t 
 static void o_done(void *d, struct wl_output *wo) {
   Output *o = d;
   if (!o->wall.s) wall_create(o);
+  if (lock_active()) lock_now(); /* pantalla nueva estando bloqueado: tambien lleva su pantalla de bloqueo */
   screens_changed();
   if (!o->bar.s) bars_sync();
   else if (o->bar.scale != o->scale) {
@@ -723,6 +745,7 @@ static void global(void *d, struct wl_registry *r, uint32_t name, const char *if
   else if (!strcmp(iface, "zwlr_gamma_control_manager_v1")) G.gamma_name = name;
   else if (!strcmp(iface, "zwp_virtual_keyboard_manager_v1")) G.vkbd_name = name;
   else if (!strcmp(iface, "zwlr_virtual_pointer_manager_v1")) G.vptr_name = name;
+  else if (!strcmp(iface, "ext_session_lock_manager_v1")) G.lock_name = name;
   else if (!strcmp(iface, "ext_foreign_toplevel_list_v1")) G.extl_name = name;
   else if (!strcmp(iface, "ext_foreign_toplevel_image_capture_source_manager_v1")) G.tcap_name = name;
   else if (!strcmp(iface, "ext_image_copy_capture_manager_v1")) G.ccap_name = name;
@@ -749,6 +772,7 @@ static void global_remove(void *d, struct wl_registry *r, uint32_t name) {
     pane_close();
     launcher_close();
     snip_close();
+    lock_output_gone(o);
     bar_destroy(o);
     night_output_gone(o);
     desk_output_gone(o);
@@ -819,6 +843,7 @@ static uint64_t next_tick(void) {
 }
 static int on_tick(sd_event_source *s, uint64_t t, void *u) {
   bar_tick();
+  lock_tick();
   sd_event_source_set_time(s, next_tick());
   sd_event_source_set_enabled(s, SD_EVENT_ON);
   return 0;
@@ -950,6 +975,7 @@ int main(void) {
   clip_init();
   screens_init();
   desk_init();
+  lock_init();
   wl_display_roundtrip(G.dpy); /* pantallas: crea barra y fondo en cada una */
 
   sd_event_add_io(G.ev, NULL, wl_display_get_fd(G.dpy), EPOLLIN, on_wayland, NULL);

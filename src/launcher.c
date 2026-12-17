@@ -1339,6 +1339,8 @@ static void open_mode(int mode) {
 
 void shell_command(const char *what) {
   if (!strncmp(what, "desk ", 5)) { desk_command(what + 5); return; }
+  if (!strcmp(what, "lock")) { lock_now(); return; }
+  if (!strcmp(what, "powerkey")) { power_key(); return; }
   if (!strcmp(what, "layout")) { bar_layout_changed(); return; }
   if (!strcmp(what, "volume")) { bar_refresh_volume(); return; } /* lo avisa "osd" tras las teclas */
   if (!strncmp(what, "task ", 5) || !strcmp(what, "up") || !strcmp(what, "alttab") || !strcmp(what, "showdesk")) { bar_key(what); return; }

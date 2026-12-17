@@ -467,6 +467,13 @@ static void on_hibernate(GtkComboBox *c, gpointer u) {
 }
 static void power_page(GtkWidget *b) {
   gboolean hib = logind_yes("CanHibernate");
+  section(b, "Power button");
+  if (hib)
+    combo(b, "When I press the power button", NULL, "power", "button", "menu", FALSE, "menu", "Show the shut down menu", "suspend", "Sleep",
+          "hibernate", "Hibernate", "poweroff", "Shut down", "lock", "Lock", "nothing", "Do nothing", NULL);
+  else
+    combo(b, "When I press the power button", NULL, "power", "button", "menu", FALSE, "menu", "Show the shut down menu", "suspend", "Sleep",
+          "poweroff", "Shut down", "lock", "Lock", "nothing", "Do nothing", NULL);
   if (has_battery()) {
     section(b, "Battery");
     combo(b, "Battery saver", "Lower brightness and power use until you plug in", "battery", "saver", "20", FALSE, "0", "Off", "10", "At 10%",

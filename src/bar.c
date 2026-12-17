@@ -1157,6 +1157,7 @@ static void refresh_layout(void) {
   if (strcmp(s, layout_s)) {
     snprintf(layout_s, sizeof layout_s, "%s", s);
     bar_dirty_all();
+    lock_dirty();
     if (st_ready && *s) st_put("keyboard", s);
   }
 }
@@ -1347,6 +1348,15 @@ static void layout_pick(int i) {
   const char *v[] = {"labwc", "--reconfigure", NULL};
   spawn(v, -1);
   bar_layout_changed();
+}
+/* pantalla de bloqueo: el idioma actual y pasar al siguiente con un clic */
+const char *bar_layout_name(void) { return nlayouts > 1 ? layout_s : ""; }
+void bar_layout_next(void) {
+  if (nlayouts < 2) return;
+  int c = 0;
+  for (int i = 0; i < nlayouts; i++) if (!strcmp(layouts[i], layout_s)) c = i;
+  layout_pick((c + 1) % nlayouts);
+  timer_after(800, layout_later, NULL); /* labwc tarda en recargar: volver a mirar */
 }
 static void layout_act(int id, void *u) { if (id == 100) open_settings("Keyboard & mouse"); else layout_pick(id - 1); }
 static void layout_menu(Surf *bar, int x, int w) { /* clic en el idioma: la lista de teclados, como Windows 10 */

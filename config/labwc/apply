@@ -52,6 +52,7 @@ ats=$(val alttab style thumbnail); case $ats in classic|thumbnail) ;; *) ats=thu
 ato=$(val alttab output focused); case $ato in all|focused|cursor) ;; *) ato=focused ;; esac
 # la barra manda esta tecla para quitarle el foco a la ventana al tocar el escritorio (como Windows)
 grep -q 'XF86Launch9' "$d/rc.xml" || sed -i 's|^\( *\)<keyboard>|\1<keyboard>\n    <keybind key="XF86Launch9"><action name="Unfocus"/></keybind>|' "$d/rc.xml"
+grep -q 'XF86PowerOff' "$d/rc.xml" || sed -i "s|^\( *\)<keyboard>|\1<keyboard>\n    <keybind key=\"XF86PowerOff\"><action name=\"Execute\" command=\"$d/panel powerkey\"/></keybind>|" "$d/rc.xml"
 grep -q '<windowSwitcher' "$d/rc.xml" || sed -i 's|</labwc_config>|  <windowSwitcher>\n    <osd show="yes" />\n  </windowSwitcher>\n</labwc_config>|' "$d/rc.xml"
 sed -i "s|<osd show=\"yes\"[^/]*/>|<osd show=\"yes\" style=\"$ats\" output=\"$ato\" thumbnailLabelFormat=\"%n\" />|" "$d/rc.xml"
 t=$d/themerc-override

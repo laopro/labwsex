@@ -91,18 +91,22 @@ void wall_reload(void) {
 
 /* ---------- inactividad: bloquear a los 10 min, suspender a los 30 ----------
  * Los videos lo impiden (idle-inhibit, org.freedesktop.ScreenSaver o un reproductor MPRIS sonando). Antes de suspender se bloquea siempre. */
-/* el script "lock" arma swaylock con el fondo y el reloj de Settings */
+/* la pantalla de bloqueo es propia (lock.c); si labwc no la permite, el script "lock" arma swaylock */
 static pid_t lock_spawn(void) {
   char *p = path_join(G.cfg, "lock");
-  const char *v[] = {p, NULL};
+  const char *v[] = {p, "swaylock", NULL};
   pid_t r = spawn(v, -1);
   free(p);
   return r;
 }
 static int sleep_fd = -1;
-static void lock(void) {
-  if (!proc_running("swaylock")) lock_spawn();
+static void lock(void) { lock_now(); }
+static void release_inhibitor(void);
+static void locked(int st, void *u);
+void lock_fallback(void) {
+  if (!proc_running("swaylock")) wait_child(lock_spawn(), locked, NULL);
 }
+void lock_locked(void) { release_inhibitor(); }
 /* ¿Hay algo reproduciendose? Apps que piden no bloquear (org.freedesktop.ScreenSaver) o un reproductor
  * MPRIS en "Playing" (Firefox, Chrome, mpv, Spotify...). Solo se pregunta al cumplirse el tiempo. */
 typedef struct Hold { struct Hold *next; uint32_t cookie; char *owner; } Hold;
@@ -236,6 +240,27 @@ static void resumed(void *d, struct ext_idle_notification_v1 *n) {
 }
 static const struct ext_idle_notification_v1_listener IDLE_EV = {idled, resumed};
 
+/* el boton de encendido no apaga de golpe: abre el menu de Alt+F4 (rc.xml: XF86PowerOff), o el de la pantalla de bloqueo */
+static int pwrkey_fd = -1;
+void power_key(void) {
+  const char *a = S.power_button;
+  if (!strcmp(a, "nothing")) return;
+  if (!strcmp(a, "suspend") || !strcmp(a, "hibernate")) { power_do(a); return; }
+  if (!strcmp(a, "poweroff")) { const char *v[] = {"systemctl", "poweroff", NULL}; spawn(v, -1); return; }
+  if (lock_active()) { if (strcmp(a, "lock")) lock_power_menu(); return; }
+  if (!strcmp(a, "lock")) lock_now();
+  else shell_command("shutdown");
+}
+static void take_power_key(void) {
+  if (pwrkey_fd >= 0 || !G.sys) return;
+  sd_bus_message *r = NULL;
+  int fd;
+  if (sd_bus_call_method(G.sys, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "Inhibit", NULL, &r, "ssss",
+                         "handle-power-key", "labwc", "The power button opens the shut down menu", "block") >= 0 &&
+      sd_bus_message_read(r, "h", &fd) > 0)
+    pwrkey_fd = fcntl(fd, F_DUPFD_CLOEXEC, 3);
+  sd_bus_message_unref(r);
+}
 static void take_inhibitor(void) {
   if (sleep_fd >= 0 || !G.sys) return;
   sd_bus_message *r = NULL;
@@ -261,7 +286,7 @@ static int prepare_sleep(sd_bus_message *m, void *u, sd_bus_error *e) {
   sd_bus_message_read(m, "b", &start);
   if (!start) { take_inhibitor(); return 0; }
   if (proc_running("swaylock")) { release_inhibitor(); return 0; }
-  wait_child(lock_spawn(), locked, NULL);
+  lock_now(); /* suelta la espera al verse bloqueado (lock_locked) */
   timer_after(3000, lock_timeout, NULL);
   return 0;
 }
@@ -371,6 +396,7 @@ void idle_init(void) {
   screensaver_init();
   if (!G.sys) return;
   take_inhibitor();
+  take_power_key();
   sd_bus_match_signal(G.sys, NULL, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "PrepareForSleep",
                       prepare_sleep, NULL);
   /* "loginctl lock-session" */

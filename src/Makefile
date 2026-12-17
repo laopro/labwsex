@@ -9,10 +9,11 @@ PROTOS = wlr-foreign-toplevel:wlr-foreign-toplevel-management-unstable-v1 wlr-la
          cursor-shape:cursor-shape-v1 tablet:tablet-unstable-v2 ext-toplevel-list:ext-foreign-toplevel-list-v1 \
          wlr-output-power:wlr-output-power-management-unstable-v1 ext-capture-source:ext-image-capture-source-v1 \
          ext-copy-capture:ext-image-copy-capture-v1 wlr-gamma:wlr-gamma-control-unstable-v1 \
-         virtual-keyboard:virtual-keyboard-unstable-v1 wlr-virtual-pointer:wlr-virtual-pointer-unstable-v1
+         virtual-keyboard:virtual-keyboard-unstable-v1 wlr-virtual-pointer:wlr-virtual-pointer-unstable-v1 \
+         ext-session-lock:ext-session-lock-v1
 GEN_H = $(foreach p,$(PROTOS),$(word 1,$(subst :, ,$(p))).h)
 GEN_C = $(GEN_H:.h=.c)
-SRC = main.c conf.c draw.c bar.c tray.c notify.c mount.c misc.c pane.c launcher.c screens.c snip.c desk.c preview.c
+SRC = main.c conf.c draw.c bar.c tray.c notify.c mount.c misc.c pane.c launcher.c screens.c snip.c desk.c preview.c lock.c
 
 all: ../bin/labwc-shell ../bin/labwc-settings
 
@@ -31,7 +32,7 @@ $(foreach p,$(PROTOS),$(eval $(call proto,$(word 1,$(subst :, ,$(p))),$(word 2,$
 
 ../bin/labwc-shell: $(SRC) shell.h $(GEN_H) $(GEN_C)
 	@mkdir -p ../bin
-	$(CC) $(FLAGS) $(shell pkg-config --cflags $(SPKGS)) $(LINK) $(SRC) $(GEN_C) -o $@ $(shell pkg-config --libs $(SPKGS)) -lfcft -lz -lm
+	$(CC) $(FLAGS) $(shell pkg-config --cflags $(SPKGS)) $(LINK) $(SRC) $(GEN_C) -o $@ $(shell pkg-config --libs $(SPKGS)) -lfcft -lpam -lz -lm
 
 clean:
 	rm -f $(GEN_H) $(GEN_C)

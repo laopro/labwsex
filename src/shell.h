@@ -51,10 +51,12 @@ struct Settings {
   int bar_h, font_px;
   bool night;
   bool bar_top, bar_all, clock24, show_date, show_bt, show_net, show_vol, show_bat, show_layout, show_power, show_desk, task_labels, task_group, bat_pct, tray_all;
+  int lock_dim; /* oscurecer el fondo de la pantalla de bloqueo (%) */
   int lock_min, suspend_min, screen_min, screen_min_bat, suspend_min_bat, saver; /* con cargador / con bateria; saver: % del ahorro de bateria */
   bool dim_idle; /* oscurecer la pantalla 30 s antes de bloquear/suspender */
   int bat_low, bat_crit, hib_after; /* % y minutos; 0 = no */
   char bat_action[16];             /* suspend, hibernate, poweroff, none */
+  char power_button[16]; /* boton de encendido: menu, suspend, hibernate, poweroff, lock, nothing */
   int notif_timeout; /* segundos */
   bool notif_top;
   int clip_max;
@@ -77,6 +79,8 @@ int bar_bt(void);                                /* -1 sin Bluetooth, 0 apagado,
 typedef struct Output Output;
 void night_output_gone(Output *o);
 typedef struct Surf Surf;
+struct ext_session_lock_v1;
+struct ext_session_lock_surface_v1;
 
 typedef struct Buf {
   struct wl_buffer *b;
@@ -99,6 +103,7 @@ struct Surf {
   struct zwlr_layer_surface_v1 *ls;
   struct xdg_surface *xs;
   struct xdg_popup *xp;
+  struct ext_session_lock_surface_v1 *lks; /* pantalla de bloqueo (lock.c) */
   int w, h, scale;
   bool configured, dirty, opaque;
   Buf buf[2];
@@ -133,7 +138,7 @@ struct Output {
 };
 
 struct G {
-  uint32_t gamma_name, vkbd_name, vptr_name;
+  uint32_t gamma_name, vkbd_name, vptr_name, lock_name;
   int synth; uint64_t synth_ms; /* clics que mandamos nosotros (ver unfocus_windows) */
   struct wl_display *dpy;
   struct wl_registry *reg;
@@ -349,6 +354,26 @@ bool file_properties_ok(void);
 void file_properties(const char *path); /* ventana de propiedades de Thunar; NULL = Papelera */
 void files_trash(char *const *paths, int n); /* a la Papelera, con aviso si falla */
 void idle_reload(void);
+
+/* lock.c: pantalla de bloqueo propia (ext-session-lock), como Windows 10 */
+void lock_now(void);
+bool lock_active(void);
+void lock_init(void);               /* si se reinicio estando bloqueado, vuelve a bloquear */
+void lock_key(uint32_t sym, const char *utf8);
+void lock_tick(void);
+void lock_dirty(void);
+const char *bar_layout_name(void); /* bar.c: "US", "LATAM"... (vacio con un solo idioma) */
+void bar_layout_next(void);
+void lock_power_menu(void);          /* el boton de encendido estando bloqueado */
+void power_key(void);               /* misc.c: lo que diga Settings > Power */
+void lock_output_gone(Output *o);
+void lock_locked(void);             /* misc.c: ya se ve bloqueado (suelta la espera de la suspension) */
+void lock_fallback(void);           /* misc.c: sin ext-session-lock, swaylock */
+void surf_lock(Surf *f, Output *o, struct ext_session_lock_v1 *lk);
+/* draw.c: letra grande (reloj de la pantalla de bloqueo) */
+int text_px(Ctx *c, int px, bool light, int x, int y, int h, uint32_t argb, const char *s);
+int text_px_width(Ctx *c, int px, bool light, const char *s);
+void text_px_reset(void);
 
 /* desk.c: iconos del escritorio */
 void desk_init(void);
