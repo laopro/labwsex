@@ -671,7 +671,115 @@ static void rename_key(uint32_t sym, const char *u) {
 }
 
 /* ---------- raton ---------- */
-enum { DM_OPEN = 1, DM_DELETE, DM_RENAME, DM_EMPTY, DM_CUT, DM_COPY, DM_PROPS };
+/* "Open with ›": las apps que dicen abrir ese tipo de archivo (mimeapps.list + mimeinfo.cache), la predeterminada primero */
+typedef struct { char *name, *icon, *exec; bool term; } OApp;
+static OApp ow[16];
+static int ow_n;
+static char *ow_path;
+static void ow_clear(void) {
+  for (int i = 0; i < ow_n; i++) { free(ow[i].name); free(ow[i].icon); free(ow[i].exec); }
+  ow_n = 0;
+  free(ow_path); ow_path = NULL;
+}
+/* busca la .desktop "id" en las carpetas de apps; true si sirve para abrir archivos */
+static bool ow_load(const char *id) {
+  const char *dd = getenv("XDG_DATA_DIRS");
+  char dirs[2048], *sv;
+  const char *xh = getenv("XDG_DATA_HOME");
+  char *home = xh && *xh ? strdup(xh) : path_join(G.home, ".local/share");
+  snprintf(dirs, sizeof dirs, "%s:%s", home, dd && *dd ? dd : "/usr/local/share:/usr/share");
+  free(home);
+  for (char *d = strtok_r(dirs, ":", &sv); d; d = strtok_r(NULL, ":", &sv)) {
+    char p[1024];
+    snprintf(p, sizeof p, "%s/applications/%s", d, id);
+    FILE *f = fopen(p, "re");
+    if (!f) continue;
+    char line[1024], *name = NULL, *lname = NULL, *lname2 = NULL, *icon = NULL, *exec = NULL, lk[48];
+    bool in = false, hide = false, term = false;
+    while (fgets(line, sizeof line, f)) {
+      line[strcspn(line, "\r\n")] = 0;
+      if (line[0] == '[') { if (in) break; in = !strcmp(line, "[Desktop Entry]"); continue; }
+      char *eq = in ? strchr(line, '=') : NULL;
+      if (!eq) continue;
+      *eq = 0;
+      char *k = line, *v = eq + 1;
+      if (!strcmp(k, "Name")) { free(name); name = strdup(v); }
+      else if (*D.lang && (snprintf(lk, sizeof lk, "Name[%s]", D.lang), !strcmp(k, lk))) { free(lname); lname = strdup(v); }
+      else if (*D.lang2 && (snprintf(lk, sizeof lk, "Name[%s]", D.lang2), !strcmp(k, lk))) { free(lname2); lname2 = strdup(v); }
+      else if (!strcmp(k, "Icon")) { free(icon); icon = strdup(v); }
+      else if (!strcmp(k, "Exec")) { free(exec); exec = strdup(v); }
+      else if (!strcmp(k, "Hidden")) hide = !strcmp(v, "true");
+      else if (!strcmp(k, "Terminal")) term = !strcmp(v, "true");
+    }
+    fclose(f);
+    char *nm = lname ? lname : lname2 ? lname2 : name;
+    bool ok = !hide && nm && exec && ow_n < 16;
+    if (ok) {
+      for (int i = 0; i < ow_n; i++) if (!strcmp(ow[i].name, nm)) ok = false; /* la misma app dos veces */
+    }
+    if (ok) ow[ow_n++] = (OApp){strdup(nm), icon, exec, term}, icon = exec = NULL;
+    free(name); free(lname); free(lname2); free(icon); free(exec);
+    return ok; /* la primera carpeta que la tiene manda (la del usuario tapa a la del sistema) */
+  }
+  return false;
+}
+/* "mime=a.desktop;b.desktop;" de la seccion "sec" (NULL: cualquiera) del archivo */
+static void ow_from(const char *file, const char *sec, const char *mime) {
+  char *s = read_file(file, NULL);
+  if (!s) return;
+  size_t ml = strlen(mime);
+  bool in = !sec;
+  for (char *p = s; *p;) {
+    char *e = p + strcspn(p, "\n");
+    if (*e) *e++ = 0;
+    if (*p == '[') in = !sec || !strcmp(p, sec);
+    else if (in && !strncmp(p, mime, ml) && p[ml] == '=') {
+      char *sv;
+      for (char *id = strtok_r(p + ml + 1, ";", &sv); id; id = strtok_r(NULL, ";", &sv)) if (*id) ow_load(id);
+    }
+    p = e;
+  }
+  free(s);
+}
+static void ow_find(const char *mime) {
+  const char *ch = getenv("XDG_CONFIG_HOME");
+  char *cfg = ch && *ch ? strdup(ch) : path_join(G.home, ".config"), *ma = path_join(cfg, "mimeapps.list");
+  ow_from(ma, "[Default Applications]", mime);
+  ow_from(ma, "[Added Associations]", mime);
+  free(ma); free(cfg);
+  const char *dd = getenv("XDG_DATA_DIRS"), *xh = getenv("XDG_DATA_HOME");
+  char dirs[2048], *sv;
+  char *home = xh && *xh ? strdup(xh) : path_join(G.home, ".local/share");
+  snprintf(dirs, sizeof dirs, "%s:%s", home, dd && *dd ? dd : "/usr/local/share:/usr/share");
+  free(home);
+  for (char *d = strtok_r(dirs, ":", &sv); d; d = strtok_r(NULL, ":", &sv)) {
+    char p[1024];
+    snprintf(p, sizeof p, "%s/applications/mimeinfo.cache", d);
+    ow_from(p, NULL, mime);
+  }
+}
+static void ow_run(int i) {
+  if (i < 0 || i >= ow_n || !ow_path) return;
+  /* %f %F %u %U -> "$1"; los demas codigos se quitan */
+  char *cmd = malloc(strlen(ow[i].exec) * 2 + 32), *d = cmd;
+  bool put = false;
+  if (ow[i].term) d += sprintf(d, "foot -e ");
+  for (const char *o = ow[i].exec; *o; o++) {
+    if (*o == '%' && o[1]) {
+      o++;
+      if (*o == '%') *d++ = '%';
+      else if (strchr("fFuU", *o)) { d += sprintf(d, "\"$1\""); put = true; }
+      continue;
+    }
+    *d++ = *o;
+  }
+  if (!put) d += sprintf(d, " \"$1\"");
+  *d = 0;
+  const char *v[] = {"/bin/sh", "-c", cmd, "sh", ow_path, NULL};
+  spawn(v, -1);
+  free(cmd);
+}
+enum { DM_OPEN = 1, DM_DELETE, DM_RENAME, DM_EMPTY, DM_CUT, DM_COPY, DM_PROPS, DM_WITH = 100 };
 static void menu_pick(int id, void *data) {
   Item *t = data;
   bool alive = false;
@@ -683,11 +791,31 @@ static void menu_pick(int id, void *data) {
   else if (id == DM_CUT || id == DM_COPY) copy_selected(id == DM_CUT);
   else if (id == DM_EMPTY) { const char *v[] = {"gio", "trash", "--empty", NULL}; spawn(v, -1); }
   else if (id == DM_PROPS) { char *p = item_path(t); file_properties(p); free(p); }
+  else if (id >= DM_WITH) ow_run(id - DM_WITH);
 }
 static void item_menu(Item *t, int x, int y) {
-  MItem *m = calloc(9, sizeof *m);
+  MItem *m = calloc(10 + 16, sizeof *m);
   int n = 0;
   m[n++] = (MItem){strdup("Open"), DM_OPEN, true};
+  ow_clear();
+  if (t->file && !t->app) {
+    char *mime = NULL;
+    if (t->dir) mime = strdup("inode/directory");
+    else {
+      globs = read_file("/usr/share/mime/globs2", NULL);
+      mime = mime_of(t->file);
+      free(globs); globs = NULL;
+    }
+    if (mime) ow_find(mime);
+    if (mime && strcmp(mime, "text/plain") && (!strncmp(mime, "text/", 5) || strstr(mime, "script")))
+      ow_find("text/plain"); /* scripts, codigo...: tambien los editores de texto (como Thunar) */
+    free(mime);
+    if (ow_n) {
+      ow_path = item_path(t);
+      m[n++] = (MItem){strdup("Open with"), 0, true, .submenu = true};
+      for (int i = 0; i < ow_n; i++) m[n++] = (MItem){strdup(ow[i].name), DM_WITH + i, true, .indent = 1, .icon = ow[i].icon};
+    }
+  }
   m[n++] = (MItem){strdup(""), 0, false, true};
   if (!t->file) m[n++] = (MItem){strdup("Empty Recycle Bin"), DM_EMPTY, D.trash_full};
   else {
