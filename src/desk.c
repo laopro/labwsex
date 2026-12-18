@@ -26,7 +26,7 @@ typedef struct Item {
   Surf surf;  /* primero: los eventos llegan con el Surf */
   char *file; /* nombre dentro de la carpeta; NULL = Papelera */
   char *label, *icon, *icon2, *exec, *url;
-  bool dir, app, term, sel, hover, keep, was; /* was: seleccionado antes de encerrar con el raton */
+  bool dir, app, term, sel, hover, keep, was, thumb; /* thumb: imagen/video/PDF, se intenta su miniatura */ /* was: seleccionado antes de encerrar con el raton */
   int col, row; /* celda; -1 sin lugar todavia */
   int x, y;     /* posicion actual en px (cambia al arrastrar) */
   int sx, sy;   /* donde estaba al empezar a arrastrar */
@@ -140,6 +140,7 @@ static void file_icon(Item *t, const char *path, struct stat *st) {
     if ((size_t)(e - p) > ml && p[ml] == ':' && !strncmp(p, m, ml)) { t->icon2 = strndup(p + ml + 1, e - p - ml - 1); break; }
     p = *e ? e + 1 : e;
   }
+  t->thumb = !strncmp(m, "image/", 6) || !strncmp(m, "video/", 6) || !strcmp(m, "application/pdf");
   for (char *c = m; *c; c++) if (*c == '/') *c = '-';
   t->icon = m;
   if (!t->icon2) t->icon2 = strdup(!strncmp(m, "text-", 5) ? "text-x-generic" : "unknown");
@@ -163,7 +164,7 @@ static bool desktop_entry(Item *t, const char *path, struct stat *st) {
 static void item_fill(Item *t) {
   free(t->label); free(t->icon); free(t->icon2); free(t->exec); free(t->url);
   t->label = t->icon = t->icon2 = t->exec = t->url = NULL;
-  t->dir = t->app = t->term = false;
+  t->dir = t->app = t->term = t->thumb = false;
   if (!t->file) {
     t->label = strdup("Recycle Bin");
     t->icon = strdup(D.trash_full ? "user-trash-full" : "user-trash");
@@ -187,6 +188,13 @@ static void item_fill(Item *t) {
 }
 
 /* ---------- dibujo ---------- */
+static pixman_image_t *item_img(Item *t, int px) {
+  pixman_image_t *img = NULL;
+  if (t->thumb) { char *p = item_path(t); img = thumb_get(p, px); free(p); }
+  if (!img) img = icon_get(t->icon, px, NULL);
+  if (!img && t->icon2) img = icon_get(t->icon2, px, NULL);
+  return img;
+}
 static void item_paint(Surf *f, Ctx *c) {
   Item *t = (Item *)f;
   char *ln[2] = {0};
@@ -198,8 +206,7 @@ static void item_paint(Surf *f, Ctx *c) {
     fill(c, 1, 1, CW - 2, 1, bd); fill(c, 1, h, CW - 2, 1, bd);
     fill(c, 1, 1, 1, h, bd); fill(c, CW - 2, 1, 1, h, bd);
   }
-  pixman_image_t *img = icon_get(t->icon, ICON * c->s, NULL);
-  if (!img && t->icon2) img = icon_get(t->icon2, ICON * c->s, NULL);
+  pixman_image_t *img = item_img(t, ICON * c->s);
   if (!img) img = icon_get(t->dir ? "folder" : "text-x-generic", ICON * c->s, NULL);
   if (img) icon_draw(c, img, (CW - ICON) / 2, 5, ICON);
   int y = 5 + ICON + 3;
@@ -1204,8 +1211,7 @@ static void ghost_paint(Surf *f, Ctx *c) {
   int sz = ICON + 8;
   fill_round(c, 0, 0, sz, sz, 4, 0x55000000 | (S.accent & 0xffffff));
   Item *t = alive(DD.t) ? DD.t : NULL;
-  pixman_image_t *img = t ? icon_get(t->icon, ICON * c->s, NULL) : NULL;
-  if (!img && t && t->icon2) img = icon_get(t->icon2, ICON * c->s, NULL);
+  pixman_image_t *img = t ? item_img(t, ICON * c->s) : NULL;
   if (!img) img = icon_get(t && t->dir ? "folder" : "text-x-generic", ICON * c->s, NULL);
   if (img) icon_draw(c, img, 4, 4, ICON);
   if (DD.n > 1) { /* cuantos van, como Windows */

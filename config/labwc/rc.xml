@@ -105,7 +105,7 @@
     <device category="non-touch"><accelProfile>flat</accelProfile><pointerSpeed>0</pointerSpeed></device>
     <device category="default"><pointerSpeed>0</pointerSpeed><disableWhileTyping>no</disableWhileTyping></device>
   </libinput>
-  <windowSwitcher>
+  <windowSwitcher preview="no" outlines="no">
     <osd show="yes" style="thumbnail" output="focused" thumbnailLabelFormat="%n" />
   </windowSwitcher>
 </labwc_config>

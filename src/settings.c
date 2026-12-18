@@ -1174,6 +1174,8 @@ static void pg_taskbar(GtkWidget *b) {
   meter_row(b, "Memory (RAM)", "meter_ram", "meter_ram_text", "RAM");
   meter_row(b, "Processor (CPU)", "meter_cpu", "meter_cpu_text", "CPU");
   meter_row(b, "Network use", "meter_net", "meter_net_text", "NET");
+  sw(b, "Processor temperature", "Shows the number, like 54°C", "bar", "meter_temp", FALSE, FALSE);
+  sw(b, "Processor speed", "The fastest core right now, in GHz", "bar", "meter_freq", FALSE, FALSE);
 }
 
 static void pg_keyboard___mouse(GtkWidget *b) {
@@ -1685,7 +1687,7 @@ static const char *const FIND[][2] = {
   {"Display", "screen monitor resolution scale refresh night brightness pantalla"}, {"Power", "sleep battery screen lock hibernate suspend energia"},
   {"Notifications", "do not disturb alerts avisos"}, {"Clipboard", "copy paste history portapapeles"}, {"About", "version memory system update"},
   {"Keyboard & mouse", "touchpad layout language speed scroll teclado raton"}, {"Shortcuts", "keys hotkeys atajos"},
-  {"Personalization", "background wallpaper colors accent theme icons cursor lock fondo"}, {"Taskbar", "bar clock tray icons bluetooth battery barra"},
+  {"Personalization", "background wallpaper colors accent theme icons cursor lock fondo"}, {"Taskbar", "bar clock tray icons bluetooth battery barra ram cpu memory network temperature ghz speed meter monitor temperatura"},
   {"Start menu", "start apps pinned inicio"}, {"Default apps", "browser files editor video music aplicaciones predeterminadas"},
   {"Sound", "audio volume speakers headphones microphone output input sonido volumen audifonos microfono"},
   {"Bluetooth", "devices pair headphones mouse audifonos emparejar dispositivos"},

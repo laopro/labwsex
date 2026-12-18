@@ -29,7 +29,7 @@ static struct {
 typedef struct Cap {
   int slot, gen, w, h;
   uint32_t fmt;
-  bool fmt_ok, framed;
+  bool fmt_ok, framed, wait;
   struct ext_image_capture_source_v1 *src;
   struct ext_image_copy_capture_session_v1 *ses;
   struct ext_image_copy_capture_frame_v1 *fr;
@@ -220,8 +220,9 @@ static pixman_image_t *shrink(const uint32_t *px, int w, int h, int stride_px, i
     for (int i = 0; i < dw; i++) {
       int x0 = (int)((int64_t)i * w / dw), x1 = MAX(x0 + 1, (int)((int64_t)(i + 1) * w / dw));
       uint32_t r = 0, g = 0, b = 0, n = 0;
-      for (int y = y0; y < y1; y++)
-        for (int x = x0; x < x1; x++) {
+      int sy = MAX(1, (y1 - y0) / 4), sx = MAX(1, (x1 - x0) / 4); /* hasta 4x4 muestras por bloque: basta para 200 px */
+      for (int y = y0; y < y1; y += sy)
+        for (int x = x0; x < x1; x += sx) {
           uint32_t p = px[(size_t)y * stride_px + x];
           r += p >> 16 & 0xff; g += p >> 8 & 0xff; b += p & 0xff; n++;
         }
@@ -241,6 +242,7 @@ static void thumb_from(It *t, const uint32_t *px, int w, int h, int stride, bool
   t->th = shrink(px, w, h, stride, dw, dh, bgr);
   surf_dirty(&P.s);
 }
+static void cap_shoot(Cap *c);
 static void cap_free(Cap *c) {
   for (int i = 0; i < ncaps; i++) if (caps[i] == c) { caps[i] = caps[--ncaps]; break; }
   if (c->fr) ext_image_copy_capture_frame_v1_destroy(c->fr);
@@ -249,6 +251,9 @@ static void cap_free(Cap *c) {
   if (c->buf) wl_buffer_destroy(c->buf);
   if (c->data) munmap(c->data, c->size);
   free(c);
+  bool busy = false;
+  for (int i = 0; i < ncaps; i++) busy |= caps[i]->data != NULL;
+  if (!busy) for (int i = 0; i < ncaps; i++) if (caps[i]->wait) { caps[i]->wait = false; cap_shoot(caps[i]); break; } /* la siguiente en fila */
   if (!ncaps && (P.eh || P.list)) { /* ya no hace falta la lista de ventanas ni los gestores */
     for (int i = 0; i < P.neh; i++) { if (P.eh[i].h) ext_foreign_toplevel_handle_v1_destroy(P.eh[i].h); free(P.eh[i].title); free(P.eh[i].app_id); }
     free(P.eh); P.eh = NULL; P.neh = 0;
@@ -282,6 +287,10 @@ static void se_done(void *d, struct ext_image_copy_capture_session_v1 *s) { /* y
   if (c->framed) return;
   c->framed = true;
   if (!c->fmt_ok || c->w < 8 || c->h < 8 || c->w > 16384 || c->h > 16384) { cap_free(c); return; }
+  for (int i = 0; i < ncaps; i++) if (caps[i]->data) { c->wait = true; return; } /* una a la vez: solo un buffer grande vivo */
+  cap_shoot(c);
+}
+static void cap_shoot(Cap *c) {
   c->size = (size_t)c->w * c->h * 4;
   int fd = memfd_create("labwc-preview", MFD_CLOEXEC);
   if (fd < 0 || ftruncate(fd, c->size) < 0) { if (fd >= 0) close(fd); cap_free(c); return; }

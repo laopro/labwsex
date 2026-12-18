@@ -12,7 +12,7 @@
 #define BTN_RIGHT 0x111
 #define BTN_MIDDLE 0x112
 
-enum { K_NONE, K_START, K_TASK, K_PIN, K_METER, K_TRAY, K_DRIVES, K_NET, K_BT, K_VOL, K_LAYOUT, K_BAT, K_CLOCK, K_POWER, K_NOTIF, K_DESK, K_TRAYBOX };
+enum { K_NONE, K_START, K_TASK, K_PIN, K_METER, K_TRAY, K_DRIVES, K_NET, K_BT, K_VOL, K_LAYOUT, K_BAT, K_CLOCK, K_POWER, K_NOTIF, K_DESK, K_TRAYBOX, K_SYS, K_TEMP, K_FREQ, K_NKIND }; /* K_SYS: RAM, CPU y red juntas */
 typedef struct { int x, w, kind, idx; } Hit;
 typedef struct { Hit hit[96]; int n, hk, hi; } BarData;
 
@@ -614,7 +614,7 @@ static void x_action(int id, void *u) {
   case X_DND: notif_dnd_toggle(); break;
   case X_CLEAR: notif_clear_all(); break;
   default:
-    if (id >= X_HIDEM0 && id < X_HIDEM0 + 3) { static const char *const k[] = {"meter_ram", "meter_cpu", "meter_net"}; settings_set("bar", k[id - X_HIDEM0], "false"); }
+    if (id >= X_HIDEM0 && id < X_HIDEM0 + 5) { static const char *const k[] = {"meter_ram", "meter_cpu", "meter_net", "meter_temp", "meter_freq"}; settings_set("bar", k[id - X_HIDEM0], "false"); }
   }
 }
 #define MI(l, id) (MItem){strdup(l), id, true}
@@ -668,6 +668,10 @@ pixman_image_t *bar_stat_img(int k, int px) {
   char (*ic)[48] = k == K_NET ? net_ic : k == K_VOL ? vol_ic : k == K_BAT ? bat_ic : k == K_BT ? bt_ic[bt_on == 1] : NULL;
   pixman_image_t *img = NULL;
   for (int i = 0; ic && i < 2 && !img; i++) img = *ic[i] ? icon_get(ic[i], px, NULL) : NULL;
+  if (!ic && (k == K_SYS || k == K_TEMP || k == K_FREQ)) { /* medidores: lo que sigue al raton al arrastrarlos */
+    if (k == K_TEMP) img = icon_get("sensors-temperature-symbolic", px, NULL);
+    if (!img) img = icon_get("utilities-system-monitor-symbolic", px, NULL);
+  }
   return img;
 }
 void bar_stat_set(int k, bool show) {
@@ -1517,8 +1521,9 @@ void tasks_init(void) {
 
 
 /* ---------- barritas de RAM, CPU y red: se leen cada 2 s de /proc solo si alguna esta encendida ---------- */
-static int meter_v[3]; /* 0..100 */
-static char meter_tip[3][64]; /* el valor exacto, para el globo al pasar el raton */
+enum { NM = 5 };
+static int meter_v[NM]; /* 0..100 */
+static char meter_tip[NM][64], meter_val[NM][16]; /* meter_val: el numero que se ve (temperatura, GHz) */ /* el valor exacto, para el globo al pasar el raton */
 static void tip_update(void);
 static void tip_hide(void);
 static sd_event_source *meter_t;
@@ -1539,9 +1544,84 @@ static int meter_read(int i, char *buf, size_t cap) {
   buf[n] = 0;
   return 1;
 }
+/* temperatura del procesador: el sensor del paquete (coretemp, k10temp...); si no hay, el de ACPI */
+static int temp_fd = -1;
+static void temp_open(void) {
+  static const char *const want[] = {"coretemp", "k10temp", "zenpower", "cpu_thermal", "soc_thermal", "acpitz"};
+  int best = 99;
+  char p[96], nm[32];
+  for (int h = 0; h < 32; h++) {
+    snprintf(p, sizeof p, "/sys/class/hwmon/hwmon%d/name", h);
+    int fd = open(p, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) continue;
+    ssize_t n = read(fd, nm, sizeof nm - 1);
+    close(fd);
+    if (n <= 0) continue;
+    nm[n] = 0; nm[strcspn(nm, "\n")] = 0;
+    for (int k = 0; k < best && k < 6; k++)
+      if (!strcmp(nm, want[k])) {
+        snprintf(p, sizeof p, "/sys/class/hwmon/hwmon%d/temp1_input", h);
+        int f = open(p, O_RDONLY | O_CLOEXEC);
+        if (f >= 0) { if (temp_fd >= 0) close(temp_fd); temp_fd = f; best = k; }
+        break;
+      }
+  }
+}
+/* GHz: el nucleo mas rapido ahora (como "Velocidad" en Windows), contra el maximo del procesador */
+static int *freq_fd, freq_n;
+static long freq_max;
+static void freq_open(void) {
+  long n = sysconf(_SC_NPROCESSORS_CONF);
+  freq_fd = calloc(MAX(n, 1), sizeof *freq_fd);
+  if (!freq_fd) return;
+  char p[80], b[32];
+  for (long i = 0; i < n; i++) {
+    snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%ld/cpufreq/scaling_cur_freq", i);
+    int fd = open(p, O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) freq_fd[freq_n++] = fd;
+  }
+  int fd = open("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq", O_RDONLY | O_CLOEXEC);
+  ssize_t r = fd >= 0 ? read(fd, b, sizeof b - 1) : -1;
+  if (fd >= 0) close(fd);
+  freq_max = r > 0 ? (b[r] = 0, atol(b)) : 0;
+}
+static void hw_close(void) {
+  if (!S.meter[3] && temp_fd >= 0) { close(temp_fd); temp_fd = -1; }
+  if (!S.meter[4] && freq_fd) { for (int i = 0; i < freq_n; i++) close(freq_fd[i]); free(freq_fd); freq_fd = NULL; freq_n = 0; }
+}
+static long read_long(int fd) {
+  char b[32];
+  ssize_t n = pread(fd, b, sizeof b - 1, 0);
+  return n > 0 ? (b[n] = 0, atol(b)) : -1;
+}
 static void meter_sample(void) {
   char buf[8192];
-  int v[3] = {0};
+  int v[NM] = {0};
+  bool vdirty = false;
+  if (S.meter[3]) {
+    if (temp_fd < 0) temp_open();
+    long mc = temp_fd >= 0 ? read_long(temp_fd) : -1;
+    if (mc > 0) {
+      int c = (int)((mc + 500) / 1000);
+      v[3] = CLAMP((c - 30) * 100 / 70, 0, 100); /* 30 °C vacia, 100 °C llena */
+      int old = atoi(meter_val[3]);
+      if (!meter_val[3][0] || abs(c - old) >= 2) { snprintf(meter_val[3], sizeof meter_val[3], "%d°C", c); vdirty = true; } /* 1 °C de vaiven no se repinta */
+      snprintf(meter_tip[3], sizeof meter_tip[3], "Processor temperature: %d °C", c);
+    }
+  }
+  if (S.meter[4]) {
+    if (!freq_fd) freq_open();
+    long hi = 0;
+    for (int i = 0; i < freq_n; i++) hi = MAX(hi, read_long(freq_fd[i]));
+    if (hi > 0) {
+      v[4] = freq_max > 0 ? CLAMP((int)(hi * 100 / freq_max), 0, 100) : 0;
+      int d = (int)((hi + 50000) / 100000); /* decimas de GHz */
+      int old = meter_val[4][0] ? (int)(atof(meter_val[4]) * 10 + .5) : -99;
+      if (abs(d - old) >= 2) { snprintf(meter_val[4], sizeof meter_val[4], "%d.%d GHz", d / 10, d % 10); vdirty = true; }
+      if (freq_max > 0) snprintf(meter_tip[4], sizeof meter_tip[4], "Processor speed: %.2f GHz (up to %.1f GHz)", hi / 1e6, freq_max / 1e6);
+      else snprintf(meter_tip[4], sizeof meter_tip[4], "Processor speed: %.2f GHz", hi / 1e6);
+    }
+  }
   if (S.meter[0] && meter_read(0, buf, sizeof buf)) {
     unsigned long long tot = read_ull(buf, "MemTotal:"), av = read_ull(buf, "MemAvailable:");
     v[0] = tot ? (int)((tot - MIN(av, tot)) * 100 / tot) : 0;
@@ -1584,17 +1664,19 @@ static void meter_sample(void) {
     last_rx = srx;
     net_bytes = sum; net_ms = now;
   }
-  bool dirty = false;
-  for (int i = 0; i < 3; i++) {
+  bool dirty = vdirty;
+  for (int i = 0; i < NM; i++) {
+    if (i >= 3) { meter_v[i] = v[i]; continue; } /* sin barrita: solo se repinta si cambia el numero */
     if (abs(v[i] - meter_v[i]) >= 3 || (!v[i]) != (!meter_v[i])) { meter_v[i] = v[i]; dirty = true; } /* cambios de 1-2 % no se notan */
   }
   if (dirty) bar_dirty_all();
   tip_update();
 }
+static bool meters_on(void) { for (int i = 0; i < NM; i++) if (S.meter[i]) return true; return false; }
 static int meter_fire(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_unref(s);
   meter_t = NULL;
-  if (!S.meter[0] && !S.meter[1] && !S.meter[2]) return 0;
+  if (!meters_on()) return 0;
   /* nadie las ve con la pantalla apagada o algo a pantalla completa: no leer ni repintar. Con bateria, cada 5 s */
   bool hidden = screens_off();
   Win *w;
@@ -1605,10 +1687,12 @@ static int meter_fire(sd_event_source *s, uint64_t t, void *u) {
   return 0;
 }
 void bar_meters_changed(void) {
-  bool on = S.meter[0] || S.meter[1] || S.meter[2];
+  bool on = meters_on();
   if (on && !meter_t) { cpu_all = 0; net_ms = 0; meter_sample(); meter_t = timer_after(2000, meter_fire, NULL); }
   else if (!on && meter_t) { sd_event_source_disable_unref(meter_t); meter_t = NULL; tip_hide(); }
   for (int i = 0; i < 3; i++) if (!S.meter[i] && meter_fd[i] >= 0) { close(meter_fd[i]); meter_fd[i] = -1; }
+  for (int i = 3; i < NM; i++) if (!S.meter[i]) meter_val[i][0] = 0;
+  hw_close();
   bar_dirty_all();
 }
 
@@ -1713,21 +1797,35 @@ static void tip_hover(Surf *bar, int i, int cx) {
   tip.t = timer_after(500, tip_fire, NULL);
 }
 
-/* barrita vertical con su texto a la derecha; clic: administrador de tareas */
-static int meters_mod(Ctx *c, BarData *b, int right) {
-  for (int i = 2; i >= 0; i--) {
+/* barrita vertical con su texto a la derecha (RAM, CPU, red: un solo bloque); temperatura y GHz: solo el numero.
+ * Clic: administrador de tareas; se arrastran como los iconos de la derecha */
+static bool sdrag_gap(int kind);
+static int meter_w(Ctx *c, int i) {
+  if (i == 3) return 6 + text_width(c, F_NORMAL, "100°C") + 6; /* ancho fijo: el numero cambia y la barra no baila */
+  if (i == 4) return 6 + text_width(c, F_NORMAL, "0.0 GHz") + 6;
+  const char *t = S.meter_text[i];
+  return 6 + (*t ? text_width(c, F_NORMAL, t) + 5 : 0) + 12;
+}
+static int meters_mod(Ctx *c, BarData *b, int right, int kind) {
+  int lo = kind == K_SYS ? 0 : kind == K_TEMP ? 3 : 4, hi = kind == K_SYS ? 2 : lo, tot = 0;
+  for (int i = lo; i <= hi; i++) if (S.meter[i]) tot += meter_w(c, i);
+  if (!tot) return right;
+  int x = right, x0 = right - tot;
+  if (b->hk == kind) fill(c, x0, 0, tot, BAR_H, C_HOVER);
+  bool gap = sdrag_gap(kind);
+  for (int i = hi; i >= lo; i--) {
     if (!S.meter[i]) continue;
-    const char *t = S.meter_text[i];
-    int tw = *t ? text_width(c, F_NORMAL, t) + 5 : 0, w = 6 + tw + 12, x = right - w;
-    if (hot(b, K_METER, i)) fill(c, x, 0, w, BAR_H, C_HOVER);
+    int w = meter_w(c, i);
+    x -= w;
+    hit_add(b, x, w, kind, i);
+    if (gap) continue;
+    if (i >= 3) { if (*meter_val[i]) text_draw(c, F_NORMAL, x + 6, 0, BAR_H, 0, i == 3 && meter_v[3] >= 86 ? C_RED : C_FG, meter_val[i]); continue; } /* rojo desde 90 °C */
     int bh = BAR_H - 10, by = 5, fh = bh * meter_v[i] / 100;
     fill(c, x + 6, by, 6, bh, 0xff3a3a3a);
     fill(c, x + 6, by + bh - fh, 6, fh, meter_v[i] >= 90 ? C_RED : C_ACCENT_HI);
-    if (*t) text_draw(c, F_NORMAL, x + 6 + 6 + 5, 0, BAR_H, 0, C_FG, t);
-    hit_add(b, x, w, K_METER, i);
-    right = x;
+    if (*S.meter_text[i]) text_draw(c, F_NORMAL, x + 6 + 6 + 5, 0, BAR_H, 0, C_FG, S.meter_text[i]);
   }
-  return right - 4;
+  return x0 - 2;
 }
 static int icon_mod(Ctx *c, BarData *b, int right, int pad, const char *icon, int kind, bool line) {
   int w = 16 + 2 * pad, x = right - w;
@@ -1740,11 +1838,13 @@ static int icon_mod(Ctx *c, BarData *b, int right, int pad, const char *icon, in
   return x - 4;
 }
 /* orden de Wi-Fi, Bluetooth, volumen, idioma y bateria (de izquierda a derecha): se arrastran para acomodarlos */
-#define NSTAT 5
-static int sorder[NSTAT] = {K_BAT, K_NET, K_BT, K_VOL, K_LAYOUT}; /* como Windows 10 */
+#define NSTAT 8
+static int sorder[NSTAT] = {K_SYS, K_TEMP, K_FREQ, K_BAT, K_NET, K_BT, K_VOL, K_LAYOUT}; /* como Windows 10; los medidores a la izquierda */
 static bool sorder_read;
-static const char *const SNAME[] = {[K_NET] = "net", [K_BT] = "bt", [K_VOL] = "vol", [K_LAYOUT] = "layout", [K_BAT] = "bat"};
-static bool is_stat(int k) { return k == K_NET || k == K_BT || k == K_VOL || k == K_LAYOUT || k == K_BAT; }
+static const char *const SNAME[] = {[K_NET] = "net", [K_BT] = "bt", [K_VOL] = "vol", [K_LAYOUT] = "layout", [K_BAT] = "bat", [K_SYS] = "meters", [K_TEMP] = "temp", [K_FREQ] = "ghz", [K_NKIND] = NULL};
+static bool is_meter(int k) { return k == K_SYS || k == K_TEMP || k == K_FREQ; }
+static bool is_stat(int k) { return k == K_NET || k == K_BT || k == K_VOL || k == K_LAYOUT || k == K_BAT || is_meter(k); }
+static bool sdrag_gap(int kind) { return sdrag.kind == kind && sdrag.moved; }
 static void sorder_load(void) {
   if (sorder_read) return;
   sorder_read = true;
@@ -1754,11 +1854,15 @@ static void sorder_load(void) {
   for (char *l = t, *e; l && *l && n < NSTAT; l = e) {
     e = l + strcspn(l, "\n");
     if (*e) *e++ = 0;
-    for (int k = K_NET; k <= K_BAT; k++)
+    for (int k = 0; k < K_NKIND; k++)
       if (SNAME[k] && !strcmp(l, SNAME[k])) { bool dup = false; for (int j = 0; j < n; j++) dup |= o[j] == k; if (!dup) o[n++] = k; }
   }
   free(t);
-  if (n == NSTAT) memcpy(sorder, o, sizeof o); /* un archivo raro o viejo: el orden de fabrica */
+  if (n < 5) return; /* un archivo raro: el orden de fabrica */
+  int m = 0, full[NSTAT]; /* los que falten (archivo de antes de los medidores) van a la izquierda, en su orden de fabrica */
+  for (int i = 0; i < NSTAT; i++) { bool in = false; for (int j = 0; j < n; j++) in |= o[j] == sorder[i]; if (!in) full[m++] = sorder[i]; }
+  memcpy(full + m, o, n * sizeof *o);
+  if (m + n == NSTAT) memcpy(sorder, full, sizeof full);
 }
 static void sorder_save(void) {
   char *p = path_join(G.cfg, "status-order");
@@ -1844,8 +1948,8 @@ static void bar_paint(Surf *f, Ctx *c) {
     case K_VOL: if (S.show_vol) r = status_mod(c, b, r, vol_ic, NULL, vol_s, K_VOL, 0); break;
     case K_BT: if (S.show_bt) r = status_mod(c, b, r, bt_ic[bt_on == 1], NULL, "BT", K_BT, 0); break;
     case K_NET: if (S.show_net) r = status_mod(c, b, r, net_ic, NULL, net_s, K_NET, 0); break;
+    case K_SYS: case K_TEMP: case K_FREQ: r = meters_mod(c, b, r, sorder[k]); break;
     }
-  r = meters_mod(c, b, r); /* a la izquierda del Wi-Fi */
   if (mount_count()) r = icon_mod(c, b, r, 10, "drive-removable-media-symbolic", K_DRIVES, false);
   int nt = tray_count();
   if (nt) {
@@ -2061,7 +2165,7 @@ static void bar_motion(Surf *f, int x, int y) {
   Hit *h = hit_at(b, x);
   int k = h ? h->kind : K_NONE, i = h ? h->idx : 0;
   gh_hover(f, k == K_TASK ? win_at(i) : NULL, h ? h->x : 0, h ? h->w : 0); /* miniaturas, como Windows 10 */
-  if (k != b->hk || i != b->hi) { b->hk = k; b->hi = i; surf_dirty(f); tip_hover(f, k == K_METER ? i : -1, h ? h->x + h->w / 2 : 0); }
+  if (k != b->hk || i != b->hi) { b->hk = k; b->hi = i; surf_dirty(f); tip_hover(f, is_meter(k) ? i : -1, h ? h->x + h->w / 2 : 0); }
 }
 static void bar_leave(Surf *f) {
   BarData *b = f->data;
@@ -2102,14 +2206,13 @@ static void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   case K_TRAY: tdrag.idx = h->idx; tdrag.hx = h->x; tdrag.button = button; tdrag.x0 = x; tdrag.y0 = G.py; tdrag.moved = false; break; /* se usa al soltar: arrastrar arriba lo manda a la cajita */
   case K_TRAYBOX: if (left) tray_box(f, h->x, h->w); break;
   case K_DRIVES: mount_menu(f, h->x, h->w); break;
-  case K_NET: case K_BT: case K_VOL: case K_LAYOUT: case K_BAT: /* al soltar: abre su panel, o se acomodo arrastrando */
+  case K_NET: case K_BT: case K_VOL: case K_LAYOUT: case K_BAT: case K_SYS: case K_TEMP: case K_FREQ: /* al soltar: abre su panel, o se acomodo arrastrando */
     if (left) { sdrag.kind = h->kind; sdrag.x0 = x; sdrag.hx = h->x; sdrag.hw = h->w; sdrag.moved = false; sdrag.last = K_NONE; }
-    else if (button == BTN_RIGHT) status_menu(f, h->kind, 0, h->x, h->w);
+    else if (button == BTN_RIGHT) status_menu(f, is_meter(h->kind) ? K_METER : h->kind, h->idx, h->x, h->w);
     break;
   case K_POWER: if (left) panel("power"); break;
   case K_NOTIF: if (left) pane_toggle(PANE_NOTIF, f, h->x, h->w); else if (button == BTN_RIGHT) status_menu(f, K_NOTIF, 0, h->x, h->w); break;
   case K_CLOCK: if (left) pane_toggle(PANE_CAL, f, h->x, h->w); else if (button == BTN_RIGHT) status_menu(f, K_CLOCK, 0, h->x, h->w); break;
-  case K_METER: if (left) spawn_sh("foot -e btop"); else if (button == BTN_RIGHT) status_menu(f, K_METER, h->idx, h->x, h->w); break;
   case K_DESK: if (left) show_desktop(); break;
   }
 }
@@ -2120,11 +2223,12 @@ static void bar_release(Surf *f, int x, int y, uint32_t button) {
     sdrag.kind = K_NONE;
     if (button != BTN_LEFT) return;
     if (sdrag.moved) { drag_icon(NULL, NULL); bar_dirty_all(); }
-    if (sdrag.moved && k != K_LAYOUT && (S.bar_top ? y > BAR_H : y < 0)) { bar_stat_set(k, false); return; } /* soltado arriba: a la cajita ^ */
+    if (sdrag.moved && k != K_LAYOUT && !is_meter(k) && (S.bar_top ? y > BAR_H : y < 0)) { bar_stat_set(k, false); return; } /* soltado arriba: a la cajita ^ */
     if (sdrag.moved) { sorder_save(); return; }
     int pk = k == K_NET ? PANE_NET : k == K_BT ? PANE_BT : k == K_VOL ? PANE_VOL : k == K_BAT ? PANE_BAT : -1;
     if (pk >= 0) pane_toggle(pk, f, sdrag.hx, sdrag.hw);
     else if (k == K_LAYOUT) layout_menu(f, sdrag.hx, sdrag.hw);
+    else if (is_meter(k)) spawn_sh("foot -e btop");
     return;
   } /* icono de la cajita soltado en la barra: se queda en la barra */
   if (tdrag.idx >= 0) {

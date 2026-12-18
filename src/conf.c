@@ -82,8 +82,8 @@ void settings_load(void) {
   S.task_group = flag("bar", "combine", false); /* las ventanas de la misma app en un solo boton */
   const char *st = get("bar", "start_text"); /* vacio = sin texto; sin la clave = "Start" */
   snprintf(S.start_text, sizeof S.start_text, "%s", st ? st : "Start");
-  static const char *const MK[] = {"ram", "cpu", "net"}, *const MD[] = {"RAM", "CPU", "NET"};
-  for (int i = 0; i < 3; i++) {
+  static const char *const MK[] = {"ram", "cpu", "net", "temp", "freq"}, *const MD[] = {"RAM", "CPU", "NET", "", ""};
+  for (int i = 0; i < 5; i++) {
     char k[32];
     snprintf(k, sizeof k, "meter_%s", MK[i]);
     S.meter[i] = flag("bar", k, false);

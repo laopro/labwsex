@@ -66,8 +66,8 @@ struct Settings {
   bool menu_frequent;
   char icon_theme[64];
   char start_text[64], start_icon[256]; /* boton de Inicio */
-  bool meter[3];          /* barritas de RAM, CPU y red junto al Wi-Fi (apagadas de fabrica) */
-  char meter_text[3][32]; /* su texto al lado */
+  bool meter[5];          /* barritas de RAM, CPU, red, temperatura y GHz junto al Wi-Fi (apagadas de fabrica) */
+  char meter_text[5][32]; /* su texto al lado (temperatura y GHz muestran su valor) */
   bool desk_icons, desk_trash;          /* iconos del escritorio y Papelera */
 };
 extern struct Settings S;
@@ -215,6 +215,7 @@ int text_wrap(Ctx *c, FontKind k, const char *s, int maxw, char **lines, int max
 pixman_image_t *icon_get(const char *name, int px, const char *theme_path);
 pixman_image_t *icon_from_argb(int w, int h, const uint8_t *data, bool big_endian_argb, int px);
 pixman_image_t *icon_load_file(const char *path, int px);
+pixman_image_t *thumb_get(const char *path, int px); /* miniatura de imagen/video (NULL: usar el icono) */
 pixman_image_t *logo_get(const char *name, int px, int maxw);
 void icon_draw(Ctx *c, pixman_image_t *img, int x, int y, int size);
 bool image_cover(const char *path, pixman_image_t *dst);
