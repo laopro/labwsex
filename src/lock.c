@@ -250,22 +250,40 @@ static void teardown(bool unlock) {
 
 /* PAM en un proceso aparte: el padre solo espera la respuesta */
 static int conv(int n, const struct pam_message **msg, struct pam_response **resp, void *pw) {
+  if (!resp || !msg || n < 1 || n > PAM_MAX_NUM_MSG) return PAM_CONV_ERR;
   struct pam_response *r = calloc(n, sizeof *r);
   if (!r) return PAM_BUF_ERR;
-  for (int i = 0; i < n; i++)
-    if (msg[i]->msg_style == PAM_PROMPT_ECHO_OFF || msg[i]->msg_style == PAM_PROMPT_ECHO_ON) r[i].resp = strdup(pw);
+  for (int i = 0; i < n; i++) {
+    if (!msg[i]) goto fail;
+    switch (msg[i]->msg_style) {
+    case PAM_PROMPT_ECHO_OFF: r[i].resp = strdup(pw); break;
+    case PAM_PROMPT_ECHO_ON: r[i].resp = strdup(K.user); break;
+    case PAM_ERROR_MSG: case PAM_TEXT_INFO: continue;
+    default: goto fail;
+    }
+    if (!r[i].resp) goto fail;
+  }
   *resp = r;
   return PAM_SUCCESS;
+fail:
+  for (int i = 0; i < n; i++) if (r[i].resp) {
+    explicit_bzero(r[i].resp, strlen(r[i].resp));
+    free(r[i].resp);
+  }
+  free(r);
+  return PAM_CONV_ERR;
 }
+static uintptr_t attempt;
 static void auth_done(int st, void *u) {
-  if (!K.active) return;
+  if (!K.active || !K.busy || (uintptr_t)u != attempt) return;
   K.busy = false;
   if (WIFEXITED(st) && WEXITSTATUS(st) == 0) { teardown(true); return; }
   K.wrong = true;
   dirty_box();
 }
 static void submit(void) {
-  if (K.busy || !K.pwn) return;
+  if (K.busy || !K.pwn || !K.user[0]) return;
+  attempt++;
   K.busy = true;
   K.wrong = false;
   pid_t p = fork();
@@ -280,12 +298,13 @@ static void submit(void) {
     if (r == PAM_SUCCESS) r = pam_authenticate(h, 0);
     if (r == PAM_SUCCESS) pam_setcred(h, PAM_REFRESH_CRED);
     if (h) pam_end(h, r);
+    explicit_bzero(K.pw, sizeof K.pw);
     _exit(r == PAM_SUCCESS ? 0 : 1);
   }
   explicit_bzero(K.pw, sizeof K.pw);
   K.pwn = 0;
   if (p < 0) { K.busy = false; K.wrong = true; }
-  else wait_child(p, auth_done, NULL);
+  else wait_child(p, auth_done, (void *)attempt);
   dirty_box();
 }
 
@@ -376,7 +395,7 @@ void lock_key(uint32_t sym, const char *u) {
   else if (sym == XKB_KEY_BackSpace) {
     if (kb_ctrl()) K.pwn = 0;
     else while (K.pwn > 0 && ((unsigned char)K.pw[--K.pwn] & 0xc0) == 0x80) {}
-    K.pw[K.pwn] = 0;
+    explicit_bzero(K.pw + K.pwn, sizeof K.pw - K.pwn);
   } else if (kb_ctrl() && (sym == XKB_KEY_u || sym == XKB_KEY_U)) { explicit_bzero(K.pw, sizeof K.pw); K.pwn = 0; }
   else if (text) { pw_add(u); K.wrong = false; }
   if (K.view == V_LOGIN) dirty_box();
@@ -466,7 +485,7 @@ void lock_now(void) {
   K.hover = H_NONE;
   K.pwn = 0;
   char *m = marker();
-  int fd = open(m, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+  int fd = open(m, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600);
   if (fd >= 0) close(fd);
   free(m);
   add_surfaces();

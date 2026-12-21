@@ -18,9 +18,18 @@ static gboolean need_apply;
 static gboolean do_save(gpointer u) {
   save_id = 0;
   char *old = NULL, *bak = g_strconcat(ini_path, ".bak", NULL); /* respaldo: la version anterior queda en settings.ini.bak */
-  if (g_file_get_contents(ini_path, &old, NULL, NULL) && *old) g_file_set_contents(bak, old, -1, NULL);
+  if (g_file_get_contents(ini_path, &old, NULL, NULL) && *old)
+    g_file_set_contents_full(bak, old, -1, G_FILE_SET_CONTENTS_CONSISTENT, 0600, NULL);
   g_free(old); g_free(bak);
-  g_key_file_save_to_file(kf, ini_path, NULL);
+  g_autofree char *data = g_key_file_to_data(kf, NULL, NULL);
+  g_autoptr(GError) error = NULL;
+  if (!g_file_set_contents_full(ini_path, data, -1, G_FILE_SET_CONTENTS_CONSISTENT, 0600, &error)) {
+    GtkWidget *msg = gtk_message_dialog_new(NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE,
+                                            "Could not save settings: %s", error->message);
+    gtk_dialog_run(GTK_DIALOG(msg));
+    gtk_widget_destroy(msg);
+    return G_SOURCE_REMOVE;
+  }
   if (need_apply) {
     char *a = g_build_filename(cfg, "apply", NULL);
     char *v[] = {a, NULL};

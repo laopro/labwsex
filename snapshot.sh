@@ -28,7 +28,6 @@ mkdir -p src extras
 cp "$CFG"/labwc/src/bench.sh "$CFG"/labwc/src/*.c "$CFG"/labwc/src/*.h "$CFG"/labwc/src/Makefile src/
 rm -f src/wlr-*.[ch] src/viewporter.[ch] src/xdg-shell.[ch] src/ext-*.[ch] src/cursor-shape.[ch] src/tablet.[ch] src/virtual-keyboard.[ch]   # se generan al compilar
 cp -r "$CFG/labwc/src/protocol" "$CFG/labwc/src/vendor" src/
-cp "$CFG/labwc/50-udisks-mount.rules" system/ 2>/dev/null || true
 # ---------- valores de fabrica: lo tuyo (fondo, teclado, raton, color, pantallas) no se publica ----------
 # Los programas y atajos si salen de tu escritorio; esto se reemplaza por lo de un Windows 10 recien instalado.
 printf '#24344d' > config/labwc/wallpaper   # color liso (tu imagen se queda solo en tu compu)

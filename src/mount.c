@@ -1,5 +1,5 @@
 /* Automontaje con UDisks2 por D-Bus (sd-bus).
- * - Monta memorias USB y particiones internas que no son del sistema al conectarlas o al iniciar.
+ * - Only automatically mount removable volumes that UDisks marks as suitable.
  * - Icono "Quitar con seguridad" en la barra mientras haya una unidad extraible montada. */
 #include "shell.h"
 #include <stdarg.h>
@@ -30,7 +30,7 @@ int mount_count(void) { return nmounted; }
 
 /* ---------- lectura de propiedades ---------- */
 typedef struct {
-  bool blk, fs, ignore, fstab;
+  bool blk, fs, ignore, fstab, system, manual;
   uint64_t size;
   char *drive, *label, *usage, *type, *mount;
 } Info;
@@ -55,6 +55,11 @@ static void read_props(sd_bus_message *m, const char *iface, Info *in, bool *dri
     sd_bus_message_peek_type(m, &t, &sig);
     if (!sig) sig = "";
     if (blk && !strcmp(k, "HintIgnore") && !strcmp(sig, "b")) { int v = 0; sd_bus_message_read(m, "v", "b", &v); in->ignore = v; }
+    else if (blk && !strcmp(k, "HintSystem") && !strcmp(sig, "b")) {
+      int v = 0; sd_bus_message_read(m, "v", "b", &v); in->system = v;
+    } else if (blk && !strcmp(k, "HintAuto") && !strcmp(sig, "b")) {
+      int v = 0; sd_bus_message_read(m, "v", "b", &v); in->manual = !v;
+    }
     else if (blk && !strcmp(k, "Size") && !strcmp(sig, "t")) sd_bus_message_read(m, "v", "t", &in->size);
     else if (blk && !strcmp(k, "Drive") && !strcmp(sig, "o")) in->drive = vstr(m, "o");
     else if (blk && !strcmp(k, "IdLabel") && !strcmp(sig, "s")) in->label = vstr(m, "s");
@@ -119,11 +124,14 @@ static int mounted_cb(sd_bus_message *m, void *u, sd_bus_error *e) {
 }
 static void do_mount(Ctx2 *c) {
   sd_bus_message *call = NULL;
-  if (sd_bus_message_new_method_call(G.sys, &call, UD, c->obj, UD ".Filesystem", "Mount") < 0) return;
+  if (sd_bus_message_new_method_call(G.sys, &call, UD, c->obj, UD ".Filesystem", "Mount") < 0) goto failed;
   if (c->ro) sd_bus_message_append(call, "a{sv}", 1, "options", "s", "ro");
   else sd_bus_message_append(call, "a{sv}", 0);
-  sd_bus_call_async(G.sys, NULL, call, mounted_cb, c, 60 * 1000000ULL);
+  int ret = sd_bus_call_async(G.sys, NULL, call, mounted_cb, c, 60 * 1000000ULL);
   sd_bus_message_unref(call);
+  if (ret >= 0) return;
+failed:
+  free(c->obj); free(c->name); free(c->type); free(c);
 }
 
 typedef struct { char *obj; bool rm; } DriveRm;
@@ -169,7 +177,7 @@ static int got_objects(sd_bus_message *m, void *u, sd_bus_error *e) {
           d->obj = strdup(obj); d->drive = strdup(in.drive ? in.drive : "/"); d->mount = strdup(in.mount); d->name = strdup(name);
           d->next = mounted; mounted = d; nmounted++;
         }
-        bool wanted = !in.ignore && !in.fstab && in.usage && !strcmp(in.usage, "filesystem") && (removable || in.size >= 1000000000ULL);
+        bool wanted = !in.ignore && !in.fstab && in.usage && !strcmp(in.usage, "filesystem") && removable && !in.system && !in.manual;
         if (!in.mount && wanted && !was_tried(obj)) {
           set_tried(obj);
           Ctx2 *c = calloc(1, sizeof *c);

@@ -1,6 +1,22 @@
 /* Ajustes de ~/.config/labwc/settings.ini: se leen al iniciar y cada vez que labwc-settings los guarda */
 #include "shell.h"
 #include <errno.h>
+#include <unistd.h>
+
+static bool save_private(const char *path, const char *text) {
+  char *temp;
+  if (asprintf(&temp, "%s.XXXXXX", path) < 0) return false;
+  int fd = mkstemp(temp);
+  FILE *f = fd < 0 ? NULL : fdopen(fd, "w");
+  bool ok = false;
+  if (f) {
+    bool written = fputs(text, f) >= 0;
+    ok = fclose(f) == 0 && written && rename(temp, path) == 0;
+  } else if (fd >= 0) close(fd);
+  if (!ok && fd >= 0) unlink(temp);
+  free(temp);
+  return ok;
+}
 
 struct Settings S;
 
@@ -62,7 +78,7 @@ void settings_load(void) {
   ini = read_file(p, NULL);
   if (!ini || !*ini) { /* se perdio o quedo vacio: volver al respaldo */
     char *bak = path_join(G.cfg, "settings.ini.bak"), *b = read_file(bak, NULL);
-    if (b && *b) { free(ini); ini = b; b = NULL; FILE *f = fopen(p, "we"); if (f) { fputs(ini, f); fclose(f); } }
+    if (b && *b) { free(ini); ini = b; b = NULL; save_private(p, ini); }
     free(b); free(bak);
   }
   free(p);
@@ -172,16 +188,14 @@ void settings_set(const char *section, const char *key, const char *val) {
   }
   if (!done) d += in ? sprintf(d, "%s=%s\n", key, val) : sprintf(d, "%s[%s]\n%s=%s\n", d > o ? "\n" : "", section, key, val);
   *d = 0;
-  char *p = path_join(G.cfg, "settings.ini"), *tmp = path_join(G.cfg, ".settings.ini.tmp");
+  char *p = path_join(G.cfg, "settings.ini");
   if (cur && *cur) { /* respaldo: la version anterior queda en settings.ini.bak */
     char *bak = path_join(G.cfg, "settings.ini.bak");
-    FILE *bf = fopen(bak, "we");
-    if (bf) { fputs(cur, bf); fclose(bf); }
+    save_private(bak, cur);
     free(bak);
   }
-  FILE *f = fopen(tmp, "we");
-  if (f) { fputs(o, f); fclose(f); rename(tmp, p); }
-  free(p); free(tmp); free(o); free(cur);
+  if (!save_private(p, o)) notify_local("dialog-error", "Settings could not be saved", "Check space and permissions.");
+  free(p); free(o); free(cur);
   settings_load();
   bar_dirty_all();
 }

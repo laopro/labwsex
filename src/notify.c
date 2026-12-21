@@ -127,8 +127,9 @@ static bool dnd(void) {
 /* ---------- texto: quitar marcas HTML sencillas ---------- */
 static char *plain(const char *s) {
   char *r = malloc(strlen(s) + 1), *d = r;
+  bool tags = true;
   while (*s) {
-    if (*s == '<') { const char *e = strchr(s, '>'); if (e) { s = e + 1; continue; } }
+    if (tags && *s == '<') { const char *e = strchr(s, '>'); if (e) { s = e + 1; continue; } tags = false; }
     if (*s == '&') {
       static const char *const E[][2] = {{"&amp;", "&"}, {"&lt;", "<"}, {"&gt;", ">"}, {"&quot;", "\""}, {"&apos;", "'"}, {"&#39;", "'"}, {"&nbsp;", " "}};
       bool done = false;
@@ -526,7 +527,10 @@ static int m_notify(sd_bus_message *m, void *u, sd_bus_error *e) {
   int32_t timeout;
   int urgency = 1;
   if (sd_bus_message_read(m, "susss", &app, &replaces, &icon, &sum, &body) < 0) return -EINVAL;
+  if (strlen(app) > 1024 || strlen(icon) > 4096 || strlen(sum) > 4096 || strlen(body) > 65536)
+    return sd_bus_error_set_const(e, SD_BUS_ERROR_LIMITS_EXCEEDED, "Notification text is too large");
   Note *n = calloc(1, sizeof *n);
+  if (!n) return -ENOMEM;
   n->value = -1;
   n->app = strdup(app); n->icon = strdup(icon); n->summary = plain(sum); n->body = plain(body);
   n->osd = !strcmp(app, "osd");

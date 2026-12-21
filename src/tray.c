@@ -150,15 +150,18 @@ static void read_pixmap(Item *it, sd_bus_message *m) {
     int32_t w, h;
     const void *p;
     size_t n;
-    sd_bus_message_read(m, "ii", &w, &h);
-    if (sd_bus_message_read_array(m, 'y', &p, &n) >= 0 && w > 0 && h > 0 && n >= (size_t)w * h * 4) {
+    if (sd_bus_message_read(m, "ii", &w, &h) > 0 &&
+        sd_bus_message_read_array(m, 'y', &p, &n) > 0 &&
+        w > 0 && h > 0 && w <= 1024 && h <= 1024 && n == (size_t)w * h * 4) {
       /* el mas cercano a 32 px, preferiendo los grandes */
       bool better = !best || (w >= 32 && (best < 32 || w < best)) || (best < 32 && w > best);
       if (better) {
-        free(it->pix);
-        it->pix = malloc((size_t)w * h * 4);
-        memcpy(it->pix, p, (size_t)w * h * 4);
-        it->pw = w; it->ph = h; best = w;
+        void *pixels = realloc(it->pix, n);
+        if (pixels) {
+          it->pix = pixels;
+          memcpy(it->pix, p, n);
+          it->pw = w; it->ph = h; best = w;
+        }
       }
     }
     sd_bus_message_exit_container(m);

@@ -148,12 +148,6 @@ fi
 python3 -I system/deploy.py install "$UPD" "$PIXMAN" "$TTY" || die "Installation failed. Check the error above."
 # ---------- sistema ----------
 if [ $SYS = 1 ]; then
-  if [ "$YES" = 0 ] && [ -d /etc/polkit-1 ] && ask "Allow mounting disks and USB drives without a password?"; then
-    g=wheel; getent group wheel >/dev/null || g=sudo
-    sed "s/isInGroup(\"wheel\")/isInGroup(\"$g\")/" system/50-udisks-mount.rules > "$DATA/labwc-ligero-udisks.rules"
-    root install -Dm644 "$DATA/labwc-ligero-udisks.rules" /etc/polkit-1/rules.d/50-udisks-mount.rules || warn "Could not install the disk rule"
-    rm -f "$DATA/labwc-ligero-udisks.rules"
-  fi
   # red: activar NetworkManager solo si no hay otro gestor de red funcionando (si no, te quedarias sin internet)
   if ! systemctl is-active -q NetworkManager 2>/dev/null; then
     if systemctl is-active -q iwd 2>/dev/null || systemctl is-active -q systemd-networkd 2>/dev/null || systemctl is-active -q connman 2>/dev/null; then
@@ -163,13 +157,6 @@ if [ $SYS = 1 ]; then
   for s in bluetooth upower power-profiles-daemon; do
     systemctl list-unit-files "$s.service" >/dev/null 2>&1 && ! systemctl is-enabled -q "$s" 2>/dev/null && { root systemctl enable --now "$s" || true; }
   done
-  if [ "$YES" = 0 ] && [ "${PM:-}" = pacman ]; then
-    for g in video storage; do
-      if getent group "$g" >/dev/null && ! id -nG | grep -qw "$g" && ask "Add your account to the $g group?"; then
-        root usermod -aG "$g" "$(id -un)" || warn "Could not join the $g group."
-      fi
-    done
-  fi
 fi
 if [ "$SYS" = 1 ]; then
   systemctl --user daemon-reload 2>/dev/null || true
