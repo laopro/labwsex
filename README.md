@@ -148,6 +148,7 @@ cp -r src "$work/"
 make -C "$work/src"
 python3 tests/files.py "$work/bin/labwc-settings"
 dbus-run-session -- python3 tests/session.py "$work/bin"
+python3 tests/packages.py
 python3 tests/install.py
 STRESS=15 IDLE=60 dbus-run-session -- sh src/bench.sh "$work/bin/labwc-shell"
 ```
