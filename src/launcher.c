@@ -1306,6 +1306,10 @@ static void open_mode(int mode) {
 }
 
 void shell_command(const char *what) {
+  if (!strcmp(what, "reload-shell")) {
+    if (!lock_active() && !getenv("LABWC_SHELL_NO_RESTART")) sd_event_exit(G.ev, 75);
+    return;
+  }
   if (!strncmp(what, "desk ", 5)) { desk_command(what + 5); return; }
   if (!strcmp(what, "lock")) { lock_now(); return; }
   if (!strcmp(what, "powerkey")) { power_key(); return; }

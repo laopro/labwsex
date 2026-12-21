@@ -1,0 +1,61 @@
+"""Run under dbus-run-session. Test the update and lock guards on virtual outputs."""
+from pathlib import Path
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+bins = Path(sys.argv[1]).resolve()
+assert os.environ.get("DBUS_SESSION_BUS_ADDRESS")
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    cfg = home/'.config/labwc'
+    cfg.mkdir(parents=True)
+    (cfg/'autostart').write_text('')
+    (cfg/'settings.ini').write_text('[bar]\nheight=garbage\nwindow_thumbnails=false\n')
+    env = dict(HOME=tmp, XDG_RUNTIME_DIR=tmp, XDG_CONFIG_HOME=str(cfg.parent),
+               PATH=os.environ['PATH'], DBUS_SESSION_BUS_ADDRESS=os.environ['DBUS_SESSION_BUS_ADDRESS'],
+               DBUS_SYSTEM_BUS_ADDRESS='unix:path='+tmp+'/disabled',
+               WLR_BACKENDS='headless', WLR_RENDERER='pixman', WLR_HEADLESS_OUTPUTS='2')
+    def wait(test):
+        for _ in range(100):
+            if test():
+                return
+            time.sleep(.05)
+        raise AssertionError('Timed out waiting for desktop')
+    labwc = subprocess.Popen(['labwc','-C',cfg], env=env)
+    shell = None
+    def send(cmd):
+        subprocess.run([bins/'labwc-msg',cmd],env=env,check=True)
+    def child():
+        return Path(f'/proc/{shell.pid}/task/{shell.pid}/children').read_text().strip()
+    try:
+        wait(lambda:(home/'wayland-0').exists())
+        env['WAYLAND_DISPLAY']='wayland-0'
+        shell = subprocess.Popen([bins/'labwc-shell'],env=env)
+        fifo = home/'labwc-shell.fifo'
+        wait(fifo.is_fifo)
+        first = child()
+        assert first
+        send('reload-shell')
+        wait(lambda:child() and child()!=first and fifo.is_fifo())
+        second = child()
+        assert subprocess.run([bins/'labwc-msg', 'a'*1024],env=env).returncode == 2
+        for mode in ('1366x768','3840x2160','1024x600'):
+            subprocess.run(['wlr-randr','--output','HEADLESS-1','--custom-mode',mode],env=env,check=True)
+            send('pane cal')
+            time.sleep(.25)
+            send('close')
+        send('lock')
+        wait(lambda:(home/'labwc-locked').exists())
+        send('reload-shell')
+        time.sleep(.6)
+        assert child()==second and (home/'labwc-locked').exists()
+        print("Hot reload, display modes and lock guard passed")
+    finally:
+        if shell and shell.poll() is None:
+            shell.terminate()
+            shell.wait(timeout=4)
+        labwc.terminate()
+        labwc.wait(timeout=4)

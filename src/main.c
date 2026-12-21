@@ -959,7 +959,7 @@ static int on_quit(sd_event_source *s, const struct signalfd_siginfo *si, void *
  * Es solo un fork que espera: no carga nada mas. */
 static pid_t child;
 static void forward(int sig) { if (child > 0) kill(child, sig); _exit(0); }
-static void supervise(void) {
+static void supervise(const char *program) {
   if (getenv("LABWC_SHELL_NO_RESTART")) return;
   signal(SIGTERM, forward); signal(SIGINT, forward); signal(SIGHUP, forward);
   for (int fast = 0;;) {
@@ -968,7 +968,9 @@ static void supervise(void) {
     if (child == 0) { signal(SIGTERM, SIG_DFL); signal(SIGINT, SIG_DFL); signal(SIGHUP, SIG_DFL); return; }
     if (child < 0) return;
     int st;
-    while (waitpid(child, &st, 0) < 0 && errno == EINTR);
+    while (waitpid(child, &st, 0) < 0) if (errno != EINTR) _exit(1);
+    if (WIFEXITED(st) && WEXITSTATUS(st) == 75 && program[0] == '/')
+      execl(program, program, (char *)NULL); /* keep the original session environment */
     if (WIFEXITED(st) && WEXITSTATUS(st) == 0) _exit(0);
     fast = time(NULL) - t0 < 5 ? fast + 1 : 0;
     if (fast >= 10) _exit(1); /* falla al arrancar una y otra vez: no insistir */
@@ -976,8 +978,8 @@ static void supervise(void) {
   }
 }
 
-int main(void) {
-  supervise();
+int main(int argc, char **argv) {
+  supervise(argv[0]);
   const char *h = getenv("HOME"), *rt = getenv("XDG_RUNTIME_DIR"), *c = getenv("XDG_CONFIG_HOME");
   G.home = strdup(h ? h : "/");
   G.rt = strdup(rt ? rt : "/tmp");
@@ -1043,5 +1045,6 @@ int main(void) {
   sd_event_add_inotify(G.ev, NULL, dotc, IN_CLOSE_WRITE | IN_MOVED_TO, on_dotconfig, dotc);
   bar_tick();
   malloc_trim(0);
-  return sd_event_loop(G.ev) != 0;
+  int result = sd_event_loop(G.ev);
+  return result == 75 ? 75 : result != 0;
 }

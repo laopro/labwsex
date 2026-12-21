@@ -12,7 +12,11 @@ int main(int argc, char **argv) {
   char p[PATH_MAX], b[512];
   snprintf(p, sizeof p, "%s/labwc-shell.fifo", rt && *rt ? rt : "/tmp");
   int n = 0;
-  for (int i = 1; i < argc && n < (int)sizeof b - 2; i++) n += snprintf(b + n, sizeof b - 1 - n, "%s%s", i > 1 ? " " : "", argv[i]);
+  for (int i = 1; i < argc; i++) {
+    int written = snprintf(b + n, sizeof b - n, "%s%s", i > 1 ? " " : "", argv[i]);
+    if (written < 0 || written >= 256 - n) return 2;
+    n += written;
+  }
   if (argc < 2) n = snprintf(b, sizeof b, "close");
   b[n++] = '\n';
   int fd = open(p, O_WRONLY | O_NONBLOCK | O_CLOEXEC); /* sin barra (nadie leyendo): falla y no se queda esperando */
