@@ -48,6 +48,8 @@ static struct {
   sd_event_source *scan_timer;
   int scan_ticks;
   bool bt_checked; /* ya se revisaron los audifonos conectados al abrir */
+  sd_event_source *clock_timer;
+  int selected_date;
   int cal; /* calendario: meses desde el actual */
 } P = {.hover = -1, .drag = -1};
 
@@ -55,9 +57,9 @@ static struct {
 #define PAD 12
 #define MAXH 560
 #define VAL_W 46
-#define CAL_HEAD 40
-#define CAL_WD 28
-#define CAL_CELL 40
+#define CAL_HEAD 52
+#define CAL_WD 36
+#define CAL_CELL 42
 #define CAL_CW ((PW - 2 * PAD) / 7)
 
 static void rebuild(void);
@@ -68,8 +70,9 @@ int pane_kind(void) { return P.open ? P.kind : 0; }
 /* ---------- filas ---------- */
 static int row_h(int k) {
   switch (k) {
-  case R_TITLE: return 32;
-  case R_TEXT: case R_LINK: return 24;
+  case R_TITLE: return P.kind == PANE_CAL ? 60 : 32;
+  case R_TEXT: return 24;
+  case R_LINK: return P.kind == PANE_CAL ? 30 : 24;
   case R_SLIDER: return 38;
   case R_CHOICE: case R_ITEM: case R_HEAD: return 44;
   case R_TOGGLE: return 38;
@@ -319,19 +322,43 @@ static int wifi_set_done(sd_bus_message *m, void *u, sd_bus_error *e) {
 }
 
 /* ---------- calendario (clic en el reloj), como Windows 10: hora, fecha y el mes ---------- */
-static void cal_rows(void) {
-  time_t t = time(NULL);
+static void cal_schedule(void);
+static int cal_tick(sd_event_source *src, uint64_t t, void *data) {
+  P.clock_timer = sd_event_source_unref(src);
+  if (P.open && P.kind == PANE_CAL) {
+    surf_dirty(&P.surf);
+    cal_schedule();
+  }
+  return 0;
+}
+static void cal_schedule(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_REALTIME, &ts);
+  P.clock_timer = timer_after(1000 - ts.tv_nsec / 1000000, cal_tick, NULL);
+}
+static void cal_clock(Ctx *c, int y) {
+  time_t now = time(NULL);
   struct tm tm;
-  localtime_r(&t, &tm);
-  char s[96];
-  strftime(s, sizeof s, S.clock24 ? "%H:%M" : "%I:%M %p", &tm);
-  add(R_TITLE, 0, s[0] == '0' && !S.clock24 ? s + 1 : s, NULL);
-  strftime(s, sizeof s, "%A, %B %e, %Y", &tm);
-  char *d = s; /* "%e" deja un espacio delante de los dias de un digito */
-  for (char *q = strstr(d, "  "); q; q = strstr(q, "  ")) memmove(q, q + 1, strlen(q));
-  add(R_LINK, 1, d, NULL);
+  localtime_r(&now, &tm);
+  char digits[32], suffix[32] = "";
+  strftime(digits, sizeof digits, S.clock24 ? "%H:%M:%S" : "%I:%M:%S", &tm);
+  if (!S.clock24) strftime(suffix, sizeof suffix, "%p", &tm);
+  int w = text_px(c, 46, true, 22, y, 60, C_WHITE, digits + (!S.clock24 && digits[0] == '0'));
+  if (*suffix && text_px_width(c, 19, false, suffix) <= PW - w - 48)
+    text_px(c, 19, false, 32 + w, y + 22, 30, 0xffbcbcbc, suffix);
+  else if (*suffix) text_draw(c, F_NORMAL, 32 + w, y + 21, 30, PW - w - 48, 0xffbcbcbc, suffix);
+}
+static void cal_rows(void) {
+  time_t now = time(NULL);
+  char date[96];
+  strftime(date, sizeof date, "%A, %B %-d, %Y", localtime(&now));
+  add(R_TITLE, 0, NULL, NULL);
+  add(R_LINK, 1, date, NULL);
   add(R_SEP, 0, NULL, NULL);
   add(R_CAL, 2, NULL, NULL);
+  add(R_SEP, 0, NULL, NULL);
+  add(R_LINK, 3, "Date and time settings", NULL);
+  if (!P.clock_timer) cal_schedule();
 }
 /* ---------- Proyectar (Win+P): lo hace el script "project" con wlr-randr ---------- */
 static char proj_mode[12]; /* el modo actual: pc, dup, ext, second, none; vacio mientras se pregunta */
@@ -398,14 +425,14 @@ static void cal_paint(Ctx *c, int y) {
   char s[64];
   strftime(s, sizeof s, "%B %Y", &tm);
   bool hot = P.hover >= 0 && P.r[P.hover].k == R_CAL;
-  text_draw(c, F_BOLD, PAD, y, CAL_HEAD, 0, hot && P.hpart == 3 ? C_ACCENT_HI : C_FG, s);
+  text_draw(c, F_NORMAL, 24, y, CAL_HEAD, PW - 140, hot && P.hpart == 3 ? C_ACCENT_HI : C_FG, s);
   for (int b = 0; b < 2; b++) { /* flechas: mes anterior (arriba) y siguiente (abajo) */
-    int bx = PW - PAD - 64 + b * 32;
-    if (hot && P.hpart == b + 1) fill(c, bx, y + 4, 30, CAL_HEAD - 8, C_HOVER);
-    for (int k = 0; k < 5; k++) {
-      int ry = y + CAL_HEAD / 2 + (b ? k - 2 : 2 - k);
-      fill(c, bx + 10 + k, ry, 1, 1, C_FG);
-      fill(c, bx + 18 - k, ry, 1, 1, C_FG);
+    int bx = PW - PAD - 96 + b * 48;
+    if (hot && P.hpart == b + 1) fill(c, bx, y + 4, 48, CAL_HEAD - 8, C_HOVER);
+    for (int k = 0; k < 8; k++) {
+      int ry = y + CAL_HEAD / 2 + (b ? k - 4 : 4 - k);
+      fill(c, bx + 16 + k, ry, 2, 1, C_FG);
+      fill(c, bx + 30 - k, ry, 2, 1, C_FG);
     }
   }
   int fw = first_wday(), cw = CAL_CW, x0 = PAD + (PW - 2 * PAD - 7 * cw) / 2;
@@ -414,7 +441,12 @@ static void cal_paint(Ctx *c, int y) {
     struct tm w = {.tm_wday = (fw + i) % 7};
     char a[16];
     strftime(a, sizeof a, "%a", &w);
-    a[2] = 0;
+    char *end = a;
+    for (int j = 0; j < 2 && *end; j++) {
+      end++;
+      while ((*end & 0xc0) == 0x80) end++;
+    }
+    *end = 0;
     text_draw(c, F_NORMAL, x0 + i * cw + (cw - text_width(c, F_NORMAL, a)) / 2, y, CAL_WD, 0, C_FG, a);
   }
   y += CAL_WD;
@@ -431,22 +463,41 @@ static void cal_paint(Ctx *c, int y) {
   for (int k = 0; k < 42; k++) {
     int day = k - lead + 1, cx = x0 + k % 7 * cw, cy = y + k / 7 * CAL_CELL;
     bool in = day >= 1 && day <= days, is_today = in && this_month && day == today.tm_mday;
-    if (is_today) fill(c, cx + 2, cy + 2, cw - 4, CAL_CELL - 4, C_ACCENT);
+    bool selected = P.selected_date ? P.selected_date == (yy * 12 + mm) * 100 + day && in : is_today;
+    if (selected || (hot && P.hpart == k + 10)) {
+      fill(c, cx + 1, cy + 1, cw - 2, CAL_CELL - 2, selected ? C_ACCENT_HI : 0xff888888);
+      fill(c, cx + 3, cy + 3, cw - 6, CAL_CELL - 6, C_BTN);
+    }
+    if (is_today) fill(c, cx + 4, cy + 4, cw - 8, CAL_CELL - 8, C_ACCENT);
     char n[4];
     snprintf(n, sizeof n, "%d", day < 1 ? pdays + day : day > days ? day - days : day);
     text_draw(c, F_NORMAL, cx + (cw - text_width(c, F_NORMAL, n)) / 2, cy, CAL_CELL, 0, in ? C_FG : C_DIM, n);
   }
 }
 static int cal_part(int x, int y) { /* 1 anterior, 2 siguiente, 3 el titulo (vuelve a hoy) */
-  if (y >= CAL_HEAD) return 0;
-  if (x >= PW - PAD - 64 && x < PW - PAD - 34) return 1;
-  if (x >= PW - PAD - 32 && x < PW - PAD - 2) return 2;
-  return x < PW / 2 ? 3 : 0;
+  if (y < CAL_HEAD) {
+    if (x >= PW - PAD - 96 && x < PW - PAD) return 1 + (x - (PW - PAD - 96)) / 48;
+    return x < PW / 2 ? 3 : 0;
+  }
+  y -= CAL_HEAD + CAL_WD;
+  if (y < 0 || y >= 6 * CAL_CELL || x < PAD || x >= PW - PAD) return 0;
+  return 10 + y / CAL_CELL * 7 + (x - PAD) / CAL_CW;
 }
 static void cal_act(Row *r, int part) {
-  if (r->id == 1) { pane_close(); open_settings("Taskbar"); return; }
-  if (r->k != R_CAL || !part) return;
-  P.cal = part == 1 ? P.cal - 1 : part == 2 ? P.cal + 1 : 0;
+  if (r->id == 3) { pane_close(); open_settings("Date & time"); return; }
+  if (r->id == 1 || part == 3) P.cal = P.selected_date = 0;
+  else if (part >= 10) {
+    int yy, mm;
+    cal_month(&yy, &mm);
+    struct tm tm = {.tm_year = yy - 1900, .tm_mon = mm, .tm_mday = 1, .tm_hour = 12, .tm_isdst = -1};
+    mktime(&tm);
+    tm.tm_mday += part - 10 - (tm.tm_wday - first_wday() + 7) % 7;
+    tm.tm_isdst = -1;
+    mktime(&tm);
+    int month = (tm.tm_year + 1900) * 12 + tm.tm_mon;
+    P.cal += month - (yy * 12 + mm);
+    P.selected_date = month * 100 + tm.tm_mday;
+  } else if (part) P.cal += part == 1 ? -1 : 1;
   surf_dirty(&P.surf);
 }
 void pane_tick(void) { if (P.open && P.kind == PANE_CAL) rebuild(); }
@@ -1205,7 +1256,8 @@ static void pane_nav(uint32_t sym) {
   Row *r = &P.r[i];
   if (sym == XKB_KEY_Left || sym == XKB_KEY_Right) {
     int d = sym == XKB_KEY_Right ? 1 : -1;
-    if (r->k == R_STEPS) { int v = CLAMP(r->val + d, 0, 2); if (v != r->val) { r->val = v; act(r, 0); } }
+    if (r->k == R_CAL) cal_act(r, d < 0 ? 1 : 2);
+    else if (r->k == R_STEPS) { int v = CLAMP(r->val + d, 0, 2); if (v != r->val) { r->val = v; act(r, 0); } }
     else if (r->k == R_SLIDER) slide_to(i, slider_x0(r) + slider_w(r) * CLAMP(r->val + d * 5, 0, 100) / 100 + (d > 0));
     else if (r->k == R_BTNS && r->sub[0]) { P.hpart = d < 0 ? 2 : 1; surf_dirty(&P.surf); }
     return;
@@ -1251,7 +1303,7 @@ static int slider_w(Row *r) { return PW - PAD - VAL_W - 4 - slider_x0(r); }
 
 static void pane_paint(Surf *f, Ctx *c) {
   /* mismo color que la barra; borde fino solo en los lados que no tocan la barra */
-  fill(c, 0, 0, f->w, f->h, C_BG);
+  fill(c, 0, 0, f->w, f->h, P.kind == PANE_CAL ? C_BTN : C_BG);
   fill(c, 0, 0, 1, f->h, C_BORDER);
   fill(c, f->w - 1, 0, 1, f->h, C_BORDER);
   if (S.bar_top) fill(c, 0, f->h - 1, f->w, 1, C_BORDER);
@@ -1265,14 +1317,21 @@ static void pane_paint(Surf *f, Ctx *c) {
     case R_TITLE: {
       int tx = PAD;
       if (r->icon[0]) { draw_icon(c, r->icon, PAD, y + (h - 20) / 2, 20); tx += 28; }
-      text_draw(c, F_BOLD, tx, y, h, w - (tx - PAD) - 70, C_FG, r->text);
+      if (P.kind == PANE_CAL && i == 0)
+        cal_clock(c, y);
+      else
+        text_draw(c, F_BOLD, tx, y, h, w - (tx - PAD) - 70, C_FG, r->text);
       if (r->sub[0]) { /* enlace a la derecha ("Clear all") */
         int lw = text_width(c, F_NORMAL, r->sub);
         text_draw(c, F_NORMAL, PW - PAD - lw, y, h, lw, hot ? C_FG : C_ACCENT_HI, r->sub);
       }
       break;
     }
-    case R_LINK: text_draw(c, F_NORMAL, PAD, y, h, w, hot ? C_FG : C_ACCENT_HI, r->text); break;
+    case R_LINK: {
+      int left = P.kind == PANE_CAL ? 24 : PAD;
+      text_draw(c, F_NORMAL, left, y, h, PW - 2 * left, hot ? C_FG : C_ACCENT_HI, r->text);
+      break;
+    }
     case R_HEAD: { /* dispositivo de sonido: clic despliega la lista, con flecha como en Windows 10 */
       if (hot) fill(c, PAD - 6, y + 2, w + 12, h - 4, C_HOVER);
       text_draw(c, F_NORMAL, PAD, y, h, w - 24, C_FG, r->text);
@@ -1307,7 +1366,10 @@ static void pane_paint(Surf *f, Ctx *c) {
     }
     case R_TEXT: text_draw(c, F_NORMAL, PAD, y, h, w, C_DIM, r->text); break;
     case R_CAL: cal_paint(c, y); break;
-    case R_SEP: fill(c, PAD, y + h / 2, w, 1, C_BORDER); break;
+    case R_SEP:
+      if (P.kind == PANE_CAL) fill(c, 1, y + h / 2, PW - 2, 1, 0xff515151);
+      else fill(c, PAD, y + h / 2, w, 1, C_BORDER);
+      break;
     case R_TOGGLE:
       if (hot) fill_round(c, PAD - 6, y + 2, w + 12, h - 4, 0, C_HOVER);
       text_draw(c, F_BOLD, PAD, y, h, w - 50, C_FG, r->text);
@@ -1531,6 +1593,8 @@ static void rebuild(void) {
 
 void pane_close(void) {
   if (!P.open) return;
+  P.clock_timer = sd_event_source_disable_unref(P.clock_timer);
+  if (P.kind == PANE_CAL) text_px_reset();
   P.open = false;
   P.drag = P.hover = -1;
   P.asking[0] = 0;
@@ -1562,7 +1626,7 @@ void pane_toggle(int kind, Surf *bar, int ax, int aw) {
   if (!bar->ls) return;
   P.kind = kind;
   P.bt_checked = false;
-  P.cal = 0;
+  P.cal = P.selected_date = 0;
   P.bar = bar;
   P.ax = ax; P.aw = aw;
   P.scroll = 0;

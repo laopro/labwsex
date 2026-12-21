@@ -1231,7 +1231,7 @@ void bar_layout_changed(void) { timer_after(150, layout_later, NULL); }
 void bar_tick(void) {
   time_t t = time(NULL);
   char s[64];
-  const char *fmt = S.clock24 ? (S.show_date ? "%H:%M  %d/%m/%Y" : "%H:%M") : (S.show_date ? "%I:%M %p  %d/%m/%Y" : "%I:%M %p");
+  const char *fmt = S.clock24 ? (S.show_date ? "%H:%M  %d/%m/%Y" : "%H:%M") : (S.show_date ? "%-I:%M %p  %d/%m/%Y" : "%-I:%M %p");
   strftime(s, sizeof s, fmt, localtime(&t));
   if (strcmp(s, clock_s)) { snprintf(clock_s, sizeof clock_s, "%s", s); bar_dirty_all(); pane_tick(); }
   refresh_layout();
