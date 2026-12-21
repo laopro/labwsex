@@ -16,12 +16,12 @@
 #include <time.h>
 
 enum { V_CLOCK, V_LOGIN };
-enum { H_NONE, H_POWER, H_GO, H_BOX, H_MENU, H_LANG, H_ROW0 = 10 };
+enum { H_NONE, H_POWER, H_GO, H_BOX, H_MENU, H_LANG, H_ROW0 = 10, H_LROW0 = 30 };
 typedef struct { Surf s; Output *o; pixman_image_t *bg; } LS;
 static struct {
   struct ext_session_lock_manager_v1 *mgr;
   struct ext_session_lock_v1 *lk;
-  bool active, locked, busy, wrong, menu;
+  bool active, locked, busy, wrong, menu, lang; /* lang: la lista de idiomas abierta */
   LS *ls[8];
   int n;
   int view, hover, sel;
@@ -86,7 +86,8 @@ static void make_bg(LS *l, int W, int H) {
 }
 
 /* ---------- medidas (las usan dibujo y clics) ---------- */
-typedef struct Geo { int av, at, bx, by, bw, bh, px, py, ps, mx, my, mw, mh, lx, lw; } Geo;
+typedef struct Geo { int av, at, bx, by, bw, bh, px, py, ps, mx, my, mw, mh, lx, lw, nx, ny, nw, nh, nl; } Geo;
+#define LROW_H 60
 #define ROW_H 40
 #define TITLE_H 4 /* margen de arriba y abajo del menu (sin titulo, como Windows) */
 static void geo(Surf *f, struct Geo *g) {
@@ -104,6 +105,12 @@ static void geo(Surf *f, struct Geo *g) {
   g->mh = TITLE_H + nrows * ROW_H + TITLE_H;
   g->mx = g->px + g->ps - g->mw;
   g->my = g->py - g->mh - 6;
+  g->nl = 0; /* lista de idiomas, como la de Windows: encima del boton del idioma */
+  while (layout_code(g->nl)) g->nl++;
+  g->nw = 320;
+  g->nh = TITLE_H + g->nl * LROW_H + TITLE_H;
+  g->nx = MAX(8, g->lx + g->lw - g->nw);
+  g->ny = g->py - g->nh - 6;
 }
 static void dirty_box(void) { /* caja de la contrasena, "Welcome" y el aviso de abajo */
   for (int i = 0; i < K.n; i++) {
@@ -119,6 +126,7 @@ static void dirty_hit(Surf *f, int h) {
   if (h == H_POWER) surf_dirty_rect(f, g.px, g.py, g.ps, g.ps);
   else if (h == H_LANG) surf_dirty_rect(f, g.lx, g.py, g.lw, g.ps);
   else if (h == H_GO || h == H_BOX) surf_dirty_rect(f, g.bx, g.by, g.bw, g.bh);
+  else if (h >= H_LROW0) surf_dirty_rect(f, g.nx, g.ny, g.nw, g.nh);
   else if (h >= H_MENU) surf_dirty_rect(f, g.mx, g.my, g.mw, g.mh);
 }
 static bool in(int x, int y, int rx, int ry, int rw, int rh) { return x >= rx && y >= ry && x < rx + rw && y < ry + rh; }
@@ -130,6 +138,10 @@ static int hit(Surf *f, int x, int y) {
     if (!in(x, y, g.mx, g.my, g.mw, g.mh)) return H_NONE;
     int r = (y - g.my - TITLE_H) / ROW_H;
     return y >= g.my + TITLE_H && r >= 0 && r < nrows ? H_ROW0 + r : H_MENU;
+  }
+  if (K.lang && in(x, y, g.nx, g.ny, g.nw, g.nh)) {
+    int r = (y - g.ny - TITLE_H) / LROW_H;
+    return y >= g.ny + TITLE_H && r >= 0 && r < g.nl ? H_LROW0 + r : H_MENU;
   }
   if (in(x, y, g.px, g.py, g.ps, g.ps)) return H_POWER;
   if (g.lw && in(x, y, g.lx, g.py, g.lw, g.ps)) return H_LANG;
@@ -171,6 +183,23 @@ static void paint_menu(Surf *f, Ctx *c, Geo *g) {
     text_draw(c, F_NORMAL, g->mx + 12, y, ROW_H, g->mw - 24, C_FG, rows[i]->label);
   }
 }
+static void paint_langs(Surf *f, Ctx *c, Geo *g) {
+  fill(c, g->nx, g->ny, g->nw, g->nh, 0xff767676);
+  fill(c, g->nx + 1, g->ny + 1, g->nw - 2, g->nh - 2, 0xff2b2b2b);
+  for (int i = 0; i < g->nl; i++) {
+    const char *abbr, *name, *kb;
+    layout_info(i, &abbr, &name, &kb);
+    int y = g->ny + TITLE_H + i * LROW_H;
+    bool on = !strcmp(layout_code(i), bar_layout_name());
+    if (on) fill(c, g->nx + 1, y, g->nw - 2, LROW_H, C_ACCENT);
+    else if (K.hover == H_LROW0 + i) fill(c, g->nx + 1, y, g->nw - 2, LROW_H, 0xff414141);
+    text_draw(c, F_NORMAL, g->nx + 14, y, LROW_H, 50, C_FG, abbr);
+    char kbl[96];
+    snprintf(kbl, sizeof kbl, "%s keyboard", kb);
+    text_draw(c, F_NORMAL, g->nx + 72, y + 8, 22, g->nw - 84, C_FG, name);
+    text_draw(c, F_NORMAL, g->nx + 72, y + 30, 22, g->nw - 84, on ? C_FG : 0xffa6a6a6, kbl);
+  }
+}
 static void paint_login(Surf *f, Ctx *c) {
   Geo g;
   geo(f, &g);
@@ -200,12 +229,16 @@ static void paint_login(Surf *f, Ctx *c) {
   }
   if (g.lw) {
     if (K.hover == H_LANG) fill_round(c, g.lx, g.py, g.lw, g.ps, 4, 0x40ffffff);
-    center(c, 15, false, g.lx + g.lw / 2, g.py, g.ps, C_WHITE, bar_layout_name());
+    const char *abbr = bar_layout_name(), *nm, *kb; /* "ENG", como Windows */
+    for (int i = 0; layout_code(i); i++) if (!strcmp(layout_code(i), bar_layout_name())) layout_info(i, &abbr, &nm, &kb);
+    if (K.lang) fill_round(c, g.lx, g.py, g.lw, g.ps, 4, 0x40ffffff);
+    center(c, 15, false, g.lx + g.lw / 2, g.py, g.ps, C_WHITE, abbr);
   }
   if (K.hover == H_POWER || K.menu) fill_round(c, g.px, g.py, g.ps, g.ps, 4, 0x40ffffff);
   pixman_image_t *ic = icon_get("system-shutdown-symbolic", 24 * c->s, NULL);
   if (ic) icon_draw(c, ic, g.px + (g.ps - 24) / 2, g.py + (g.ps - 24) / 2, 24);
   if (K.menu) paint_menu(f, c, &g);
+  if (K.lang) paint_langs(f, c, &g);
 }
 static void paint(Surf *f, Ctx *c) {
   LS *l = f->data;
@@ -233,7 +266,7 @@ static void teardown(bool unlock) {
   if (K.back_t) { sd_event_source_disable_unref(K.back_t); K.back_t = NULL; }
   explicit_bzero(K.pw, sizeof K.pw);
   K.pwn = 0;
-  K.active = K.locked = K.busy = K.menu = K.wrong = false;
+  K.active = K.locked = K.busy = K.menu = K.lang = K.wrong = false;
   char *m = marker();
   unlink(m);
   free(m);
@@ -351,9 +384,11 @@ static void l_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   if (K.menu) {
     if (h >= H_ROW0) run(h - H_ROW0);
     else if (h != H_MENU) K.menu = false;
-  } else if (h == H_POWER) { K.menu = true; K.sel = -1; }
+  } else if (h == H_POWER) { K.menu = true; K.lang = false; K.sel = -1; }
   else if (h == H_GO) submit();
-  else if (h == H_LANG) bar_layout_next();
+  else if (K.lang && h >= H_LROW0) { layout_pick(h - H_LROW0); K.lang = false; }
+  else if (h == H_LANG) K.lang = !K.lang;
+  else if (K.lang && h != H_MENU) K.lang = false;
   dirty_all();
 }
 static void l_motion(Surf *f, int x, int y) {
@@ -389,7 +424,8 @@ void lock_key(uint32_t sym, const char *u) {
     K.hover = H_NONE;
     dirty_all();
     return;
-  } else if (sym == XKB_KEY_Escape) { if (K.pwn || K.wrong) { explicit_bzero(K.pw, sizeof K.pw); K.pwn = 0; K.wrong = false; } else to_clock(); }
+  } else if (sym == XKB_KEY_Escape && K.lang) { K.lang = false; dirty_all(); return; }
+  else if (sym == XKB_KEY_Escape) { if (K.pwn || K.wrong) { explicit_bzero(K.pw, sizeof K.pw); K.pwn = 0; K.wrong = false; } else to_clock(); }
   else if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) submit();
   else if (sym == XKB_KEY_BackSpace) {
     if (kb_ctrl()) K.pwn = 0;
@@ -408,6 +444,7 @@ void lock_power_menu(void) {
   dirty_all();
 }
 void lock_dirty(void) { /* cambio el idioma */
+  if (K.lang) { dirty_all(); return; }
   for (int i = 0; i < K.n; i++) dirty_hit(&K.ls[i]->s, H_LANG);
 }
 void lock_tick(void) { /* la hora: solo la esquina de abajo a la izquierda */
@@ -479,7 +516,7 @@ void lock_now(void) {
   K.lk = ext_session_lock_manager_v1_lock(K.mgr);
   ext_session_lock_v1_add_listener(K.lk, &LK_EV, NULL);
   K.active = true;
-  K.locked = K.busy = K.menu = K.wrong = false;
+  K.locked = K.busy = K.menu = K.lang = K.wrong = false;
   K.view = V_CLOCK;
   K.since = now_ms();
   K.hover = H_NONE;

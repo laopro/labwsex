@@ -277,6 +277,7 @@ void menu_key(uint32_t sym); /* flechas, Enter y Esc en los menus emergentes */ 
 enum { PANE_BAT = 1, PANE_NET, PANE_BT, PANE_VOL, PANE_NOTIF, PANE_CAL, PANE_PROJ, PANE_LANG };
 const char *layout_code(int i);
 void layout_pick(int i);
+void layout_info(int i, const char **abbr, const char **name, const char **keyboard); /* pane.c: "ENG", "English (United States)", "US" */
 void pane_tick(void); /* el reloj cambio de minuto */
 void pane_key(uint32_t sym, const char *utf8);
 void kb_acquire(void);
