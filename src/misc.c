@@ -663,15 +663,6 @@ static void file_errors(const char *out, const char *what) {
 }
 static void copied(const char *out, int st, void *u) { file_errors(out, "Couldn't copy"); }
 static void moved(const char *out, int st, void *u) { file_errors(out, "Couldn't move"); }
-static void trashed(const char *out, int st, void *u) { file_errors(out, "Couldn't move to the Recycle Bin"); }
-void files_trash(char *const *paths, int n) {
-  const char **v = calloc(n + 5, sizeof *v);
-  int k = 0;
-  v[k++] = "/bin/sh"; v[k++] = "-c"; v[k++] = "gio trash -- \"$@\" 2>&1 | sed 's/^gio: //'"; v[k++] = "sh";
-  for (int i = 0; i < n; i++) v[k++] = paths[i];
-  if (n) capture(v, trashed, NULL);
-  free(v);
-}
 static void paste_do(Paste *P) {
   char *s = P->buf ? P->buf : (char *)"";
   bool cut = false;
@@ -710,9 +701,10 @@ static int paste_read(sd_event_source *es, int fd, uint32_t ev, void *u) {
   Paste *P = u;
   char b[4096];
   ssize_t k = read(fd, b, sizeof b);
-  if (k > 0 && P->n < (1 << 20)) { cat(&P->buf, &P->n, b, k); return 0; }
+  if (k > 0 && P->n + k <= (1 << 20)) { cat(&P->buf, &P->n, b, k); return 0; }
   if (k < 0 && errno == EAGAIN) return 0;
-  paste_do(P);
+  if (!k) paste_do(P);
+  else notify_local("dialog-error", "Could not paste files", "The file list is too large or incomplete.");
   sd_event_source_disable_unref(es);
   close(fd);
   free(P->buf); free(P->dir); free(P);

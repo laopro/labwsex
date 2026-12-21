@@ -469,30 +469,67 @@ static void item_open(Item *t) {
   } else if (!run_exec(p)) { const char *v[] = {"xdg-open", p, NULL}; spawn(v, -1); }
   free(p);
 }
-static void trash_selected(void) {
-  char **paths = calloc(D.n + 1, sizeof *paths);
-  int k = 0;
-  for (int i = 0; i < D.n; i++) if (D.it[i]->sel && D.it[i]->file) paths[k++] = item_path(D.it[i]);
-  files_trash(paths, k);
-  for (int i = 0; i < D.nundo; i++) free(D.undo[i]);
-  free(D.undo);
-  D.undo = paths; D.nundo = k; /* Ctrl+Z los saca de la papelera */
-}
-/* Ctrl+Z: devuelve lo ultimo que se mando a la papelera a donde estaba */
-static void undo_trash(void) {
-  if (!D.nundo) return;
-  const char **v = calloc(D.nundo + 5, sizeof *v);
-  int k = 0;
-  v[k++] = "/bin/sh"; v[k++] = "-c";
-  /* busca en la papelera (la mas reciente con esa ruta original) y la regresa */
-  v[k++] = "t=${XDG_DATA_HOME:-$HOME/.local/share}/Trash; for f; do for i in $(ls -t \"$t\"/info/ 2>/dev/null); do"
-           " grep -qxF \"Path=$f\" \"$t/info/$i\" && [ ! -e \"$f\" ] && mv -- \"$t/files/${i%.trashinfo}\" \"$f\" && rm -f -- \"$t/info/$i\" && break; done; done";
-  v[k++] = "sh";
-  for (int i = 0; i < D.nundo; i++) v[k++] = D.undo[i];
-  spawn(v, -1);
-  free(v);
+static bool trash_busy, undo_pending;
+static void undo_trash(void);
+static void undo_clear(void) {
   for (int i = 0; i < D.nundo; i++) free(D.undo[i]);
   free(D.undo); D.undo = NULL; D.nundo = 0;
+}
+static void trash_done(int status, void *data) {
+  trash_busy = false;
+  if (status) notify_local("dialog-error", "Some items could not be moved to the Recycle Bin", "Check the selected files and permissions.");
+  if (undo_pending) { undo_pending = false; undo_trash(); }
+}
+static void trash_selected(void) {
+  if (trash_busy) return;
+  const char **v = calloc(D.n + 4, sizeof *v);
+  if (!v) return;
+  v[0] = "gio"; v[1] = "trash"; v[2] = "--";
+  int n = 0;
+  for (int i = 0; i < D.n; i++) {
+    Item *t = D.it[i];
+    if (!t->sel || !t->file) continue;
+    char *path = item_path(t);
+    struct stat st;
+    if (!path || lstat(path, &st)) { free(path); continue; }
+    if (!n) {
+      undo_clear();
+      D.undo = calloc(2 * D.n, sizeof *D.undo);
+      if (!D.undo) { free(path); break; }
+    }
+    char id[64];
+    snprintf(id, sizeof id, "%llu-%llu", (unsigned long long)st.st_dev, (unsigned long long)st.st_ino);
+    v[3 + n++] = D.undo[D.nundo++] = path;
+    D.undo[D.nundo++] = strdup(id);
+  }
+  if (n) {
+    pid_t pid = spawn(v, -1);
+    if (pid > 0) { trash_busy = true; wait_child(pid, trash_done, NULL); }
+    else { undo_clear(); trash_done(-1, NULL); }
+  }
+  free(v);
+}
+static void restored(int status, void *data) {
+  trash_busy = undo_pending = false;
+  if (status) notify_local("dialog-warning", "Some items could not be restored",
+                           "Check the Recycle Bin and any files with the same name.");
+  else undo_clear();
+}
+static void undo_trash(void) {
+  if (!D.nundo) return;
+  if (trash_busy) { undo_pending = true; return; }
+  const char **v = calloc(D.nundo + 3, sizeof *v);
+  if (!v) return;
+  char *bin = path_join(G.cfg, "bin/labwc-settings");
+  v[0] = bin; v[1] = "--restore-trash";
+  for (int i = 0; i < D.nundo; i++) v[i + 2] = D.undo[i];
+  pid_t pid = spawn(v, -1);
+  if (pid > 0) { trash_busy = true; wait_child(pid, restored, NULL); }
+  else restored(-1, NULL);
+  free(bin); free(v);
+}
+static void emptied(int status, void *data) {
+  if (status) notify_local("dialog-error", "Could not empty the Recycle Bin", "Check file permissions.");
 }
 /* Ctrl+C / Ctrl+X: los seleccionados al portapapeles, para pegarlos en cualquier gestor de archivos o en otra carpeta */
 static void copy_selected(bool cut) {
@@ -536,7 +573,7 @@ static void drop(Item *t) {
         Item *x = D.it[i];
         if (!x->mv || !x->file) continue;
         char *src = item_path(x), *dd = item_path(on), *dst = path_join(dd, x->file);
-        if (!access(dst, F_OK) || rename(src, dst) < 0) notify_local("dialog-error", "Couldn't move", x->label);
+        if (renameat2(AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE) < 0) notify_local("dialog-error", "Couldn't move", x->label);
         free(src); free(dd); free(dst);
       }
     for (int i = 0; i < D.n; i++) if (D.it[i]->mv) { D.it[i]->mv = false; item_show(D.it[i]); } /* vuelven hasta que la carpeta avise */
@@ -665,7 +702,7 @@ static void rename_commit(void) {
     else {
       char *np = path_join(D.dir, start);
       if (!access(np, F_OK)) notify_local("dialog-error", "Couldn't rename", "There's already a file with that name");
-      else if (rename(p, np) < 0) notify_local("dialog-error", "Couldn't rename", t->label);
+      else if (renameat2(AT_FDCWD, p, AT_FDCWD, np, RENAME_NOREPLACE) < 0) notify_local("dialog-error", "Couldn't rename", t->label);
       else { free(t->file); t->file = strdup(start); free(t->label); t->label = strdup(start); t->tmp = false; db_save(); } /* conserva su lugar */
       free(np);
     }
@@ -803,7 +840,13 @@ static void menu_pick(int id, void *data) {
   else if (id == DM_DELETE) trash_selected();
   else if (id == DM_RENAME) rename_start(t);
   else if (id == DM_CUT || id == DM_COPY) copy_selected(id == DM_CUT);
-  else if (id == DM_EMPTY) { const char *v[] = {"gio", "trash", "--empty", NULL}; spawn(v, -1); }
+  else if (id == DM_EMPTY) {
+    char *bin = path_join(G.cfg, "bin/labwc-settings");
+    const char *v[] = {bin, "--empty-trash", NULL};
+    pid_t pid = spawn(v, -1);
+    if (pid > 0) wait_child(pid, emptied, NULL); else emptied(-1, NULL);
+    free(bin);
+  }
   else if (id == DM_PROPS) { char *p = item_path(t); file_properties(p); free(p); }
   else if (id >= DM_WITH) ow_run(id - DM_WITH);
 }

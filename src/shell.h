@@ -362,7 +362,6 @@ void files_receive(int fd, const char *dir); /* soltar archivos de otra app: se 
 char *file_uris(char *const *paths, int n);
 bool file_properties_ok(void);
 void file_properties(const char *path); /* ventana de propiedades de Thunar; NULL = Papelera */
-void files_trash(char *const *paths, int n); /* a la Papelera, con aviso si falla */
 void idle_reload(void);
 
 /* lock.c: pantalla de bloqueo propia (ext-session-lock), como Windows 10 */
