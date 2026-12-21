@@ -379,7 +379,7 @@ static void run(int i) {
 /* ---------- entrada ---------- */
 static void l_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   touched();
-  if (K.view == V_CLOCK) { to_login(); return; }
+  if (K.view == V_CLOCK) { if (now_ms() - K.since >= 1500) to_login(); return; } /* al abrir la tapa llegan clics sueltos */
   int h = hit(f, x, y);
   if (K.menu) {
     if (h >= H_ROW0) run(h - H_ROW0);
@@ -409,8 +409,8 @@ void lock_key(uint32_t sym, const char *u) {
   bool text = (unsigned char)u[0] >= 0x20 && u[0] != 0x7f && !kb_ctrl();
   if (sym == XKB_KEY_XF86PowerOff) { power_key(); return; } /* lo que diga Settings > Power */
   if (K.view == V_CLOCK) {
-    bool mod = sym >= XKB_KEY_Shift_L && sym <= XKB_KEY_Hyper_R;
-    if (mod || now_ms() - K.since < 1000) return; /* Super, Shift... o lo que quedo de Win+L: sigue el reloj */
+    bool mod = (sym >= XKB_KEY_Shift_L && sym <= XKB_KEY_Hyper_R) || (sym >= 0x1008ff00 && sym <= 0x1008ffff); /* XF86WakeUp, tapa, Fn... */
+    if (mod || now_ms() - K.since < 1500) return; /* Super, Shift... o lo que quedo de Win+L: sigue el reloj */
     to_login();
     if (text) pw_add(u); /* la primera tecla ya cuenta para la contrasena */
     return;
@@ -441,6 +441,16 @@ void lock_power_menu(void) {
   K.menu = !K.menu;
   K.sel = -1;
   K.hover = H_NONE;
+  dirty_all();
+}
+void lock_resumed(void) { /* al despertar: el reloj otra vez, como Windows, y lo que llegue al abrir la tapa no cuenta */
+  if (!K.active || K.busy) return;
+  K.since = now_ms();
+  if (K.view == V_CLOCK && !K.menu && !K.lang) return;
+  explicit_bzero(K.pw, sizeof K.pw);
+  K.pwn = 0;
+  K.menu = K.lang = K.wrong = false;
+  K.view = V_CLOCK;
   dirty_all();
 }
 void lock_dirty(void) { /* cambio el idioma */

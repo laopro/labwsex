@@ -376,6 +376,7 @@ void idle_reload(void);
 /* lock.c: pantalla de bloqueo propia (ext-session-lock), como Windows 10 */
 void lock_now(void);
 bool lock_active(void);
+void lock_resumed(void); /* lock.c: volver al reloj al despertar */
 void lock_init(void);               /* si se reinicio estando bloqueado, vuelve a bloquear */
 void lock_key(uint32_t sym, const char *utf8);
 void lock_tick(void);

@@ -294,6 +294,7 @@ static int prepare_sleep(sd_bus_message *m, void *u, sd_bus_error *e) {
   if (!start) {
     sleep_timeout = sd_event_source_disable_unref(sleep_timeout);
     take_inhibitor();
+    lock_resumed();
     return 0;
   }
   if (proc_running("swaylock")) { release_inhibitor(); return 0; }
