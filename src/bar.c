@@ -1753,11 +1753,27 @@ static int notif_mod(Ctx *c, BarData *b, int right) {
   return x - 4;
 }
 /* globo con el valor exacto (como los de Windows): sale tras medio segundo sobre la barrita, sin tomar el raton */
-static struct { Surf s; int i, x; Output *out; sd_event_source *t; } tip = {.i = -1};
+static struct { Surf s; int i, x; Output *out; sd_event_source *t; char bat[64]; } tip = {.i = -1};
+enum { TIP_BAT = 100 }; /* el globo de la bateria (los demas son los medidores) */
+/* como Windows 10: "1 hr 23 min (45%) remaining"; el tiempo lo da UPower (el mismo que el panel), solo al salir el globo */
+static void bat_tip(void) {
+  int64_t sec = 0;
+  int c = atoi(bat_pct_s);
+  bool chg = !strncmp(bat_s, "Chg", 3);
+  if (G.sys) sd_bus_get_property_trivial(G.sys, "org.freedesktop.UPower", "/org/freedesktop/UPower/devices/DisplayDevice", "org.freedesktop.UPower.Device",
+                                         chg ? "TimeToFull" : "TimeToEmpty", NULL, 'x', &sec);
+  int m = (int)(sec / 60);
+  if (chg && c >= 100) snprintf(tip.bat, sizeof tip.bat, "Fully charged (%d%%)", c);
+  else if (chg) snprintf(tip.bat, sizeof tip.bat, "%d%% available (plugged in)", c);
+  else if (m >= 60) snprintf(tip.bat, sizeof tip.bat, "%d hr %02d min (%d%%) remaining", m / 60, m % 60, c);
+  else if (m > 0) snprintf(tip.bat, sizeof tip.bat, "%d min (%d%%) remaining", m, c);
+  else snprintf(tip.bat, sizeof tip.bat, "%d%% remaining", c);
+}
+static const char *tip_text(void) { return tip.i == TIP_BAT ? tip.bat : tip.i >= 0 ? meter_tip[tip.i] : ""; }
 static void tip_paint(Surf *f, Ctx *c) {
   fill(c, 0, 0, f->w, f->h, C_BORDER);
   fill(c, 1, 1, f->w - 2, f->h - 2, C_BG);
-  if (tip.i >= 0) text_draw(c, F_NORMAL, 8, 0, f->h, 0, C_FG, meter_tip[tip.i]);
+  if (tip.i >= 0) text_draw(c, F_NORMAL, 8, 0, f->h, 0, C_FG, tip_text());
 }
 static void tip_hide(void) {
   if (tip.t) { sd_event_source_disable_unref(tip.t); tip.t = NULL; }
@@ -1767,16 +1783,17 @@ static void tip_hide(void) {
 static void tip_update(void) {
   if (tip.i < 0 || !tip.s.s) return;
   Ctx t = {NULL, tip.s.scale ? tip.s.scale : 1};
-  int w = text_width(&t, F_NORMAL, meter_tip[tip.i]) + 16;
+  int w = text_width(&t, F_NORMAL, tip_text()) + 16;
   if (w != tip.s.w) surf_resize(&tip.s, w, tip.s.h);
   surf_dirty(&tip.s);
 }
 static int tip_fire(sd_event_source *src, uint64_t now, void *u) {
   sd_event_source_unref(src);
   tip.t = NULL;
-  if (tip.i < 0 || !meter_tip[tip.i][0] || !tip.out) return 0;
+  if (tip.i == TIP_BAT) bat_tip();
+  if (tip.i < 0 || !tip_text()[0] || !tip.out) return 0;
   Ctx t = {NULL, 1};
-  int w = text_width(&t, F_NORMAL, meter_tip[tip.i]) + 16, h = 28;
+  int w = text_width(&t, F_NORMAL, tip_text()) + 16, h = 28;
   surf_init(&tip.s);
   tip.s.paint = tip_paint;
   surf_layer(&tip.s, tip.out, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY,
@@ -1945,7 +1962,7 @@ static void bar_paint(Surf *f, Ctx *c) {
   sorder_load();
   for (int k = NSTAT - 1; k >= 0; k--) /* de derecha a izquierda, en el orden que dejo el usuario */
     switch (sorder[k]) {
-    case K_BAT: if (have_bat && S.show_bat) r = status_mod(c, b, r, bat_ic, S.bat_pct ? bat_pct_s : NULL, bat_s, K_BAT, bat_low ? C_RED : 0); break;
+    case K_BAT: if (have_bat && S.show_bat) r = status_mod(c, b, r, bat_ic, S.bat_pct ? bat_pct_s : NULL, bat_s, K_BAT, 0); break; /* poca carga: solo cambia el icono */
     case K_LAYOUT: if (*layout_s && S.show_layout) r = text_mod(c, b, r, S.bar_compact ? 7 : 9, layout_s, K_LAYOUT, 0); break;
     case K_VOL: if (S.show_vol) r = status_mod(c, b, r, vol_ic, NULL, vol_s, K_VOL, 0); break;
     case K_BT: if (S.show_bt) r = status_mod(c, b, r, bt_ic[bt_on == 1], NULL, "BT", K_BT, 0); break;
@@ -1972,18 +1989,19 @@ static void bar_paint(Surf *f, Ctx *c) {
   }
   /* izquierda: Inicio y ventanas */
   /* boton de Inicio: icono y/o texto a gusto (Settings > Taskbar); sin nada, "Start" */
-  int is = CLAMP(BAR_H - 12, 16, 32);
+  /* una imagen propia ocupa casi todo el alto de la barra; los iconos del tema, como Windows */
+  int is = *S.start_icon == '/' && !*S.start_text ? MAX(16, BAR_H - 6) : CLAMP(BAR_H - 10, 16, 32); /* con texto: del tamano del texto */
   /* el boton se ajusta al logo: sin margenes vacios y con su proporcion (hasta 3:1) */
   pixman_image_t *si = logo_get(S.start_icon, is * c->s, 3 * is * c->s);
   int lw = si ? (pixman_image_get_width(si) + c->s - 1) / c->s : 0;
   int lh = si ? (pixman_image_get_height(si) + c->s - 1) / c->s : 0;
   const char *stx = *S.start_text || !si ? (*S.start_text ? S.start_text : "Start") : NULL;
   int tw = stx ? text_width(c, F_NORMAL, stx) : 0;
-  int sw = stx ? 32 + lw + (si ? 8 : 0) + tw : MAX(48, lw + 20); /* solo el logo: boton de 48 como Windows 10, o lo que mida el logo */
+  int sw = stx ? 10 + lw + (si ? 6 : 0) + tw + 12 : MAX(BAR_H, lw + 6); /* solo el logo: boton cuadrado del alto de la barra */
   /* Windows 10: el boton de Inicio no tiene fondo; gris al pasar o con el menu abierto */
   if (hot(b, K_START, 0) || launcher_open()) fill(c, 0, 0, sw, BAR_H, launcher_open() ? C_ACTIVE : C_HOVER);
-  if (si) icon_draw(c, si, stx ? 16 : (sw - lw) / 2, (BAR_H - lh) / 2, MAX(lw, lh));
-  if (stx) text_draw(c, F_NORMAL, 16 + (si ? lw + 8 : 0), 0, BAR_H, 0, C_WHITE, stx);
+  if (si) icon_draw(c, si, stx ? 10 : (sw - lw) / 2, (BAR_H - lh) / 2, MAX(lw, lh));
+  if (stx) text_draw(c, F_NORMAL, 10 + (si ? lw + 6 : 0), 0, BAR_H, 0, C_WHITE, stx);
   hit_add(b, 0, sw, K_START, 0);
   int x = sw + 2, avail = r - x;
   Slot sl[64];
@@ -2167,7 +2185,7 @@ static void bar_motion(Surf *f, int x, int y) {
   Hit *h = hit_at(b, x);
   int k = h ? h->kind : K_NONE, i = h ? h->idx : 0;
   gh_hover(f, k == K_TASK ? win_at(i) : NULL, h ? h->x : 0, h ? h->w : 0); /* miniaturas, como Windows 10 */
-  if (k != b->hk || i != b->hi) { b->hk = k; b->hi = i; surf_dirty(f); tip_hover(f, is_meter(k) ? i : -1, h ? h->x + h->w / 2 : 0); }
+  if (k != b->hk || i != b->hi) { b->hk = k; b->hi = i; surf_dirty(f); tip_hover(f, is_meter(k) ? i : k == K_BAT ? TIP_BAT : -1, h ? h->x + h->w / 2 : 0); }
 }
 static void bar_leave(Surf *f) {
   BarData *b = f->data;
