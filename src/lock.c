@@ -29,16 +29,17 @@ static struct {
   int pwn;
   char name[128], user[64];
   uint64_t last; /* ultima tecla o clic (ms) */
+  uint64_t since; /* cuando se bloqueo: las teclas de Win+L que siguen llegando no cuentan */
   sd_event_source *back_t;
 } K;
 
-/* el mismo menu que Alt+F4, sin Bloquear ni Cerrar sesion */
+/* el menucito del boton de apagar de Windows 10: Sleep, Shut down, Restart (Hibernate si se puede) */
 typedef struct { const char *label, *icon, *act; } Act;
 static const Act ACTS[] = {
     {"Sleep", "system-suspend", "suspend"},
     {"Hibernate", "system-hibernate", "hibernate"},
-    {"Restart", "system-reboot", "reboot"},
     {"Shut down", "system-shutdown", "poweroff"},
+    {"Restart", "system-reboot", "reboot"},
 };
 static const Act *rows[4];
 static int nrows;
@@ -87,7 +88,7 @@ static void make_bg(LS *l, int W, int H) {
 /* ---------- medidas (las usan dibujo y clics) ---------- */
 typedef struct Geo { int av, at, bx, by, bw, bh, px, py, ps, mx, my, mw, mh, lx, lw; } Geo;
 #define ROW_H 40
-#define TITLE_H 44
+#define TITLE_H 4 /* margen de arriba y abajo del menu (sin titulo, como Windows) */
 static void geo(Surf *f, struct Geo *g) {
   g->av = 192;
   g->at = f->h / 2 - 210;
@@ -99,10 +100,10 @@ static void geo(Surf *f, struct Geo *g) {
   g->py = f->h - g->ps - 24;
   g->lw = *bar_layout_name() ? 64 : 0; /* idioma, a la izquierda del boton de apagar (como Windows) */
   g->lx = g->px - g->lw - 8;
-  g->mw = 300;
-  g->mh = TITLE_H + nrows * ROW_H + 8;
-  g->mx = (f->w - g->mw) / 2;
-  g->my = (f->h - g->mh) / 2;
+  g->mw = 160; /* encima del boton, pegado a su derecha */
+  g->mh = TITLE_H + nrows * ROW_H + TITLE_H;
+  g->mx = g->px + g->ps - g->mw;
+  g->my = g->py - g->mh - 6;
 }
 static void dirty_box(void) { /* caja de la contrasena, "Welcome" y el aviso de abajo */
   for (int i = 0; i < K.n; i++) {
@@ -162,16 +163,12 @@ static void paint_avatar(Ctx *c, int cx, int top, int d) {
   fill_round(c, cx - bw / 2, top + d * 60 / 100, bw, bh, bh / 2, 0xffe8e8e8);
 }
 static void paint_menu(Surf *f, Ctx *c, Geo *g) {
-  fill(c, 0, 0, f->w, f->h, 0x80000000);
-  fill(c, g->mx, g->my, g->mw, g->mh, C_BORDER);
-  fill(c, g->mx + 1, g->my + 1, g->mw - 2, g->mh - 2, C_BG);
-  text_draw(c, F_BOLD, g->mx + 16, g->my, TITLE_H, g->mw - 32, C_FG, "What do you want to do?");
+  fill(c, g->mx, g->my, g->mw, g->mh, 0xff767676); /* borde gris de 1 px */
+  fill(c, g->mx + 1, g->my + 1, g->mw - 2, g->mh - 2, 0xff2b2b2b);
   for (int i = 0; i < nrows; i++) {
     int y = g->my + TITLE_H + i * ROW_H;
-    if (K.hover == H_ROW0 + i || (K.hover < H_ROW0 && K.sel == i)) fill(c, g->mx + 4, y, g->mw - 8, ROW_H, C_MENU_HOT);
-    pixman_image_t *ic = icon_get(rows[i]->icon, 24 * c->s, NULL);
-    if (ic) icon_draw(c, ic, g->mx + 14, y + (ROW_H - 24) / 2, 24);
-    text_draw(c, F_NORMAL, g->mx + 48, y, ROW_H, g->mw - 60, C_FG, rows[i]->label);
+    if (K.hover == H_ROW0 + i || (K.hover < H_ROW0 && K.sel == i)) fill(c, g->mx + 1, y, g->mw - 2, ROW_H, 0xff414141);
+    text_draw(c, F_NORMAL, g->mx + 12, y, ROW_H, g->mw - 24, C_FG, rows[i]->label);
   }
 }
 static void paint_login(Surf *f, Ctx *c) {
@@ -354,7 +351,7 @@ static void l_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   if (K.menu) {
     if (h >= H_ROW0) run(h - H_ROW0);
     else if (h != H_MENU) K.menu = false;
-  } else if (h == H_POWER) { K.menu = true; K.sel = nrows - 1; }
+  } else if (h == H_POWER) { K.menu = true; K.sel = -1; }
   else if (h == H_GO) submit();
   else if (h == H_LANG) bar_layout_next();
   dirty_all();
@@ -377,6 +374,8 @@ void lock_key(uint32_t sym, const char *u) {
   bool text = (unsigned char)u[0] >= 0x20 && u[0] != 0x7f && !kb_ctrl();
   if (sym == XKB_KEY_XF86PowerOff) { power_key(); return; } /* lo que diga Settings > Power */
   if (K.view == V_CLOCK) {
+    bool mod = sym >= XKB_KEY_Shift_L && sym <= XKB_KEY_Hyper_R;
+    if (mod || now_ms() - K.since < 1000) return; /* Super, Shift... o lo que quedo de Win+L: sigue el reloj */
     to_login();
     if (text) pw_add(u); /* la primera tecla ya cuenta para la contrasena */
     return;
@@ -384,9 +383,9 @@ void lock_key(uint32_t sym, const char *u) {
   if (K.busy) return;
   if (K.menu) {
     if (sym == XKB_KEY_Escape) K.menu = false;
-    else if (sym == XKB_KEY_Up) K.sel = (K.sel + nrows - 1) % nrows;
+    else if (sym == XKB_KEY_Up) K.sel = K.sel < 0 ? nrows - 1 : (K.sel + nrows - 1) % nrows;
     else if (sym == XKB_KEY_Down || sym == XKB_KEY_Tab) K.sel = (K.sel + 1) % nrows;
-    else if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) run(K.sel);
+    else if ((sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) && K.sel >= 0) run(K.sel);
     K.hover = H_NONE;
     dirty_all();
     return;
@@ -404,7 +403,7 @@ void lock_power_menu(void) {
   if (!K.active || K.busy) return;
   K.view = V_LOGIN;
   K.menu = !K.menu;
-  K.sel = nrows - 1;
+  K.sel = -1;
   K.hover = H_NONE;
   dirty_all();
 }
@@ -482,6 +481,7 @@ void lock_now(void) {
   K.active = true;
   K.locked = K.busy = K.menu = K.wrong = false;
   K.view = V_CLOCK;
+  K.since = now_ms();
   K.hover = H_NONE;
   K.pwn = 0;
   char *m = marker();
