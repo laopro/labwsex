@@ -928,7 +928,7 @@ static void start_resize(int x, int y) {
   surf_dirty(&L.surf);
 }
 enum { ANY, APPS, FILES, FOLDERS, SETTINGS, NTABS };
-static const char *tabs[] = {"All", "Apps", "Files", "Folders", "Settings"};
+static const char *tabs[] = {"All", "Apps", "Documents", "Folders", "Settings"};
 static const char *types[] = {"", "App", "File", "Folder", "Setting"};
 typedef struct {
   App *app;
@@ -943,6 +943,14 @@ static struct {
   uintptr_t generation;
 } Q;
 
+/* como Windows 10: la mejor coincidencia arriba y luego por secciones (apps, ajustes, documentos, carpetas) */
+static int rank(int k) { return k == APPS ? 0 : k == SETTINGS ? 1 : k == FILES ? 2 : 3; }
+static void sort_from(int a) {
+  for (int i = MAX(a, 1) + 1; i < Q.n; i++)
+    for (int j = i; j > MAX(a, 1) && rank(Q.items[j].kind) < rank(Q.items[j - 1].kind); j--) {
+      Match t = Q.items[j]; Q.items[j] = Q.items[j - 1]; Q.items[j - 1] = t;
+    }
+}
 static void search_reset(void) {
   Q.timer = sd_event_source_disable_unref(Q.timer);
   Q.generation++;
@@ -957,13 +965,14 @@ static void found_files(const char *out, int status, void *token) {
   if ((uintptr_t)token != Q.generation) return;
   Q.pending = false;
   char *copy = strdup(out ? out : ""), *p = copy, *line;
-  int limit = Q.n + 48;
+  int limit = Q.n + 48, first = Q.n;
   while (Q.n < limit && (line = strsep(&p, "\n"))) {
     if (!*line || line[1] != '/') continue;
     int k = *line == 'D' ? FOLDERS : FILES;
     if (!Q.tab || Q.tab == k) Q.items[Q.n++] = (Match){NULL, strdup(line + 1), k};
   }
   free(copy);
+  sort_from(first ? first : 1);
   surf_dirty(&L.surf);
 }
 static int find_files(sd_event_source *s, uint64_t t, void *data) {
@@ -995,6 +1004,7 @@ static void search_build(int tab) {
       int k = a->setting ? SETTINGS : APPS;
       if (!tab || tab == k) Q.items[Q.n++] = (Match){a, NULL, k};
     }
+    sort_from(1);
     if ((!tab || tab == FILES || tab == FOLDERS) && L.q[1]) {
       Q.timer = timer_after(220, find_files, NULL);
       Q.pending = Q.timer != NULL;
@@ -1003,12 +1013,47 @@ static void search_build(int tab) {
   surf_dirty(&L.surf);
 }
 static const char *match_name(Match *m) { return m->app ? m->app->name : strrchr(m->path, '/') + 1; }
-static const char *match_icon(Match *m) { return m->app ? m->app->icon : m->kind == FOLDERS ? "folder" : "text-x-generic"; }
-static int search_rows(void) { return MAX(1, (L.surf.h - 126) / 56); }
+static const char *match_icon(Match *m) {
+  if (m->app) return m->app->icon;
+  if (m->kind == FOLDERS) return "folder";
+  const char *e = strrchr(m->path, '.');
+  static const char *const map[][2] = { /* por la extension: barato y suficiente para un icono */
+    {"png", "image-x-generic"}, {"jpg", "image-x-generic"}, {"jpeg", "image-x-generic"}, {"webp", "image-x-generic"}, {"gif", "image-x-generic"}, {"svg", "image-x-generic"},
+    {"mp3", "audio-x-generic"}, {"flac", "audio-x-generic"}, {"ogg", "audio-x-generic"}, {"wav", "audio-x-generic"}, {"m4a", "audio-x-generic"},
+    {"mp4", "video-x-generic"}, {"mkv", "video-x-generic"}, {"webm", "video-x-generic"}, {"avi", "video-x-generic"}, {"mov", "video-x-generic"},
+    {"pdf", "application-pdf"}, {"zip", "package-x-generic"}, {"7z", "package-x-generic"}, {"rar", "package-x-generic"}, {"gz", "package-x-generic"}, {"xz", "package-x-generic"},
+    {"doc", "x-office-document"}, {"docx", "x-office-document"}, {"odt", "x-office-document"}, {"xls", "x-office-spreadsheet"}, {"xlsx", "x-office-spreadsheet"},
+    {"ods", "x-office-spreadsheet"}, {"ppt", "x-office-presentation"}, {"pptx", "x-office-presentation"}, {"odp", "x-office-presentation"}};
+  if (e && !strchr(e, '/'))
+    for (size_t i = 0; i < sizeof map / sizeof *map; i++) if (!strcasecmp(e + 1, map[i][0])) return map[i][1];
+  return "text-x-generic";
+}
+enum { TABH = 48, BOXH = 44, HDR = 34, BEST = 64, ROW = 40, PREV_ACT = 186, ACT_H = 40 };
+static const char *sect[] = {"", "Apps", "Documents", "Folders", "Settings"};
+static bool has_hdr(int i) { return i <= 1 || i == Q.top || Q.items[i].kind != Q.items[i - 1].kind; }
+static int layout(int *ys) { /* y de cada resultado visible desde Q.top (con sus titulos de seccion) */
+  int y = TABH + 4, n = 0;
+  for (int i = Q.top; i < Q.n && n < 64; i++) {
+    if (has_hdr(i)) y += HDR;
+    int rh = i ? ROW : BEST;
+    if (y + rh > L.surf.h - BOXH) break;
+    ys[n++] = y;
+    y += rh;
+  }
+  return n;
+}
+static int search_rows(void) { int ys[64]; return MAX(1, layout(ys)); }
+static int tab_x(Ctx *c, int i, int *w) { /* pestanas pegadas a la izquierda, del ancho de su texto */
+  int x = 8;
+  for (int k = 0; k < i; k++) x += text_width(c, F_NORMAL, tabs[k]) + 28;
+  *w = text_width(c, F_NORMAL, tabs[i]) + 28;
+  return x;
+}
 static void search_move(int delta) {
   if (!Q.n) return;
   Q.sel = CLAMP(Q.sel + delta, 0, Q.n - 1);
-  Q.top = CLAMP(Q.top, MAX(0, Q.sel - search_rows() + 1), Q.sel);
+  if (Q.sel < Q.top) Q.top = Q.sel;
+  while (Q.sel >= Q.top + search_rows() && Q.top < Q.sel) Q.top++;
   Q.hot = 0;
   surf_dirty(&L.surf);
 }
@@ -1049,12 +1094,20 @@ static void search_open(int action) {
 static int split_x(void) { return L.surf.w < 520 ? L.surf.w : L.surf.w * 46 / 100; }
 static int search_hit(int x, int y) {
   if (x < 0 || y < 0 || x >= L.surf.w || y >= L.surf.h) return 0;
-  if (y < 44) return 1 + MIN(NTABS - 1, x / MAX(1, L.surf.w / NTABS));
-  if (y >= L.surf.h - 44) return x >= L.surf.w - 44 ? 9 : 0;
-  if (x < split_x() && y >= 78 && (y - 78) / 56 < search_rows() && Q.top + (y - 78) / 56 < Q.n) return 20 + Q.top + (y - 78) / 56;
-  if (Q.n && x >= split_x() + 10 && x < L.surf.w - 10 && y >= 252) {
-    int i = (y - 252) / 42;
-    if (294 + i * 42 > L.surf.h - 44) return 0;
+  if (y < TABH) {
+    Ctx t = {NULL, L.surf.scale > 0 ? L.surf.scale : 1};
+    for (int i = 0, w; i < NTABS; i++) { int tx = tab_x(&t, i, &w); if (x >= tx && x < tx + w) return 1 + i; }
+    return 0;
+  }
+  if (y >= L.surf.h - BOXH) return x >= L.surf.w - 44 ? 9 : 0;
+  int ys[64], n = layout(ys);
+  if (x < split_x()) {
+    for (int k = 0; k < n; k++) if (y >= ys[k] && y < ys[k] + (Q.top + k ? ROW : BEST)) return 20 + Q.top + k;
+    return 0;
+  }
+  if (Q.n && y >= TABH + PREV_ACT) {
+    int i = (y - TABH - PREV_ACT) / ACT_H;
+    if (TABH + PREV_ACT + (i + 1) * ACT_H > L.surf.h - BOXH) return 0;
     if (i < action_count(&Q.items[Q.sel])) return 10 + i;
   }
   return 0;
@@ -1072,34 +1125,51 @@ static void search_press(int hit) {
     search_build(hit - 1);
 }
 static void search_paint(Surf *f, Ctx *c) {
-  int w = f->w, h = f->h, left = split_x(), tw = w / NTABS;
+  int w = f->w, h = f->h, left = split_x();
   fill(c, 0, 0, w, h, C_BG);
-  fill(c, 0, 0, w, 44, C_BAR);
-  for (int i = 0; i < NTABS; i++) {
-    int x = i * tw;
-    if (Q.hot == i + 1) fill(c, x, 0, tw, 44, C_HOVER);
-    text_draw(c, F_BOLD, x + 12, 0, 44, tw - 14, i == Q.tab ? C_FG : 0xffbcbcbc, tabs[i]);
-    if (i == Q.tab) fill(c, x + 10, 40, tw - 20, 4, S.accent);
+  fill(c, 0, 0, w, 1, C_BORDER);
+  for (int i = 0, tw; i < NTABS; i++) { /* pestanas: texto gris, la activa blanca y subrayada del color de acento */
+    int x = tab_x(c, i, &tw);
+    bool on = i == Q.tab;
+    text_draw(c, F_NORMAL, x + 14, 0, TABH, tw - 14, on || Q.hot == i + 1 ? C_FG : 0xffa6a6a6, tabs[i]);
+    if (on) fill(c, x + 14, TABH - 5, tw - 28, 3, S.accent);
   }
-  text_draw(c, F_BOLD, 16, 44, 34, left - 20, C_FG, Q.n ? (Q.top ? "Results" : "Best match") : Q.pending ? "Searching…" : "No results");
-  for (int i = Q.top; i < Q.n && i < Q.top + search_rows(); i++) {
+  fill(c, 0, TABH - 1, w, 1, 0xff333333);
+  int ys[64], n = layout(ys);
+  if (!Q.n) text_draw(c, F_NORMAL, 20, TABH + 8, HDR, left - 30, C_DIM, Q.pending ? "Searching…" : "No results");
+  for (int k = 0; k < n; k++) {
+    int i = Q.top + k, y = ys[k], rh = i ? ROW : BEST;
     Match *m = &Q.items[i];
-    int y = 78 + (i - Q.top) * 56;
-    if (i == Q.sel || Q.hot == 20 + i) fill(c, 0, y, left, 56, i == Q.sel ? C_MENU_HOT : C_HOVER);
-    if (i == Q.sel) fill(c, 0, y, 4, 56, S.accent);
-    draw_icon(c, match_icon(m), 16, y + 12, 32);
-    text_draw(c, F_BOLD, 62, y + 4, 24, left - 74, C_FG, match_name(m));
-    text_draw(c, F_NORMAL, 62, y + 28, 24, left - 74, 0xffcccccc, types[m->kind]);
+    if (has_hdr(i)) text_draw(c, F_BOLD, 20, y - HDR + 6, HDR - 6, left - 30, C_FG, i ? sect[m->kind] : "Best match");
+    if (i == Q.sel) fill(c, 0, y, left, rh, 0xff3d3d3d);
+    else if (Q.hot == 20 + i) fill(c, 0, y, left, rh, C_HOVER);
+    if (!i) { /* la mejor: grande, con su tipo debajo */
+      draw_icon(c, match_icon(m), 20, y + 16, 32);
+      text_draw(c, F_NORMAL, 66, y + 10, 24, left - 80, C_FG, match_name(m));
+      text_draw(c, F_NORMAL, 66, y + 32, 22, left - 80, 0xffa6a6a6, types[m->kind]);
+    } else {
+      draw_icon(c, match_icon(m), 20, y + 8, 24);
+      text_draw(c, F_NORMAL, 58, y, rh, left - 90, C_FG, match_name(m));
+      if (i == Q.sel || Q.hot == 20 + i) text_draw(c, F_NORMAL, left - 26, y, rh, 16, 0xffa6a6a6, "›");
+    }
   }
-  if (left < w && Q.n) {
+  if (left < w && Q.n) { /* vista previa: de arriba abajo, un tono mas claro */
     Match *m = &Q.items[Q.sel];
-    int x = left + 10, pw = w - x - 10;
-    fill(c, x, 54, pw, h - 108, C_BTN);
-    draw_icon(c, match_icon(m), x + pw / 2 - 32, 80, 64);
-    const char *name = match_name(m), *sub = m->path ? m->path : types[m->kind];
-    text_draw(c, F_BOLD, x + MAX(12, (pw - text_width(c, F_BOLD, name)) / 2), 156, 32, pw - 24, C_FG, name);
-    text_draw(c, F_NORMAL, x + MAX(12, (pw - text_width(c, F_NORMAL, sub)) / 2), 190, 30, pw - 24, 0xffcccccc, sub);
-    fill(c, x + 16, 238, pw - 32, 1, C_BORDER);
+    int x = left, pw = w - x, cx = x + pw / 2;
+    fill(c, x, TABH, pw, h - TABH - BOXH, C_BTN);
+    draw_icon(c, match_icon(m), cx - 32, TABH + 28, 64);
+    const char *name = match_name(m);
+    char loc[300] = "";
+    if (m->path) { /* "Location: ~/Documents" como Windows */
+      const char *home = getenv("HOME"), *p = m->path, *e = strrchr(p, '/');
+      size_t hl = home ? strlen(home) : 0;
+      bool inhome = hl && !strncmp(p, home, hl) && p[hl] == '/';
+      snprintf(loc, sizeof loc, "%s%.*s", inhome ? "~" : "", (int)(e - p - (inhome ? hl : 0)), p + (inhome ? hl : 0));
+    }
+    const char *sub = m->path ? loc : types[m->kind];
+    text_draw(c, F_BOLD, x + MAX(16, (pw - text_width(c, F_BOLD, name)) / 2), TABH + 104, 28, pw - 32, C_FG, name);
+    text_draw(c, F_NORMAL, x + MAX(16, (pw - text_width(c, F_NORMAL, sub)) / 2), TABH + 132, 24, pw - 32, 0xffa6a6a6, sub);
+    fill(c, x + 20, TABH + 172, pw - 40, 1, 0xff404040);
     const char *actions[] = {"Open", "Open file location", "Properties"};
     const char *icons[] = {"document-open", "folder", "document-properties"};
     if (m->app && !m->app->setting) {
@@ -1108,19 +1178,20 @@ static void search_paint(Surf *f, Ctx *c) {
       icons[1] = "view-grid";
       icons[2] = "view-list-details";
     }
-    for (int i = 0; i < action_count(m) && 294 + i * 42 <= h - 44; i++) {
-      int y = 252 + i * 42;
-      if (Q.hot == 10 + i) fill(c, x, y, pw, 42, C_MENU_HOT);
-      draw_icon(c, icons[i], x + 20, y + 11, 20);
-      text_draw(c, F_NORMAL, x + 56, y, 42, pw - 64, C_FG, actions[i]);
+    for (int i = 0; i < action_count(m) && TABH + PREV_ACT + (i + 1) * ACT_H <= h - BOXH; i++) {
+      int y = TABH + PREV_ACT + i * ACT_H;
+      if (Q.hot == 10 + i) fill(c, x, y, pw, ACT_H, C_MENU_HOT);
+      draw_icon(c, icons[i], x + 24, y + 12, 16);
+      text_draw(c, F_NORMAL, x + 52, y, ACT_H, pw - 64, C_FG, actions[i]);
     }
   }
-  fill(c, 0, h - 44, w, 44, S.accent);
-  fill(c, 2, h - 42, w - 4, 40, 0xfffafafa);
+  /* cuadro de busqueda: blanco con borde de acento, como el de Windows 10 al escribir */
+  fill(c, 0, h - BOXH, w, BOXH, S.accent);
+  fill(c, 2, h - BOXH + 2, w - 4, BOXH - 4, 0xfffafafa);
   draw_icon(c, "system-search", 12, h - 33, 22);
-  int len = text_draw(c, F_NORMAL, 46, h - 44, 44, w - 94, C_BAR, L.q);
+  int len = text_draw(c, F_NORMAL, 46, h - BOXH, BOXH, w - 94, C_BAR, L.q);
   fill(c, 47 + len, h - 33, 1, 22, C_BAR);
-  text_draw(c, F_BOLD, w - 28, h - 44, 44, 24, C_BAR, "×");
+  text_draw(c, F_NORMAL, w - 30, h - BOXH, BOXH, 24, 0xff555555, "✕");
 }
 
 static void start_paint(Surf *f, Ctx *c) {

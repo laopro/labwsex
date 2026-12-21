@@ -2098,6 +2098,8 @@ static int find_local(const char *term) {
     const char *dir = g_get_user_special_dir(i);
     if (dir && strcmp(dir, "/")) g_queue_push_tail(&queue, g_strdup(dir));
   }
+  static const char *const common[] = {"Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos"}; /* sin user-dirs.dirs */
+  for (guint i = 0; i < G_N_ELEMENTS(common); i++) g_queue_push_tail(&queue, g_build_filename(home, common[i], NULL));
   gint64 end = g_get_monotonic_time() + 350000;
   int count = 0, budget = 16000, bytes = 0;
   while (!g_queue_is_empty(&queue) && budget > 0 && count < 48 && bytes < 6000 && g_get_monotonic_time() < end) {
