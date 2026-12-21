@@ -26,5 +26,8 @@ jobs:
             python tests/startup.py work/bin/labwc-settings
             python tests/packages.py
             python tests/install.py
-            dbus-run-session -- python tests/session.py work/bin
+            # The packaged compositor requests CAP_SYS_NICE, unavailable in Docker.
+            # A fresh unprivileged copy needs no file capabilities for headless tests.
+            install -m 755 "$(command -v labwc)" work/bin/labwc
+            PATH="$PWD/work/bin:$PATH" dbus-run-session -- python tests/session.py work/bin
           '
