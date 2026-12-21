@@ -24,6 +24,7 @@ static bool bat_low, have_bat;
 static char *layouts[4];
 static int nlayouts;
 static bool st_ready; /* ya se restauro lo de la sesion anterior: desde aqui se guardan los cambios */
+static bool st_get(const char *k, char *out, size_t n);
 static void st_put(const char *k, const char *v);
 static char *led_paths[8];
 static int nleds;
@@ -1294,6 +1295,25 @@ static void bt_set(int on) {
   bar_dirty_all();
   if (st_ready && on >= 0) st_put("bluetooth", on ? "on" : "off");
 }
+static bool bt_restored;
+static void bt_restore(void) {
+  if (bt_restored || bt_on < 0 || !bt_path[0]) return;
+  char v[16];
+  if (!st_get("bluetooth", v, sizeof v)) {
+    st_put("bluetooth", bt_on ? "on" : "off");
+  } else {
+    int want = !strcmp(v, "on");
+    if (bt_on != want) {
+      if (want) {
+        const char *a[] = {"rfkill", "unblock", "bluetooth", NULL};
+        char *o = run_out(a);
+        free(o);
+      }
+      sd_bus_set_property(G.sys, "org.bluez", bt_path, "org.bluez.Adapter1", "Powered", NULL, "b", want);
+    }
+  }
+  bt_restored = true;
+}
 static int bt_props(sd_bus_message *m) { /* a{sv} -> Powered, o -1 si no viene */
   int on = -1;
   if (sd_bus_message_enter_container(m, 'a', "{sv}") < 0) return -1;
@@ -1333,6 +1353,7 @@ static int bt_got(sd_bus_message *m, void *u, sd_bus_error *e) {
     sd_bus_message_exit_container(m);
   }
   bt_set(on < 0 ? -1 : on);
+  bt_restore();
   return 0;
 }
 static void bt_query(void) { if (G.sys) sd_bus_call_method_async(G.sys, NULL, "org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", bt_got, NULL, ""); }
@@ -1474,14 +1495,7 @@ static int st_restore(sd_event_source *src, uint64_t t, void *u) {
       sd_bus_call_method_async(G.sys, NULL, NMS, "/org/freedesktop/NetworkManager", "org.freedesktop.DBus.Properties", "Set", NULL, NULL,
                                "ssv", NMS, "WirelessEnabled", "b", want);
   }
-  if (bt_on >= 0 && !st_get("bluetooth", v, sizeof v)) st_put("bluetooth", bt_on ? "on" : "off");
-  else if (G.sys && bt_on >= 0 && bt_path[0]) {
-    int want = !strcmp(v, "on");
-    if (bt_on != want) {
-      if (want) { const char *a[] = {"rfkill", "unblock", "bluetooth", NULL}; char *o = run_out(a); free(o); }
-      sd_bus_set_property(G.sys, "org.bluez", bt_path, "org.bluez.Adapter1", "Powered", NULL, "b", want);
-    }
-  }
+  bt_restore();
   refresh_layout();
   if (!st_get("keyboard", v, sizeof v)) { if (layout_s[0]) st_put("keyboard", layout_s); }
   else {
