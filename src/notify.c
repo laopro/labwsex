@@ -17,7 +17,6 @@
 #define X_W 40    /* boton x */
 #define ACT_X -2  /* hover_act: sobre la x */
 #define MAX_SHOWN 5
-#define HISTORY 20
 
 typedef struct Note {
   struct Note *next;
@@ -98,7 +97,39 @@ static int unread;
 int notify_unread(void) { return unread; }
 int notify_count(void) { int k = 0; for (Hist *h = hist; h; h = h->next) k++; return k; }
 void notify_seen(void) { if (unread) { unread = 0; bar_dirty_all(); } }
+static bool muted(const char *app) {
+  if (!*app || !*S.muted) return false;
+  char buf[sizeof S.muted], *p = buf, *name;
+  strcpy(buf, S.muted);
+  while ((name = strsep(&p, ","))) {
+    name += strspn(name, " ");
+    size_t n = strlen(name);
+    while (n && name[n - 1] == ' ')
+      name[--n] = 0;
+    if (!strcasecmp(name, app)) return true;
+  }
+  return false;
+}
+static void history_trim(void) {
+  int k = 0;
+  for (Hist **p = &hist; *p;) {
+    if (++k > S.notif_history) {
+      Hist *o = *p;
+      *p = o->next;
+      free(o->app);
+      free(o->summary);
+      free(o->body);
+      free(o->icon);
+      free(o->entry);
+      free(o);
+    } else
+      p = &(*p)->next;
+  }
+  unread = MIN(unread, S.notif_history);
+  history_write();
+}
 static void history_add(Note *n) {
+  if (!S.notif_history) return;
   unread++;
   bar_dirty_all();
   Hist *h = calloc(1, sizeof *h);
@@ -110,12 +141,7 @@ static void history_add(Note *n) {
     if ((*p)->id == h->id) { Hist *o = *p; *p = o->next; free(o->app); free(o->summary); free(o->body); free(o->icon); free(o->entry); free(o); break; }
   h->next = hist;
   hist = h;
-  int k = 0;
-  for (Hist **p = &hist; *p;) {
-    if (++k > HISTORY) { Hist *o = *p; *p = o->next; free(o->app); free(o->summary); free(o->body); free(o->icon); free(o->entry); free(o); }
-    else p = &(*p)->next;
-  }
-  history_write();
+  history_trim();
 }
 static bool dnd(void) {
   char *p = path_join(G.rt, "labwc-dnd");
@@ -558,7 +584,7 @@ static int m_notify(sd_bus_message *m, void *u, sd_bus_error *e) {
     else if (!strcmp(n->summary, "Muted")) bar_set_volume(0, 1);
   }
   uint32_t id;
-  if (!n->osd && dnd()) { /* No molestar: solo al historial */
+  if (!n->osd && (dnd() || muted(n->app))) { /* No molestar: solo al historial */
     id = n->id = replaces ? replaces : next_id++;
     history_add(n);
     note_free(n);
@@ -608,7 +634,12 @@ void notify_local(const char *icon, const char *summary, const char *body) {
   Note *n = calloc(1, sizeof *n);
   n->value = -1;
   n->app = strdup(!strcmp(icon, "bluetooth") ? "Bluetooth" : "Files"); n->icon = strdup(icon); n->summary = strdup(summary); n->body = strdup(body ? body : "");
-  if (dnd()) { n->id = next_id++; history_add(n); note_free(n); return; }
+  if (dnd() || muted(n->app)) {
+    n->id = next_id++;
+    history_add(n);
+    note_free(n);
+    return;
+  }
   show(n, 0, -1, 1);
   history_add(n);
 }
@@ -706,6 +737,7 @@ void notify_screens_changed(void) {
   notify_settings_changed();
 }
 void notify_settings_changed(void) {
+  history_trim();
   if (stack.s) surf_destroy(&stack); /* se vuelve a crear en el nuevo lugar */
   relayout();
 }
@@ -714,7 +746,7 @@ void notify_init(void) {
   surf_init(&stack);
   surf_init(&osd);
   history_load();
-  history_write();
+  history_trim();
   sd_bus_add_object_vtable(G.user, NULL, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", NOTIF_VT, NULL);
   take_name(NULL, 0, NULL);
 }

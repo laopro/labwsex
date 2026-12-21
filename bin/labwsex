@@ -50,7 +50,11 @@ case ${1:-help} in
     target=$(git -C "$R" rev-parse FETCH_HEAD)
     head=$(git -C "$R" rev-parse HEAD)
     # al dia solo si la ultima version ademas se instalo completa (si se corto, p. ej. por la contrasena, se repite)
-    if [ "$head" = "$(git -C "$R" rev-parse FETCH_HEAD)" ] && [ "$(cat "$DATA/labwc-ligero/installed" 2>/dev/null)" = "$head" ] && [ "${2:-}" != --force ]; then
+    if [ "$head" != "$target" ] && git -C "$R" merge-base --is-ancestor "$target" "$head"; then
+      echo "Local build is ahead of the published version. Keeping local build."
+      exit 0
+    fi
+    if [ "$head" = "$target" ] && [ "$(cat "$DATA/labwc-ligero/installed" 2>/dev/null)" = "$head" ] && [ "${2:-}" != --force ]; then
       echo "Already up to date."; exit 0
     fi
     echo "Changes:"; git -C "$R" log --format='  - %s' HEAD.."$target" 2>/dev/null | head -20 || true

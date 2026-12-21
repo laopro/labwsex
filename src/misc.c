@@ -172,9 +172,9 @@ static int m_fm(sd_bus_message *m, void *u, sd_bus_error *e) {
       char *s = items ? strrchr(uris[i], '/') : NULL;
       if (s && s > uris[i] && s[-1] != '/') *s = 0;
       if (!i) {
-        char *bin=path_join(G.cfg,"files");
-        const char *v[]={bin,uris[0],NULL};
-        spawn(v,-1);
+        char *bin = path_join(G.cfg, "files");
+        const char *v[] = {bin, uris[0], NULL};
+        spawn(v, -1);
         free(bin);
       }
       free(uris[i]);

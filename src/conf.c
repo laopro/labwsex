@@ -134,6 +134,9 @@ void settings_load(void) {
   snprintf(S.power_button, sizeof S.power_button, "%s", pb ? pb : "menu");
   const char *ba = get("battery", "critical_action");
   snprintf(S.bat_action, sizeof S.bat_action, "%s", ba ? ba : "suspend");
+  S.notif_history = num("notifications", "history", 20, 0, 20);
+  const char *muted = get("notifications", "muted");
+  snprintf(S.muted, sizeof S.muted, "%s", muted ? muted : "");
   S.notif_timeout = num("notifications", "timeout", 6, 1, 60);
   const char *np = get("notifications", "position");
   S.notif_top = np && !strcmp(np, "top-right");
@@ -148,6 +151,11 @@ void settings_load(void) {
   snprintf(S.icon_theme, sizeof S.icon_theme, "%s", it ? it : "");
   free(ini);
   ini = NULL;
+  if (getenv("LABWC_SAFE_MODE")) {
+    S.task_thumbnails = S.desk_icons = false;
+    S.font_px = 13;
+    S.icon_theme[0] = 0;
+  }
   if (!old.bar_h) return; /* primera lectura: todavia no hay nada creado */
   if (old.task_thumbnails != S.task_thumbnails) preview_reset();
   if (old.font_px != S.font_px) fonts_reset();
@@ -160,7 +168,7 @@ void settings_load(void) {
       old.screen_min != S.screen_min || old.screen_min_bat != S.screen_min_bat)
     idle_reload();
   if (memcmp(old.meter, S.meter, sizeof S.meter)) bar_meters_changed();
-  if (old.notif_top != S.notif_top || old.accent != S.accent || old.font_px != S.font_px) notify_settings_changed();
+  if (old.notif_history != S.notif_history || old.notif_top != S.notif_top || old.accent != S.accent || old.font_px != S.font_px) notify_settings_changed();
   bar_dirty_all();
   if (S.night != old.night) night_apply();
 }

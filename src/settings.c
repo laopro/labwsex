@@ -1066,16 +1066,41 @@ static char *memory_text(void) {
 }
 
 /* ---------- restaurar ---------- */
+static void rollback_files(GtkButton *b, gpointer data) {
+  GtkWidget *d =
+      gtk_message_dialog_new(GTK_WINDOW(main_win), GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_OK_CANCEL, "Undo the last installation or update?");
+  gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d), "Undoing the first installation removes the installed desktop files. Save your work first.");
+  gint r = gtk_dialog_run(GTK_DIALOG(d));
+  gtk_widget_destroy(d);
+  if (r != GTK_RESPONSE_OK) return;
+  g_autofree char *cmd = g_build_filename(g_get_home_dir(), ".local/bin/labwsex", NULL);
+  g_autoptr(GError) err = NULL;
+  g_autoptr(GSubprocess) proc = g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_MERGE, &err, cmd, "rollback", NULL);
+  g_autofree char *output = NULL;
+  gboolean ok = proc && g_subprocess_communicate_utf8(proc, NULL, NULL, &output, NULL, &err) && g_subprocess_get_successful(proc);
+  d = gtk_message_dialog_new(GTK_WINDOW(main_win), GTK_DIALOG_MODAL, ok ? GTK_MESSAGE_INFO : GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "%s",
+                             err ? err->message : output);
+  gtk_dialog_run(GTK_DIALOG(d));
+  gtk_widget_destroy(d);
+  if (ok) gtk_main_quit();
+}
 static void reset(GtkButton *b, gpointer win) {
-  GtkWidget *d = gtk_message_dialog_new(GTK_WINDOW(win), GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_OK_CANCEL, "Restore all settings to default?");
+  GtkComboBoxText *choice = g_object_get_data(G_OBJECT(b), "choice");
+  g_autofree char *group = gtk_combo_box_get_active(GTK_COMBO_BOX(choice)) > 0 ? gtk_combo_box_text_get_active_text(choice) : NULL;
+  g_autofree char *prompt = g_strdup_printf("Reset %s to defaults?", group ? group : "all settings");
+  GtkWidget *d = gtk_message_dialog_new(GTK_WINDOW(win), GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_OK_CANCEL, "%s", prompt);
   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d), "Wallpaper, default apps and clipboard history are not changed.");
   int r = gtk_dialog_run(GTK_DIALOG(d));
   gtk_widget_destroy(d);
   if (r != GTK_RESPONSE_OK) return;
   if (save_id) { g_source_remove(save_id); save_id = 0; }
-  g_key_file_free(kf);
-  kf = g_key_file_new();
-  g_key_file_set_string(kf, "appearance", "accent", "#0078d4"); /* escribe algo para que la barra note el cambio */
+  if (group)
+    g_key_file_remove_group(kf, group, NULL);
+  else {
+    g_key_file_free(kf);
+    kf = g_key_file_new();
+  }
+  if (!g_key_file_has_group(kf, "appearance")) g_key_file_set_string(kf, "appearance", "accent", "#0078d4"); /* escribe algo para que la barra note el cambio */
   need_apply = TRUE;
   do_save(NULL);
   /* reabrir con los valores nuevos */
@@ -1249,6 +1274,25 @@ static void pg_power(GtkWidget *b) {
   power_page(b);
 }
 
+static void shot_folder(GtkButton *button, gpointer data) {
+  GtkWidget *d = gtk_file_chooser_dialog_new("Screenshots", GTK_WINDOW(main_win), GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER, "Cancel", GTK_RESPONSE_CANCEL,
+                                             "Use default", GTK_RESPONSE_REJECT, "Select", GTK_RESPONSE_ACCEPT, NULL);
+  g_autofree char *file = g_build_filename(cfg, "screenshots-dir", NULL);
+  int r = gtk_dialog_run(GTK_DIALOG(d));
+  g_autofree char *dir = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(d));
+  gtk_widget_destroy(d);
+  if (r != GTK_RESPONSE_ACCEPT && r != GTK_RESPONSE_REJECT) return;
+  if (r == GTK_RESPONSE_REJECT) g_clear_pointer(&dir, g_free);
+  if (!g_file_set_contents(file, dir ? dir : "", -1, NULL)) {
+    GtkWidget *msg =
+        gtk_message_dialog_new(GTK_WINDOW(main_win), GTK_DIALOG_MODAL, GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "Could not save the screenshot folder.");
+    gtk_dialog_run(GTK_DIALOG(msg));
+    gtk_widget_destroy(msg);
+    return;
+  }
+  gtk_button_set_label(button, dir ? "Change folder" : "Default folder");
+  gtk_widget_set_tooltip_text(GTK_WIDGET(button), dir ? dir : "Pictures/Screenshots");
+}
 static void pg_display(GtkWidget *b) {
   section(b, "Text size");
   spin(b, "Desktop text", "Taskbar, menus and panels in pixels (default 13)", "appearance", "font_px", 13, 10, 20, FALSE);
@@ -1256,9 +1300,21 @@ static void pg_display(GtkWidget *b) {
   section(b, "Color");
   sw(b, "Night light", "Warmer colors that are easier on the eyes at night", "display", "night_light", FALSE, FALSE);
   display_page(b);
+  g_autofree char *file = g_build_filename(cfg, "screenshots-dir", NULL), *dir = NULL;
+  g_file_get_contents(file, &dir, NULL, NULL);
+  GtkWidget *choose = button(b, "Screenshots", "Print Screen and Win + Shift + S", "Choose folder", G_CALLBACK(shot_folder));
+  gtk_widget_set_tooltip_text(choose, dir && *dir ? dir : "Pictures/Screenshots");
 }
 
 static void pg_notifications(GtkWidget *b) {
+  spin(b, "History", "Recent notifications to keep (0 disables history)", "notifications", "history", 20, 0, 20, FALSE);
+  GtkWidget *entry = gtk_entry_new();
+  g_autofree char *apps = sget("notifications", "muted", "");
+  gtk_entry_set_max_length(GTK_ENTRY(entry), 63);
+  gtk_entry_set_text(GTK_ENTRY(entry), apps);
+  gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "Firefox, Discord");
+  g_signal_connect(entry, "changed", G_CALLBACK(on_entry_text), key("notifications", "muted", FALSE));
+  row(b, "Mute pop-ups", "App names separated by commas", entry);
   GtkWidget *dnd = gtk_switch_new();
   char *df = dnd_path();
   gtk_switch_set_active(GTK_SWITCH(dnd), g_file_test(df, G_FILE_TEST_EXISTS));
@@ -1809,9 +1865,20 @@ static void pg_about(GtkWidget *b) {
   g_free(vf);
   button(b, "Version", vt && *vt ? vt : "Unknown", "Check for updates", G_CALLBACK(update_now));
   g_free(vt);
+  g_autofree char *journal = g_build_filename(g_get_user_data_dir(), "labwc-ligero", "previous.json", NULL);
+  GtkWidget *undo = button(b, "Previous installation", "Restore desktop files, then sign out", "Undo installation", G_CALLBACK(rollback_files));
+  gtk_widget_set_sensitive(undo, g_file_test(journal, G_FILE_TEST_IS_REGULAR));
+  GtkWidget *choice = gtk_combo_box_text_new();
+  gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(choice), "All settings");
+  g_auto(GStrv) groups = g_key_file_get_groups(kf, NULL);
+  for (int i = 0; groups[i]; i++)
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(choice), groups[i]);
+  gtk_combo_box_set_active(GTK_COMBO_BOX(choice), 0);
+  row(b, "Reset category", "Choose which saved preferences to reset", choice);
   GtkWidget *rb = gtk_button_new_with_label("Restore defaults");
+  g_object_set_data(G_OBJECT(rb), "choice", choice);
   g_signal_connect(rb, "clicked", G_CALLBACK(reset), main_win);
-  row(b, "Restore defaults", "Puts every setting back as it came", rb);
+  row(b, "Restore defaults", "Applies to the selection above", rb);
 }
 
 /* ---------- inicio y categorias (Configuracion de Windows 10) ---------- */
@@ -1832,16 +1899,24 @@ static const Cat CATS[] = {
 #define NCATS (int)(sizeof CATS / sizeof *CATS)
 /* palabras para el buscador del inicio */
 static const char *const FIND[][2] = {
-  {"Startup apps", "login sign in startup authentication polkit admin inicio"}, {"Printers", "printer cups print queue impresora"},
-  {"Display", "screen text size font monitor resolution scale refresh night brightness pantalla"}, {"Power", "sleep battery screen lock hibernate suspend energia"},
-  {"Notifications", "do not disturb alerts avisos"}, {"Clipboard", "copy paste history portapapeles"}, {"About", "version memory system update"},
-  {"Keyboard & mouse", "touchpad layout language speed scroll teclado raton"}, {"Shortcuts", "keys hotkeys atajos"},
-  {"Personalization", "background wallpaper colors accent theme icons cursor lock fondo"}, {"Taskbar", "bar window thumbnails previews clock tray icons bluetooth battery barra ram cpu memory network temperature ghz speed meter monitor temperatura"},
-  {"Start menu", "start apps pinned inicio"}, {"Default apps", "browser files editor video music aplicaciones predeterminadas"},
-  {"Sound", "audio volume speakers headphones microphone output input sonido volumen audifonos microfono"},
-  {"Bluetooth", "devices pair headphones mouse audifonos emparejar dispositivos"},
-  {"Network", "wifi wi-fi internet wireless ethernet password red contrasena"},
-  {"Date & time", "clock time zone ntp hora fecha zona reloj"},
+    {"Startup apps", "login sign in startup authentication polkit admin inicio"},
+    {"Printers", "printer cups print queue impresora"},
+    {"Display", "screen screenshot capture folder text size font monitor resolution scale refresh night brightness pantalla"},
+    {"Power", "sleep battery screen lock hibernate suspend energia"},
+    {"Notifications", "do not disturb alerts avisos"},
+    {"Clipboard", "copy paste history portapapeles"},
+    {"About", "version memory system update"},
+    {"Keyboard & mouse", "touchpad layout language speed scroll teclado raton"},
+    {"Shortcuts", "keys hotkeys atajos"},
+    {"Personalization", "background wallpaper colors accent theme icons cursor lock fondo"},
+    {"Taskbar",
+     "bar window thumbnails previews clock tray icons bluetooth battery barra ram cpu memory network temperature ghz speed meter monitor temperatura"},
+    {"Start menu", "start apps pinned inicio"},
+    {"Default apps", "browser files editor video music aplicaciones predeterminadas"},
+    {"Sound", "audio volume speakers headphones microphone output input sonido volumen audifonos microfono"},
+    {"Bluetooth", "devices pair headphones mouse audifonos emparejar dispositivos"},
+    {"Network", "wifi wi-fi internet wireless ethernet password red contrasena"},
+    {"Date & time", "clock time zone ntp hora fecha zona reloj"},
 };
 static GtkStack *pages;
 static GtkListBox *side;
@@ -1859,10 +1934,20 @@ static GtkWidget *icon_label(const char *icon, const char *text, int px) {
 static gboolean page_matches(const char *name) {
   if (!query || !*query) return TRUE;
   char *n = g_utf8_casefold(name, -1);
-  gboolean ok = strstr(n, query) != NULL;
+  GString *hay = g_string_new(n);
+  gboolean ok = TRUE;
   g_free(n);
-  for (size_t i = 0; !ok && i < G_N_ELEMENTS(FIND); i++)
-    if (!strcmp(FIND[i][0], name)) { char *kw = g_utf8_casefold(FIND[i][1], -1); ok = strstr(kw, query) != NULL; g_free(kw); }
+  for (size_t i = 0; i < G_N_ELEMENTS(FIND); i++)
+    if (!strcmp(FIND[i][0], name)) {
+      char *kw = g_utf8_casefold(FIND[i][1], -1);
+      g_string_append_c(hay, ' ');
+      g_string_append(hay, kw);
+      g_free(kw);
+    }
+  g_auto(GStrv) words = g_strsplit_set(query, " \t", -1);
+  for (int i = 0; words[i]; i++)
+    if (!strstr(hay->str, words[i])) ok = FALSE;
+  g_string_free(hay, TRUE);
   return ok;
 }
 /* al buscar solo quedan las paginas que coinciden (sin los titulos de categoria) */
@@ -2003,45 +2088,88 @@ static int confirm_empty(void) {
 
 /* One bounded, breadth-first search. Never enumerate hidden or linked trees. */
 static int find_local(const char *term) {
-  if (!g_utf8_validate(term,-1,NULL) || g_utf8_strlen(term,-1)<2) return 0;
-  g_autofree char *needle = g_utf8_casefold(term,-1);
+  if (!g_utf8_validate(term, -1, NULL) || g_utf8_strlen(term, -1) < 2) return 0;
+  g_autofree char *needle = g_utf8_casefold(term, -1);
   const char *home = g_get_home_dir();
   GQueue queue = G_QUEUE_INIT;
-  g_autoptr(GHashTable) seen = g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
-  g_queue_push_tail(&queue,g_strdup(home));
-  for (int i=0;i<G_USER_N_DIRECTORIES;i++) {
-    const char *dir=g_get_user_special_dir(i);
-    if (dir && strcmp(dir,"/")) g_queue_push_tail(&queue,g_strdup(dir));
+  g_autoptr(GHashTable) seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+  g_queue_push_tail(&queue, g_strdup(home));
+  for (int i = 0; i < G_USER_N_DIRECTORIES; i++) {
+    const char *dir = g_get_user_special_dir(i);
+    if (dir && strcmp(dir, "/")) g_queue_push_tail(&queue, g_strdup(dir));
   }
-  gint64 end=g_get_monotonic_time()+350000;
-  int count=0, budget=16000, bytes=0;
-  while (!g_queue_is_empty(&queue) && budget>0 && count<48 && bytes<6000 && g_get_monotonic_time()<end) {
-    g_autofree char *dir=g_queue_pop_head(&queue);
-    if (!g_hash_table_add(seen,g_strdup(dir)) || g_file_test(dir,G_FILE_TEST_IS_SYMLINK)) continue;
-    g_autoptr(GDir) d=g_dir_open(dir,0,NULL);
+  gint64 end = g_get_monotonic_time() + 350000;
+  int count = 0, budget = 16000, bytes = 0;
+  while (!g_queue_is_empty(&queue) && budget > 0 && count < 48 && bytes < 6000 && g_get_monotonic_time() < end) {
+    g_autofree char *dir = g_queue_pop_head(&queue);
+    if (!g_hash_table_add(seen, g_strdup(dir)) || g_file_test(dir, G_FILE_TEST_IS_SYMLINK)) continue;
+    g_autoptr(GDir) d = g_dir_open(dir, 0, NULL);
     if (!d) continue;
     const char *name;
-    while (budget>0 && count<48 && bytes<6000 && g_get_monotonic_time()<end && (name=g_dir_read_name(d))) {
+    while (budget > 0 && count < 48 && bytes < 6000 && g_get_monotonic_time() < end && (name = g_dir_read_name(d))) {
       budget--;
-      if (*name=='.' || !g_utf8_validate(name,-1,NULL)) continue;
-      g_autofree char *path=g_build_filename(dir,name,NULL);
-      if (strlen(path)>1024 || strpbrk(path,"\n\r\t") || g_file_test(path,G_FILE_TEST_IS_SYMLINK)) continue;
-      gboolean folder=g_file_test(path,G_FILE_TEST_IS_DIR);
-      if (folder && queue.length<1024 && strcmp(dir,home) && strcmp(name,"node_modules"))
-        g_queue_push_tail(&queue,g_strdup(path));
-      g_autofree char *fold=g_utf8_casefold(name,-1);
-      if (strstr(fold,needle) && (folder || g_file_test(path,G_FILE_TEST_IS_REGULAR))) {
-        bytes+=printf("%c%s\n",folder?'D':'F',path);
+      if (*name == '.' || !g_utf8_validate(name, -1, NULL)) continue;
+      g_autofree char *path = g_build_filename(dir, name, NULL);
+      if (strlen(path) > 1024 || strpbrk(path, "\n\r\t") || g_file_test(path, G_FILE_TEST_IS_SYMLINK)) continue;
+      gboolean folder = g_file_test(path, G_FILE_TEST_IS_DIR);
+      if (folder && queue.length < 1024 && strcmp(dir, home) && strcmp(name, "node_modules")) g_queue_push_tail(&queue, g_strdup(path));
+      g_autofree char *fold = g_utf8_casefold(name, -1);
+      if (strstr(fold, needle) && (folder || g_file_test(path, G_FILE_TEST_IS_REGULAR))) {
+        bytes += printf("%c%s\n", folder ? 'D' : 'F', path);
         count++;
       }
     }
   }
-  g_queue_clear_full(&queue,g_free);
+  g_queue_clear_full(&queue, g_free);
   return 0;
 }
 
+static void remember_size(GtkWidget *win, gpointer data) {
+  if (gtk_window_is_maximized(GTK_WINDOW(win))) return;
+  int w, h;
+  gtk_window_get_size(GTK_WINDOW(win), &w, &h);
+  g_autofree char *path = g_build_filename(cfg, "settings-size", NULL);
+  g_autofree char *size = g_strdup_printf("%d %d", w, h);
+  g_file_set_contents(path, size, -1, NULL);
+}
+static void choose_page(GtkButton *button, gpointer data) {
+  g_autofree char *self = g_file_read_link("/proc/self/exe", NULL);
+  const char *v[] = {self, data, NULL};
+  g_spawn_async(NULL, (char **)v, NULL, 0, NULL, NULL, NULL, NULL);
+}
+static void welcome(void) {
+  g_autofree char *pending = g_build_filename(g_get_user_data_dir(), "labwc-ligero", "welcome-pending", NULL);
+  const char *pages[] = {"Keyboard & mouse", "Display", "Default apps", "Shortcuts"};
+  GtkWidget *d = gtk_dialog_new_with_buttons("Welcome to labwsex", NULL, 0, "Skip", GTK_RESPONSE_CANCEL, "Done", GTK_RESPONSE_OK, NULL);
+  GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(d));
+  gtk_container_set_border_width(GTK_CONTAINER(box), 20);
+  gtk_box_set_spacing(GTK_BOX(box), 12);
+  gtk_box_pack_start(GTK_BOX(box), gtk_label_new("Press Win and type to search. Win + I opens Settings."), FALSE, FALSE, 0);
+  for (int i = 0; i < 4; i++) {
+    GtkWidget *btn = gtk_button_new_with_label(i == 1 ? "Display, resolution and text size" : pages[i]);
+    gtk_box_pack_start(GTK_BOX(box), btn, FALSE, FALSE, 0);
+    g_signal_connect(btn, "clicked", G_CALLBACK(choose_page), (gpointer)pages[i]);
+  }
+  const char *tools[] = {"thunar", "gio", "grim", "wl-copy", "wlr-randr", "pactl", "nmcli", "bluetoothctl"};
+  GString *missing = g_string_new("");
+  for (size_t i = 0; i < G_N_ELEMENTS(tools); i++) {
+    g_autofree char *path = g_find_program_in_path(tools[i]);
+    if (!path) g_string_append_printf(missing, "%s%s", missing->len ? ", " : "Missing tools — ", tools[i]);
+  }
+  if (missing->len) {
+    GtkWidget *msg = gtk_label_new(missing->str);
+    gtk_label_set_line_wrap(GTK_LABEL(msg), TRUE);
+    gtk_box_pack_start(GTK_BOX(box), msg, FALSE, FALSE, 0);
+  }
+  g_string_free(missing, TRUE);
+  gtk_widget_show_all(d);
+  gtk_dialog_run(GTK_DIALOG(d));
+  gtk_widget_destroy(d);
+  g_unlink(pending);
+}
+
 int main(int argc, char **argv) {
-  if (argc==3 && !strcmp(argv[1],"--find")) return find_local(argv[2]);
+  if (argc == 3 && !strcmp(argv[1], "--find")) return find_local(argv[2]);
   if (argc >= 4 && !strcmp(argv[1], "--restore-trash")) return restore_files(argc, argv);
   if (argc > 2 && !strcmp(argv[1], "keys")) return keys_apply(argv[2]); /* lo llama apply, sin ventana */
   if (argc > 4 && !strcmp(argv[1], "dim")) return dim_image(argv[2], argv[3], atoi(argv[4]));
@@ -2054,6 +2182,10 @@ int main(int argc, char **argv) {
   }
   g_set_prgname("labwc-settings");
   gtk_init(&argc, &argv);
+  if (argc == 2 && !strcmp(argv[1], "--welcome")) {
+    welcome();
+    return 0;
+  }
   if (argc == 2 && !strcmp(argv[1], "--empty-trash")) return confirm_empty();
   if (argc > 1 && !strcmp(argv[1], "share")) { /* lo llama el portal de captura de pantalla */
     g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", TRUE, NULL);
@@ -2079,7 +2211,27 @@ int main(int argc, char **argv) {
   cfg = g_build_filename(g_get_user_config_dir(), "labwc", NULL);
   ini_path = g_build_filename(cfg, "settings.ini", NULL);
   kf = g_key_file_new();
-  g_key_file_load_from_file(kf, ini_path, G_KEY_FILE_KEEP_COMMENTS, NULL);
+  g_autoptr(GError) load_error = NULL;
+  if (!g_key_file_load_from_file(kf, ini_path, G_KEY_FILE_KEEP_COMMENTS, &load_error) && !g_error_matches(load_error, G_FILE_ERROR, G_FILE_ERROR_NOENT)) {
+    g_autofree char *bak = g_strconcat(ini_path, ".bak", NULL);
+    g_key_file_free(kf);
+    kf = g_key_file_new();
+    gboolean valid = g_key_file_load_from_file(kf, bak, G_KEY_FILE_KEEP_COMMENTS, NULL);
+    GtkWidget *msg = gtk_message_dialog_new(NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_OK_CANCEL, "Cannot read settings. Use %s?",
+                                            valid ? "the last backup" : "defaults");
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(msg), "%s", load_error->message);
+    int r = gtk_dialog_run(GTK_DIALOG(msg));
+    gtk_widget_destroy(msg);
+    if (r != GTK_RESPONSE_OK) return 1;
+    g_autofree char *copy = g_strdup_printf("%s.damaged-%" G_GINT64_FORMAT, ini_path, g_get_real_time());
+    if (g_rename(ini_path, copy) != 0) return 1;
+    if (!valid) {
+      g_key_file_free(kf);
+      kf = g_key_file_new();
+      g_key_file_set_string(kf, "appearance", "accent", "#0078d4");
+    }
+    do_save(NULL);
+  }
   g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", TRUE, NULL);
 
   theme_load();
@@ -2090,7 +2242,17 @@ int main(int argc, char **argv) {
   GdkMonitor *monitor = gdk_display_get_monitor(gdk_display_get_default(), 0);
   GdkRectangle area = {0, 0, 960, 700};
   if (monitor) gdk_monitor_get_workarea(monitor, &area);
-  gtk_window_set_default_size(GTK_WINDOW(win), MIN(900, MAX(1, area.width - 32)), MIN(620, MAX(1, area.height - 64)));
+  g_autofree char *size_path = g_build_filename(cfg, "settings-size", NULL), *size = NULL;
+  int w = 900, saved_height = 620;
+  if (g_file_get_contents(size_path, &size, NULL, NULL)) {
+    int sw, sh;
+    if (sscanf(size, "%5d %5d", &sw, &sh) == 2 && sw >= 480 && sh >= 320) {
+      w = sw;
+      saved_height = sh;
+    }
+  }
+  gtk_window_set_default_size(GTK_WINDOW(win), MIN(w, MAX(1, area.width - 32)), MIN(saved_height, MAX(1, area.height - 64)));
+  g_signal_connect(win, "destroy", G_CALLBACK(remember_size), NULL);
   g_signal_connect(win, "destroy", G_CALLBACK(gtk_main_quit), NULL);
   /* como Configuracion de Windows 10: a la izquierda el buscador y todas las paginas, agrupadas por categoria */
   GtkWidget *h = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);

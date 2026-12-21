@@ -836,21 +836,24 @@ static void menu_pick(int id, void *data) {
   bool alive = false;
   for (int i = 0; i < D.n; i++) alive |= D.it[i] == t;
   if (!alive) return;
-  if (id == DM_OPEN) { for (int i = 0; i < D.n; i++) if (D.it[i]->sel) item_open(D.it[i]); }
-  else if (id == DM_RESTORE) {
-    const char *v[]={"thunar","trash:///",NULL};
-    spawn(v,-1);
+  if (id == DM_OPEN) { for (int i = 0; i < D.n; i++) if (D.it[i]->sel) item_open(D.it[i]);
+  } else if (id == DM_RESTORE) {
+    const char *v[] = {"thunar", "trash:///", NULL};
+    spawn(v, -1);
   } else if (id == DM_BULK) {
-    char **v=calloc(D.n+3,sizeof *v);
+    char **v = calloc(D.n + 3, sizeof *v);
     if (!v) return;
-    v[0]="thunar"; v[1]="-B";
-    int n=2;
-    for (int i=0;i<D.n;i++) if (D.it[i]->sel && D.it[i]->file) v[n++]=item_path(D.it[i]);
-    if (n>2) spawn((const char *const *)v,-1);
-    while (n>2) free(v[--n]);
+    v[0] = "thunar";
+    v[1] = "-B";
+    int n = 2;
+    for (int i = 0; i < D.n; i++)
+      if (D.it[i]->sel && D.it[i]->file) v[n++] = item_path(D.it[i]);
+    if (n > 2) spawn((const char *const *)v, -1);
+    while (n > 2)
+      free(v[--n]);
     free(v);
-  }
-  else if (id == DM_DELETE) trash_selected();
+  } else if (id == DM_DELETE)
+    trash_selected();
   else if (id == DM_RENAME) rename_start(t);
   else if (id == DM_CUT || id == DM_COPY) copy_selected(id == DM_CUT);
   else if (id == DM_EMPTY) {
@@ -894,10 +897,13 @@ static void item_menu(Item *t, int x, int y) {
     m[n++] = (MItem){strdup("Copy"), DM_COPY, true};
     m[n++] = (MItem){strdup(""), 0, false, true};
     m[n++] = (MItem){strdup("Delete"), DM_DELETE, true};
-    int count=0;
-    for (int i=0;i<D.n;i++) if (D.it[i]->sel && D.it[i]->file) count++;
-    if (count>1 && file_properties_ok()) m[n++] = (MItem){strdup("Rename in Thunar…"), DM_BULK, true};
-    else m[n++] = (MItem){strdup("Rename"), DM_RENAME, true};
+    int count = 0;
+    for (int i = 0; i < D.n; i++)
+      if (D.it[i]->sel && D.it[i]->file) count++;
+    if (count > 1 && file_properties_ok())
+      m[n++] = (MItem){strdup("Rename in Thunar…"), DM_BULK, true};
+    else
+      m[n++] = (MItem){strdup("Rename"), DM_RENAME, true};
   }
   if (file_properties_ok()) { /* como Windows: al final */
     m[n++] = (MItem){strdup(""), 0, false, true};

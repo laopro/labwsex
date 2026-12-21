@@ -57,6 +57,8 @@ struct Settings {
   int bat_low, bat_crit, hib_after; /* % y minutos; 0 = no */
   char bat_action[16];             /* suspend, hibernate, poweroff, none */
   char power_button[16]; /* boton de encendido: menu, suspend, hibernate, poweroff, lock, nothing */
+  int notif_history;
+  char muted[256];
   int notif_timeout; /* segundos */
   bool notif_top;
   int clip_max;

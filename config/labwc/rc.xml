@@ -48,6 +48,8 @@
     <keybind key="W-C-t"><action name="ToggleAlwaysOnTop"/></keybind>
     <!-- atajos de Windows -->
     <keybind key="W-p"><action name="Execute" command="@CFG@/bin/labwc-msg pane proj"/></keybind>
+    <keybind key="W-C-S-r"><action name="Execute" command="@CFG@/bin/labwc-msg reload-shell"/></keybind>
+    <keybind key="W-C-S-m"><action name="AutoPlace" policy="center"/></keybind>
     <keybind key="W-i"><action name="ForEach"><query identifier="labwc-settings"/><then><action name="Focus"/><action name="Raise"/></then><none><action name="Execute" command="@CFG@/bin/labwc-settings"/></none></action></keybind>
     <keybind key="W-Pause"><action name="ForEach"><query identifier="labwc-settings"/><then><action name="Focus"/><action name="Raise"/></then><none><action name="Execute" command="@CFG@/bin/labwc-settings About"/></none></action></keybind>
     <keybind key="W-A-d"><action name="Execute" command="@CFG@/bin/labwc-msg pane cal"/></keybind>

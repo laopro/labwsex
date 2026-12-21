@@ -25,6 +25,7 @@ jobs:
             python tests/files.py work/bin/labwc-settings
             python tests/startup.py work/bin/labwc-settings
             python tests/packages.py
+            python tests/update.py
             python tests/install.py
             # The packaged compositor requests CAP_SYS_NICE, unavailable in Docker.
             # A fresh unprivileged copy needs no file capabilities for headless tests.

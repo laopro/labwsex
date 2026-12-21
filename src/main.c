@@ -965,7 +965,13 @@ static void supervise(const char *program) {
   for (int fast = 0;;) {
     time_t t0 = time(NULL);
     child = fork();
-    if (child == 0) { signal(SIGTERM, SIG_DFL); signal(SIGINT, SIG_DFL); signal(SIGHUP, SIG_DFL); return; }
+    if (child == 0) {
+      if (fast >= 3) setenv("LABWC_SAFE_MODE", "1", 1);
+      signal(SIGTERM, SIG_DFL);
+      signal(SIGINT, SIG_DFL);
+      signal(SIGHUP, SIG_DFL);
+      return;
+    }
     if (child < 0) return;
     int st;
     while (waitpid(child, &st, 0) < 0) if (errno != EINTR) _exit(1);
@@ -1018,7 +1024,13 @@ int main(int argc, char **argv) {
 
   if (G.ddm && G.seat) { G.ddev = wl_data_device_manager_get_data_device(G.ddm, G.seat); wl_data_device_add_listener(G.ddev, &DD_EV, NULL); }
   tasks_init();
-  if (G.user) { notify_init(); tray_init(); }
+  if (G.user) {
+    notify_init();
+    if (!getenv("LABWC_SAFE_MODE"))
+      tray_init();
+    else
+      notify_local("dialog-warning", "Recovery mode", "Tray, thumbnails and desktop icons paused. Win + Ctrl + Shift + R to retry.");
+  }
   if (G.sys) mount_init();
   idle_init();
   clip_init();

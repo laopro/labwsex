@@ -229,7 +229,12 @@ def install(stage, updating, pixman, tty):
             if "  " in line:
                 key, name = line.split("  ", 1)
                 hashes[name] = key
-    for path, src in prepare(stage, pixman, tty).items():
+    fresh = not updating and not managed and not legacy.exists() and not (ROOT / "settings.ini").exists()
+    files = prepare(stage, pixman, tty)
+    if fresh:
+        (stage / "welcome-pending").touch()
+        files[STATE / "welcome-pending"] = stage / "welcome-pending"
+    for path, src in files.items():
         name = str(path)
         if path.is_symlink():
             print(f"Keeping symbolic link: {path}")

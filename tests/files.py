@@ -12,6 +12,21 @@ with tempfile.TemporaryDirectory() as tmp:
                XDG_CONFIG_HOME=tmp+'/config', GIO_USE_VFS='local', LC_ALL='C.UTF-8')
     def run(*args, check=True):
         return subprocess.run(args, env=env, check=check).returncode
+    docs = home / "My Documents"
+    docs.mkdir()
+    (home / "config").mkdir()
+    (home / "config/user-dirs.dirs").write_text('XDG_DOCUMENTS_DIR="$HOME/My Documents"\n')
+    folder = docs / "Café"
+    folder.mkdir()
+    target = folder / "café notes.txt"
+    target.touch()
+    (folder / ".café-hidden").touch()
+    (folder / "café-link").symlink_to(docs)
+    def find(term):
+        return subprocess.check_output([binary, "--find", term], env=env, text=True).splitlines()
+    assert find("CAFÉ") == ["D"+str(folder), "F"+str(target)]
+    assert not find("c")
+    assert not find("$(touch hacked)")
     def trash(path, contents):
         path.write_text(contents)
         stat = path.stat()

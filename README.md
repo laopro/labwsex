@@ -36,7 +36,8 @@ labwsex diagnose   # local status report, no upload
 labwsex rollback   # restore desktop files from the last deployment
 ```
 
-Also in **Settings > About > Check for updates**.
+**Settings > About > Check for updates** shows the changes and asks before installing.
+Use **Undo installation** on the same page to restore the previous deployment.
 
 Updates preserve settings, wallpaper, keyboard layout, display profiles and default apps.
 Only missing core packages are requested. Optional apps removed after installation stay removed.
@@ -100,11 +101,29 @@ installation manifest. Without a manifest, removal stops before touching your de
   `~/.config/labwc/enable-wine-foco`. On login it can edit the X11 settings of Wine prefixes.
   Removing the flag stops future runs. Existing Wine edits remain in place.
 
+## First sign-in and search
+
+New installations offer a skippable welcome window with links to keyboard, display,
+default apps and shortcuts. Press Win and type to switch from tiles to search.
+Tab changes categories, arrows select a match, Enter opens it and Escape returns to Start.
+Files and folders appear after two characters. Search checks the top level of your home
+folder and standard user folders such as Documents and Downloads. It skips hidden entries
+and symbolic links. Time and result limits keep the search lightweight without a background
+index. For a full search, open your file manager with Win+E.
+
+If Thunar is available, select multiple desktop files and right-click to rename them together.
+Right-click the Recycle Bin to choose items to restore in Thunar. Settings > Display lets
+you change the screenshot folder. Settings > Notifications controls history and muted apps.
+After three rapid crashes the shell retries with desktop icons, tray and thumbnails disabled.
+Your preferences and lock settings are preserved.
+
 ## Shortcuts
 
 | Key | Action |
 |---|---|
 | Win | Start menu |
+| Win+Ctrl+Shift+R | Restart the unlocked shell |
+| Win+Ctrl+Shift+M | Center the focused window |
 | Win+E | Files |
 | Win+V | Clipboard history (Delete removes, Ctrl+P pins; kept across restarts) |
 | Win+Shift+S | Snipping like Windows 10: area, window or full screen |
@@ -153,6 +172,7 @@ make -C "$work/src"
 python3 tests/startup.py "$work/bin/labwc-settings"
 python3 tests/files.py "$work/bin/labwc-settings"
 dbus-run-session -- python3 tests/session.py "$work/bin"
+python3 tests/update.py
 python3 tests/packages.py
 python3 tests/install.py
 STRESS=15 IDLE=60 dbus-run-session -- sh src/bench.sh "$work/bin/labwc-shell"

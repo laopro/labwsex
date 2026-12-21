@@ -3,6 +3,9 @@
 # Win+V: el historial se conserva al reiniciar (se puede cambiar en Settings > Clipboard)
 command -v cliphist >/dev/null && grep -qs "^keep_after_restart=false" "$HOME/.config/labwc/settings.ini" && { cliphist wipe; rm -f "${XDG_CACHE_HOME:-$HOME/.cache}"/labwc-clip/*.png; }
 "$HOME/.config/labwc/bin/labwc-shell" >/dev/null 2>&1 &
+if [ -f "${XDG_DATA_HOME:-$HOME/.local/share}/labwc-ligero/welcome-pending" ]; then
+  "$HOME/.config/labwc/bin/labwc-settings" --welcome &
+fi
 # The launcher exits immediately after starting the selected apps.
 if grep -qs '^\[startup\]$' "$HOME/.config/labwc/settings.ini"; then
   "$HOME/.config/labwc/bin/labwc-settings" --startup >/dev/null 2>&1 &
