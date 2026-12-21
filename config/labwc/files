@@ -1,5 +1,9 @@
 #!/bin/sh
-# Abre Thunar o, si no esta, el gestor de archivos mas ligero que este instalado
+# Use GIO's desktop-specific association, including custom .desktop launchers.
+[ "$#" -gt 0 ] || set -- "$HOME"
+if command -v gio >/dev/null && XDG_CURRENT_DESKTOP=labwc gio open "$@"; then
+  exit 0
+fi
 for fm in thunar pcmanfm pcmanfm-qt nemo nautilus dolphin; do
   command -v $fm >/dev/null || continue
   case $fm in pcmanfm) exec pcmanfm -n "$@" ;; pcmanfm-qt) exec pcmanfm-qt -n "$@" ;; *) exec $fm "$@" ;; esac

@@ -49,7 +49,7 @@ if [ $PKGS = 1 ]; then
     PM=pacman
     LIST="$CORE cliphist wtype brightnessctl playerctl libnotify btop thunar tumbler ffmpegthumbnailer l3afpad swayimg mpv zathura zathura-pdf-mupdf xarchiver zip 7zip
       networkmanager bluez bluez-utils pipewire wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
-      udisks2 gvfs polkit upower power-profiles-daemon papirus-icon-theme noto-fonts xdg-user-dirs bluetui
+      udisks2 gvfs polkit upower power-profiles-daemon papirus-icon-theme noto-fonts xdg-user-dirs
       base-devel pkgconf gtk3 libpulse json-glib wayland fcft pixman systemd-libs libxkbcommon pam libjpeg-turbo
      "
     # pipewire-pulse choca con pulseaudio: solo si no esta pulseaudio

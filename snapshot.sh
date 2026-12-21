@@ -4,10 +4,18 @@ set -eu
 cd "$(dirname "$0")"
 CFG=${XDG_CONFIG_HOME:-$HOME/.config}
 tpl() { mkdir -p "$(dirname "$2")"; sed -e "s|$CFG/labwc|@CFG@|g" -e "s|$HOME|@HOME@|g" "$1" > "$2"; [ -x "$1" ] && chmod +x "$2" || true; }
+# Never export machine-specific login commands or private MIME associations.
+factory=$(mktemp -d)
+cp config/labwc/autostart "$factory/"
+cp config/labwc-mimeapps.list "$factory/"
 rm -rf config themes applications extras src
+mkdir -p config/labwc
+mv "$factory/autostart" config/labwc/
+mv "$factory/labwc-mimeapps.list" config/
+rmdir "$factory"
 # foot-scroll y ram son solo de esta compu: no se publican
-for f in apply autostart wine-foco lock environment files menu.xml osd panel project rc.xml shot.sh themerc-override; do tpl "$CFG/labwc/$f" "config/labwc/$f"; done
-for f in xdg-desktop-portal/labwc-portals.conf xdg-desktop-portal-wlr/config labwc-mimeapps.list foot/foot.ini libfm/libfm.conf \
+for f in apply wine-foco lock environment files menu.xml osd panel project rc.xml shot.sh themerc-override; do tpl "$CFG/labwc/$f" "config/labwc/$f"; done
+for f in xdg-desktop-portal/labwc-portals.conf xdg-desktop-portal-wlr/config foot/foot.ini libfm/libfm.conf \
          systemd/user/obex.service.d/no-labwc.conf systemd/user/at-spi-dbus-bus.service.d/no-labwc.conf \
          systemd/user/plasma-xdg-desktop-portal-kde.service.d/no-labwc.conf; do
   [ -e "$CFG/$f" ] && tpl "$CFG/$f" "config/$f"
@@ -17,7 +25,7 @@ for a in labwc-energia labwc-settings; do
   f="${XDG_DATA_HOME:-$HOME/.local/share}/applications/$a.desktop"; [ -f "$f" ] && tpl "$f" "applications/$a.desktop"
 done
 mkdir -p src extras
-cp "$CFG"/labwc/src/*.c "$CFG"/labwc/src/*.h "$CFG"/labwc/src/Makefile src/
+cp "$CFG"/labwc/src/bench.sh "$CFG"/labwc/src/*.c "$CFG"/labwc/src/*.h "$CFG"/labwc/src/Makefile src/
 rm -f src/wlr-*.[ch] src/viewporter.[ch] src/xdg-shell.[ch] src/ext-*.[ch] src/cursor-shape.[ch] src/tablet.[ch] src/virtual-keyboard.[ch]   # se generan al compilar
 cp -r "$CFG/labwc/src/protocol" "$CFG/labwc/src/vendor" src/
 cp "$CFG/labwc/50-udisks-mount.rules" system/ 2>/dev/null || true

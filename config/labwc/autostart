@@ -1,7 +1,3 @@
-# cerrar el llavero que dejan abierto sesiones anteriores al salir (fuga de pam_kwallet)
-[ -n "$XDG_SESSION_ID" ] && for p in $(pgrep -f '^/usr/bin/ksecretd --pam-login'); do
-  grep -q "session-${XDG_SESSION_ID}.scope" "/proc/$p/cgroup" 2>/dev/null || kill "$p"
-done
 # barra, ventanas, bandeja, avisos, fondo, automontaje, bloqueo por inactividad y portapapeles:
 # un solo programa en C sin GTK (src/). Si falla vuelve solo en 1 s.
 # Win+V: el historial se conserva al reiniciar (se puede cambiar en Settings > Clipboard)
@@ -9,5 +5,7 @@ command -v cliphist >/dev/null && grep -qs "^keep_after_restart=false" "$HOME/.c
 "$HOME/.config/labwc/bin/labwc-shell" >/dev/null 2>&1 &
 # si el portal quedo vivo de una sesion anterior, no ofrece captura de pantalla (OBS, compartir): reiniciarlo
 (dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP GTK_THEME QT_QPA_PLATFORMTHEME; systemctl --user try-restart xdg-desktop-portal.service) >/dev/null 2>&1 &
-# juegos de Wine/Proton: que el teclado vuelva al regresar a la ventana (UseTakeFocus=N en cada prefijo)
-nice -n 19 "$HOME/.config/labwc/wine-foco" >/dev/null 2>&1 &
+# Optional Wine workaround. Enable only on machines affected by the Alt+Tab issue.
+if [ -f "$HOME/.config/labwc/enable-wine-foco" ]; then
+  nice -n 19 "$HOME/.config/labwc/wine-foco" >/dev/null 2>&1 &
+fi
