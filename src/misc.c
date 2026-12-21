@@ -25,6 +25,7 @@ static void released(void *p, struct wl_buffer *b) {
 }
 static const struct wl_buffer_listener REL = {released};
 static struct wl_buffer *one_shot(int w, int h, bool half, uint32_t **px) {
+  if (w <= 0 || h <= 0 || (int64_t)w * h > 67108864) return NULL;
   int stride = half ? (w * 2 + 3) & ~3 : w * 4;
   size_t size = (size_t)stride * h;
   int fd = memfd_create("wallpaper", MFD_CLOEXEC);
@@ -355,6 +356,9 @@ static void screens_power(bool on) {
     zwlr_output_power_manager_v1_destroy(opm);
     opm = NULL;
   }
+  if (!on) preview_reset();
+  bar_meters_changed();
+  tick_now();
   wl_display_flush(G.dpy);
 }
 bool screens_off(void) { return nopw > 0; }
@@ -576,6 +580,16 @@ static void cat(char **s, size_t *n, const char *a, size_t k) {
 }
 void clip_files(char *const *paths, int n, bool cut) {
   if (!dev || !n) return;
+  size_t total = 4;
+  for (int i = 0; i < n; i++) {
+    total += 9;
+    for (const unsigned char *p = (const unsigned char *)paths[i]; *p; p++)
+      total += isalnum(*p) || strchr("/-._~", *p) ? 1 : 3;
+    if (total > (1 << 20)) {
+      notify_local("dialog-error", "Too many files", "Copy fewer files at a time.");
+      return;
+    }
+  }
   FileClip *c = calloc(1, sizeof *c);
   size_t gl = 0, ul = 0, tl = 0;
   c->cut = cut;

@@ -32,9 +32,14 @@ char *read_file(const char *path, size_t *len) {
   if (!f) return NULL;
   size_t cap = 256, n = 0, k;
   char *s = malloc(cap);
+  if (!s) { fclose(f); return NULL; }
   while ((k = fread(s + n, 1, cap - n - 1, f)) > 0) {
     n += k;
-    if (n + 1 >= cap) s = realloc(s, cap *= 2);
+    if (n + 1 >= cap) {
+      char *next = cap < (16u << 20) ? realloc(s, cap * 2) : NULL;
+      if (!next) { free(s); fclose(f); return NULL; }
+      s = next; cap *= 2;
+    }
   }
   fclose(f);
   s[n] = 0;
@@ -890,6 +895,8 @@ static int on_tick(sd_event_source *s, uint64_t t, void *u) {
 }
 void tick_now(void) {
   if (!tick) return;
+  if (screens_off()) { sd_event_source_set_enabled(tick, SD_EVENT_OFF); return; }
+  lock_tick();
   bar_tick();
   sd_event_source_set_time(tick, next_tick());
   sd_event_source_set_enabled(tick, SD_EVENT_ON);

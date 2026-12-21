@@ -105,12 +105,18 @@ void preview_close(void) {
   malloc_trim(0);
 }
 
+void preview_reset(void) {
+  preview_close();
+  cache_t = sd_event_source_disable_unref(cache_t);
+  cache_clear();
+}
+
 /* ---------- dibujo ---------- */
 static void size_of(int n, int *w, int *h) {
   int maxw = P.bar && P.bar->w > 0 ? P.bar->w - 16 : 1900;
   P.cw = MAX(MINW, MIN(TW + 2 * PAD, (maxw - PAD) / MAX(n, 1)));
   *w = n * P.cw + PAD;
-  *h = HEAD + (P.cw - 2 * PAD) * TH / TW + PAD + 4;
+  *h = !S.task_thumbnails ? HEAD + 4 : HEAD + (P.cw - 2 * PAD) * TH / TW + PAD + 4;
 }
 static void cell(int i, int *x, int *tw, int *th) {
   *x = PAD / 2 + i * P.cw;
@@ -145,6 +151,7 @@ static void paint(Surf *f, Ctx *c) {
       }
       pixman_image_unref(src);
     }
+    if (!S.task_thumbnails) continue;
     int ax = cx + PAD, ay = HEAD, aw = P.cw - 2 * PAD;
     if (t->th) { /* centrada en su cuadro, sin deformar */
       int iw = pixman_image_get_width(t->th), ih = pixman_image_get_height(t->th);
@@ -253,7 +260,7 @@ static void cap_free(Cap *c) {
   free(c);
   bool busy = false;
   for (int i = 0; i < ncaps; i++) busy |= caps[i]->data != NULL;
-  if (!busy) for (int i = 0; i < ncaps; i++) if (caps[i]->wait) { caps[i]->wait = false; cap_shoot(caps[i]); break; } /* la siguiente en fila */
+  if (P.open && !busy) for (int i = 0; i < ncaps; i++) if (caps[i]->wait) { caps[i]->wait = false; cap_shoot(caps[i]); break; } /* la siguiente en fila */
   if (!ncaps && (P.eh || P.list)) { /* ya no hace falta la lista de ventanas ni los gestores */
     for (int i = 0; i < P.neh; i++) { if (P.eh[i].h) ext_foreign_toplevel_handle_v1_destroy(P.eh[i].h); free(P.eh[i].title); free(P.eh[i].app_id); }
     free(P.eh); P.eh = NULL; P.neh = 0;
@@ -286,7 +293,7 @@ static void se_done(void *d, struct ext_image_copy_capture_session_v1 *s) { /* y
   Cap *c = d;
   if (c->framed) return;
   c->framed = true;
-  if (!c->fmt_ok || c->w < 8 || c->h < 8 || c->w > 16384 || c->h > 16384) { cap_free(c); return; }
+  if (!c->fmt_ok || c->w < 8 || c->h < 8 || c->w > 16384 || c->h > 16384 || (int64_t)c->w * c->h > 16777216) { cap_free(c); return; }
   for (int i = 0; i < ncaps; i++) if (caps[i]->data) { c->wait = true; return; } /* una a la vez: solo un buffer grande vivo */
   cap_shoot(c);
 }
@@ -377,6 +384,7 @@ void preview_open(Surf *bar, int ax, int aw, const PvItem *items, int n, void (*
   P.s.paint = paint; P.s.motion = motion; P.s.leave = leave; P.s.press = press; P.s.release = release; P.s.closed = done;
   G.popup_nograb = true;
   surf_popup(&P.s, bar, ax, 0, aw, BAR_H, w, h, !S.bar_top);
+  if (!S.task_thumbnails) return;
   int need = 0, sc0 = bar->scale > 0 ? bar->scale : 1, cx, tw, th;
   cell(0, &cx, &tw, &th);
   for (int i = 0; i < n; i++) {

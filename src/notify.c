@@ -149,6 +149,7 @@ static pixman_image_t *note_icon(Note *n, int px) {
       if (n->img) pixman_image_unref(n->img);
       /* image-data: RGB(A) por filas con "rowstride" */
       uint8_t *rgba = malloc((size_t)n->rw * n->rh * 4);
+      if (!rgba) { n->img = NULL; return NULL; }
       for (int y = 0; y < n->rh; y++)
         for (int x = 0; x < n->rw; x++) {
           const uint8_t *s = n->raw + (size_t)y * n->rstride + (size_t)x * n->rch;
@@ -456,11 +457,14 @@ static void read_hints(sd_bus_message *m, Note *n, int *urgency) {
       int alpha;
       const void *p;
       size_t len;
-      sd_bus_message_read(m, "iiibii", &w, &h, &stride, &alpha, &bits, &ch);
-      if (sd_bus_message_read_array(m, 'y', &p, &len) >= 0 && w > 0 && h > 0 && ch >= 3 && len >= (size_t)stride * (h - 1) + (size_t)w * ch) {
+      uint8_t *raw;
+      if (sd_bus_message_read(m, "iiibii", &w, &h, &stride, &alpha, &bits, &ch) > 0 &&
+          sd_bus_message_read_array(m, 'y', &p, &len) > 0 && bits == 8 && (ch == 3 || ch == 4) &&
+          w > 0 && w <= 2048 && h > 0 && h <= 2048 && stride >= w * ch && len <= (16u << 20) &&
+          len >= (uint64_t)stride * (h - 1) + w * ch && (raw = malloc(len))) {
+        memcpy(raw, p, len);
         free(n->raw);
-        n->raw = malloc(len);
-        memcpy(n->raw, p, len);
+        n->raw = raw;
         n->rw = w; n->rh = h; n->rstride = stride; n->rch = ch; n->ralpha = alpha && ch == 4;
       }
       sd_bus_message_exit_container(m);

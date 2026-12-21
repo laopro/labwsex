@@ -1676,9 +1676,9 @@ static bool meters_on(void) { for (int i = 0; i < NM; i++) if (S.meter[i]) retur
 static int meter_fire(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_unref(s);
   meter_t = NULL;
-  if (!meters_on()) return 0;
+  if (!meters_on() || screens_off()) return 0;
   /* nadie las ve con la pantalla apagada o algo a pantalla completa: no leer ni repintar. Con bateria, cada 5 s */
-  bool hidden = screens_off();
+  bool hidden = false;
   Win *w;
   wl_list_for_each(w, &wins, link) if (w->full && w->active && !w->min) hidden = true;
   if (!hidden) meter_sample();
@@ -1687,7 +1687,7 @@ static int meter_fire(sd_event_source *s, uint64_t t, void *u) {
   return 0;
 }
 void bar_meters_changed(void) {
-  bool on = meters_on();
+  bool on = meters_on() && !screens_off();
   if (on && !meter_t) { cpu_all = 0; net_ms = 0; meter_sample(); meter_t = timer_after(2000, meter_fire, NULL); }
   else if (!on && meter_t) { sd_event_source_disable_unref(meter_t); meter_t = NULL; tip_hide(); }
   for (int i = 0; i < 3; i++) if (!S.meter[i] && meter_fd[i] >= 0) { close(meter_fd[i]); meter_fd[i] = -1; }
@@ -2319,6 +2319,8 @@ void bars_rebuild(void) {
   wl_list_for_each(o, &G.outputs, link) if (o->bar.s) { bar_destroy(o); bar_create(o); }
 }
 void bar_destroy(Output *o) {
+  if (gh.bar == &o->bar) { gh_cancel(); gh.bar = NULL; gh.w = NULL; }
+  preview_close();
   if (tip.out == o) tip_hide();
   if (M.open && M.top.surf.out == o) menu_close();
   surf_destroy(&o->bar);

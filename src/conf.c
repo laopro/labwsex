@@ -1,5 +1,6 @@
 /* Ajustes de ~/.config/labwc/settings.ini: se leen al iniciar y cada vez que labwc-settings los guarda */
 #include "shell.h"
+#include <errno.h>
 
 struct Settings S;
 
@@ -31,11 +32,17 @@ static const char *get(const char *section, const char *key) {
 }
 static int num(const char *s, const char *k, int def, int lo, int hi) {
   const char *v = get(s, k);
-  return v && *v ? CLAMP(atoi(v), lo, hi) : def;
+  if (!v || !*v) return def;
+  char *end;
+  errno = 0;
+  long n = strtol(v, &end, 10);
+  return errno || *end ? def : CLAMP(n, lo, hi);
 }
 static bool flag(const char *s, const char *k, bool def) {
   const char *v = get(s, k);
-  return v && *v ? !strcmp(v, "true") || !strcmp(v, "yes") || !strcmp(v, "1") : def;
+  if (v && (!strcasecmp(v, "true") || !strcasecmp(v, "yes") || !strcmp(v, "1"))) return true;
+  if (v && (!strcasecmp(v, "false") || !strcasecmp(v, "no") || !strcmp(v, "0"))) return false;
+  return def;
 }
 static uint32_t color(const char *s, const char *k, uint32_t def) {
   const char *v = get(s, k);
@@ -79,6 +86,7 @@ void settings_load(void) {
   S.tray_all = flag("bar", "tray_all", false); /* como Windows 10: los iconos nuevos van a la cajita */
   S.bat_pct = flag("bar", "battery_percent", false); /* el % junto al icono de la bateria */
   S.task_labels = flag("bar", "labels", true);  /* apagado: solo iconos, como Windows */
+  S.task_thumbnails = flag("bar", "window_thumbnails", true);
   S.task_group = flag("bar", "combine", false); /* las ventanas de la misma app en un solo boton */
   const char *st = get("bar", "start_text"); /* vacio = sin texto; sin la clave = "Start" */
   snprintf(S.start_text, sizeof S.start_text, "%s", st ? st : "Start");
@@ -125,6 +133,7 @@ void settings_load(void) {
   free(ini);
   ini = NULL;
   if (!old.bar_h) return; /* primera lectura: todavia no hay nada creado */
+  if (old.task_thumbnails != S.task_thumbnails) preview_reset();
   if (old.font_px != S.font_px) fonts_reset();
   if (strcmp(old.icon_theme, S.icon_theme)) icons_reset();
   if (old.bar_top != S.bar_top || old.bar_h != S.bar_h) { bars_rebuild(); desk_screen(); }

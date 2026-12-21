@@ -271,10 +271,12 @@ static pixman_image_t *load_svg(const char *path, int px) {
   return out;
 }
 pixman_image_t *icon_load_file(const char *path, int px) {
+  if (!path || px <= 0 || px > 4096) return NULL;
   size_t n = strlen(path);
   if (n > 4 && !strcasecmp(path + n - 4, ".svg")) return load_svg(path, px);
   if ((n > 4 && !strcasecmp(path + n - 4, ".jpg")) || (n > 5 && !strcasecmp(path + n - 5, ".jpeg"))) { pixman_image_t *j = jpeg_icon(path, NULL, 0, px); if (j) return j; }
   int w, h, ch;
+  if (!stbi_info(path, &w, &h, &ch) || (int64_t)w * h > 9000000) return NULL;
   uint8_t *rgba = stbi_load(path, &w, &h, &ch, 4);
   if (!rgba) return NULL;
   pixman_image_t *out = from_rgba(rgba, w, h, px);
@@ -282,8 +284,9 @@ pixman_image_t *icon_load_file(const char *path, int px) {
   return out;
 }
 pixman_image_t *icon_from_argb(int w, int h, const uint8_t *data, bool be, int px) {
-  if (w <= 0 || h <= 0) return NULL;
+  if (!data || w <= 0 || h <= 0 || (int64_t)w * h > 9000000) return NULL;
   uint8_t *rgba = malloc((size_t)w * h * 4);
+  if (!rgba) return NULL;
   for (int i = 0; i < w * h; i++) {
     const uint8_t *s = data + i * 4;
     uint8_t *d = rgba + i * 4;
@@ -342,6 +345,8 @@ static uint32_t *load_jpeg_lib(const char *path, const uint8_t *buf, size_t len,
   c.scale_num = 1; c.scale_denom = den;
   c.out_color_space = JCS_EXT_BGRX; /* = x8r8g8b8 en memoria: directo para pixman */
   c.dct_method = JDCT_ISLOW;
+  if ((uint64_t)c.image_width * c.image_height > 128000000 ||
+      (uint64_t)((c.image_width + den - 1) / den) * ((c.image_height + den - 1) / den) > 36000000) longjmp(e.jb, 1);
   J.start(&c);
   int w = c.output_width, h = c.output_height;
   px = malloc((size_t)w * h * 4);
@@ -372,6 +377,7 @@ bool image_cover(const char *path, pixman_image_t *dst) {
   int w, h, ch, W = pixman_image_get_width(dst), H = pixman_image_get_height(dst);
   uint32_t *d = load_jpeg(path, W, H, &w, &h);
   if (!d) {
+    if (!stbi_info(path, &w, &h, &ch) || (int64_t)w * h > 36000000) return false;
     uint8_t *rgb = stbi_load(path, &w, &h, &ch, 4);
     if (!rgb) return false;
     d = (uint32_t *)rgb;
@@ -722,8 +728,6 @@ static pixman_image_t *thumb_load(const char *path, int px, time_t mt) {
   if (!e) return NULL;
   if (!strcasecmp(e, ".jpg") || !strcasecmp(e, ".jpeg") || !strcasecmp(e, ".jpe")) return jpeg_icon(path, NULL, 0, px);
   if (strcasecmp(e, ".png") && strcasecmp(e, ".gif") && strcasecmp(e, ".bmp")) return NULL;
-  int w, h, ch;
-  if (!stbi_info(path, &w, &h, &ch) || (int64_t)w * h > 9000000) return NULL; /* hasta ~4K: mas pide demasiada memoria de golpe */
   return icon_load_file(path, px);
 }
 pixman_image_t *thumb_create(const char *path, int px) {

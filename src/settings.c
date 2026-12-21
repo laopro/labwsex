@@ -1157,6 +1157,7 @@ static void pg_taskbar(GtkWidget *b) {
   section(b, "Apps on the taskbar");
   sw(b, "Show labels", "Off: only icons, like Windows", "bar", "labels", TRUE, FALSE);
   sw(b, "Combine buttons", "Windows of the same app share one button", "bar", "combine", FALSE, FALSE);
+  sw(b, "Window thumbnails", "Turn off to show only icons and titles on hover", "bar", "window_thumbnails", TRUE, FALSE);
   section(b, "Start button");
   start_button(b);
   section(b, "Clock");
@@ -1689,7 +1690,7 @@ static const char *const FIND[][2] = {
   {"Display", "screen monitor resolution scale refresh night brightness pantalla"}, {"Power", "sleep battery screen lock hibernate suspend energia"},
   {"Notifications", "do not disturb alerts avisos"}, {"Clipboard", "copy paste history portapapeles"}, {"About", "version memory system update"},
   {"Keyboard & mouse", "touchpad layout language speed scroll teclado raton"}, {"Shortcuts", "keys hotkeys atajos"},
-  {"Personalization", "background wallpaper colors accent theme icons cursor lock fondo"}, {"Taskbar", "bar clock tray icons bluetooth battery barra ram cpu memory network temperature ghz speed meter monitor temperatura"},
+  {"Personalization", "background wallpaper colors accent theme icons cursor lock fondo"}, {"Taskbar", "bar window thumbnails previews clock tray icons bluetooth battery barra ram cpu memory network temperature ghz speed meter monitor temperatura"},
   {"Start menu", "start apps pinned inicio"}, {"Default apps", "browser files editor video music aplicaciones predeterminadas"},
   {"Sound", "audio volume speakers headphones microphone output input sonido volumen audifonos microfono"},
   {"Bluetooth", "devices pair headphones mouse audifonos emparejar dispositivos"},
@@ -1754,12 +1755,26 @@ static void search_go(GtkEntry *e, gpointer u) { /* Enter: la primera que coinci
     if (p && page_matches(p)) { open_page(p); break; }
   }
 }
+static gboolean find_setting(GtkWidget *win, GdkEventKey *event, gpointer search) {
+  if ((event->state & GDK_CONTROL_MASK) && event->keyval == GDK_KEY_f) {
+    gtk_widget_grab_focus(search);
+    gtk_editable_select_region(GTK_EDITABLE(search), 0, -1);
+    return TRUE;
+  }
+  if (event->keyval == GDK_KEY_Escape && gtk_widget_has_focus(search)) {
+    gtk_entry_set_text(GTK_ENTRY(search), "");
+    gtk_widget_grab_focus(GTK_WIDGET(side));
+    return TRUE;
+  }
+  return FALSE;
+}
 static GtkWidget *side_build(void) {
   GtkWidget *v = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
   gtk_style_context_add_class(gtk_widget_get_style_context(v), "nav");
   gtk_widget_set_size_request(v, 250, -1);
   GtkWidget *e = gtk_search_entry_new();
-  gtk_entry_set_placeholder_text(GTK_ENTRY(e), "Find a setting");
+  gtk_entry_set_placeholder_text(GTK_ENTRY(e), "Find a setting (Ctrl+F)");
+  g_signal_connect(main_win, "key-press-event", G_CALLBACK(find_setting), e);
   gtk_widget_set_margin_start(e, 14); gtk_widget_set_margin_end(e, 14);
   gtk_widget_set_margin_top(e, 14); gtk_widget_set_margin_bottom(e, 6);
   g_signal_connect(e, "search-changed", G_CALLBACK(search_changed), NULL);
@@ -1879,7 +1894,10 @@ int main(int argc, char **argv) {
   GtkWidget *win = main_win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
   gtk_window_set_title(GTK_WINDOW(win), "Settings");
   gtk_window_set_icon_name(GTK_WINDOW(win), "preferences-system");
-  gtk_window_set_default_size(GTK_WINDOW(win), 900, 620);
+  GdkMonitor *monitor = gdk_display_get_monitor(gdk_display_get_default(), 0);
+  GdkRectangle area = {0, 0, 960, 700};
+  if (monitor) gdk_monitor_get_workarea(monitor, &area);
+  gtk_window_set_default_size(GTK_WINDOW(win), MIN(900, MAX(1, area.width - 32)), MIN(620, MAX(1, area.height - 64)));
   g_signal_connect(win, "destroy", G_CALLBACK(gtk_main_quit), NULL);
   /* como Configuracion de Windows 10: a la izquierda el buscador y todas las paginas, agrupadas por categoria */
   GtkWidget *h = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
