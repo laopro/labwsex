@@ -1166,6 +1166,7 @@ static void pg_personalization(GtkWidget *b) {
   gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(cb), &rgba);
   g_signal_connect(cb, "color-set", G_CALLBACK(on_color), key("appearance", "accent", TRUE));
   row(b, "Accent color", "Start button, selected items and highlights", cb);
+  sw(b, "Compact taskbar icons", "Less space between the icons next to the clock, like Windows 10", "bar", "compact", FALSE, FALSE);
   section(b, "Background");
   button(b, "Wallpaper", "A picture or a solid color", "Change...", G_CALLBACK(wallpaper));
   button(b, "Lock screen", "Same picture as the desktop unless you pick another", "Change...", G_CALLBACK(lock_bg));

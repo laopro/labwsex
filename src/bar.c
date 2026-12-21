@@ -1714,7 +1714,7 @@ static int text_mod(Ctx *c, BarData *b, int right, int pad, const char *s, int k
   else if (hot(b, kind, 0)) fill(c, x, 0, w, BAR_H, C_HOVER);
   text_draw(c, F_NORMAL, x + pad, 0, BAR_H, 0, C_FG, s);
   hit_add(b, x, w, kind, 0);
-  return x - 4;
+  return S.bar_compact ? x : x - 4; /* compacto: pegados, como los de Windows 10 */
 }
 /* reloj como Windows 10: hora arriba y fecha abajo (si la barra es alta y se muestra la fecha) */
 static int clock_mod(Ctx *c, BarData *b, int right) {
@@ -1801,10 +1801,11 @@ static void tip_hover(Surf *bar, int i, int cx) {
  * Clic: administrador de tareas; se arrastran como los iconos de la derecha */
 static bool sdrag_gap(int kind);
 static int meter_w(Ctx *c, int i) {
-  if (i == 3) return 6 + text_width(c, F_NORMAL, "100°C") + 6; /* ancho fijo: el numero cambia y la barra no baila */
-  if (i == 4) return 6 + text_width(c, F_NORMAL, "0.0 GHz") + 6;
+  int p = S.bar_compact ? 5 : 6;
+  if (i == 3) return 2 * p + text_width(c, F_NORMAL, "100°C"); /* ancho fijo: el numero cambia y la barra no baila */
+  if (i == 4) return 2 * p + text_width(c, F_NORMAL, "0.0 GHz");
   const char *t = S.meter_text[i];
-  return 6 + (*t ? text_width(c, F_NORMAL, t) + 5 : 0) + 12;
+  return p + 6 + (*t ? p - 1 + text_width(c, F_NORMAL, t) : 0) + (S.bar_compact ? 5 : 12);
 }
 static int meters_mod(Ctx *c, BarData *b, int right, int kind) {
   int lo = kind == K_SYS ? 0 : kind == K_TEMP ? 3 : 4, hi = kind == K_SYS ? 2 : lo, tot = 0;
@@ -1819,13 +1820,14 @@ static int meters_mod(Ctx *c, BarData *b, int right, int kind) {
     x -= w;
     hit_add(b, x, w, kind, i);
     if (gap) continue;
-    if (i >= 3) { if (*meter_val[i]) text_draw(c, F_NORMAL, x + 6, 0, BAR_H, 0, i == 3 && meter_v[3] >= 86 ? C_RED : C_FG, meter_val[i]); continue; } /* rojo desde 90 °C */
+    if (i >= 3) { if (*meter_val[i]) text_draw(c, F_NORMAL, x + (S.bar_compact ? 5 : 6), 0, BAR_H, 0, i == 3 && meter_v[3] >= 86 ? C_RED : C_FG, meter_val[i]); continue; } /* rojo desde 90 °C */
     int bh = BAR_H - 10, by = 5, fh = bh * meter_v[i] / 100;
-    fill(c, x + 6, by, 6, bh, 0xff3a3a3a);
-    fill(c, x + 6, by + bh - fh, 6, fh, meter_v[i] >= 90 ? C_RED : C_ACCENT_HI);
-    if (*S.meter_text[i]) text_draw(c, F_NORMAL, x + 6 + 6 + 5, 0, BAR_H, 0, C_FG, S.meter_text[i]);
+    int p = S.bar_compact ? 5 : 6;
+    fill(c, x + p, by, 6, bh, 0xff3a3a3a);
+    fill(c, x + p, by + bh - fh, 6, fh, meter_v[i] >= 90 ? C_RED : C_ACCENT_HI);
+    if (*S.meter_text[i]) text_draw(c, F_NORMAL, x + p + 6 + p - 1, 0, BAR_H, 0, C_FG, S.meter_text[i]);
   }
-  return x0 - 2;
+  return S.bar_compact ? x0 : x0 - 2;
 }
 static int icon_mod(Ctx *c, BarData *b, int right, int pad, const char *icon, int kind, bool line) {
   int w = 16 + 2 * pad, x = right - w;
@@ -1891,15 +1893,15 @@ static int status_mod(Ctx *c, BarData *b, int right, char ic[2][48], const char 
     int n = pixman_image_get_width(img) * pixman_image_get_height(img);
     for (int i = 0; d && i < n; i++) { uint32_t a = d[i] >> 24, v = 0xe6 * a / 255; d[i] = a << 24 | v << 16 | v << 8 | v; }
   }
-  int tw = text && *text ? text_width(c, F_NORMAL, text) + 6 : 0, w = is + tw + 16, x = right - w;
+  int ip = S.bar_compact ? 5 : 8, tw = text && *text ? text_width(c, F_NORMAL, text) + (S.bar_compact ? 4 : 6) : 0, w = is + tw + 2 * ip, x = right - w;
   if (bg) fill(c, x, 0, w, BAR_H, bg);
   else if (shown(kind)) fill(c, x, 0, w, BAR_H, C_ACTIVE);
   else if (hot(b, kind, 0)) fill(c, x, 0, w, BAR_H, C_HOVER);
   bool gap = sdrag.kind == kind && sdrag.moved; /* se esta arrastrando: queda el hueco, como Windows */
-  if (!gap) icon_draw(c, img, x + 8, (BAR_H - is) / 2, is);
-  if (tw && !gap) text_draw(c, F_NORMAL, x + 8 + is + 6, 0, BAR_H, 0, C_FG, text);
+  if (!gap) icon_draw(c, img, x + ip, (BAR_H - is) / 2, is);
+  if (tw && !gap) text_draw(c, F_NORMAL, x + ip + is + (S.bar_compact ? 4 : 6), 0, BAR_H, 0, C_FG, text);
   hit_add(b, x, w, kind, 0);
-  return x - 2;
+  return S.bar_compact ? x : x - 2;
 }
 /* botones de ventanas al arrastrar: el arrastrado sigue al raton y los demas se deslizan a su lugar.
  * Solo mientras se arrastra y un momento despues; el resto del tiempo no hay animacion ni temporizador */
@@ -1938,13 +1940,13 @@ static void bar_paint(Surf *f, Ctx *c) {
     hit_add(b, r, 6, K_DESK, 0);
   }
   r = notif_mod(c, b, r);
-  if (S.show_power) r = text_mod(c, b, r, 9, "Power", K_POWER, 0);
+  if (S.show_power) r = text_mod(c, b, r, S.bar_compact ? 7 : 9, "Power", K_POWER, 0);
   r = clock_mod(c, b, r);
   sorder_load();
   for (int k = NSTAT - 1; k >= 0; k--) /* de derecha a izquierda, en el orden que dejo el usuario */
     switch (sorder[k]) {
     case K_BAT: if (have_bat && S.show_bat) r = status_mod(c, b, r, bat_ic, S.bat_pct ? bat_pct_s : NULL, bat_s, K_BAT, bat_low ? C_RED : 0); break;
-    case K_LAYOUT: if (*layout_s && S.show_layout) r = text_mod(c, b, r, 9, layout_s, K_LAYOUT, 0); break;
+    case K_LAYOUT: if (*layout_s && S.show_layout) r = text_mod(c, b, r, S.bar_compact ? 7 : 9, layout_s, K_LAYOUT, 0); break;
     case K_VOL: if (S.show_vol) r = status_mod(c, b, r, vol_ic, NULL, vol_s, K_VOL, 0); break;
     case K_BT: if (S.show_bt) r = status_mod(c, b, r, bt_ic[bt_on == 1], NULL, "BT", K_BT, 0); break;
     case K_NET: if (S.show_net) r = status_mod(c, b, r, net_ic, NULL, net_s, K_NET, 0); break;

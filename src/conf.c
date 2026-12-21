@@ -100,6 +100,7 @@ void settings_load(void) {
   S.show_power = flag("bar", "show_power", false);
   S.show_desk = flag("bar", "show_desktop_button", true);
   S.tray_all = flag("bar", "tray_all", false); /* como Windows 10: los iconos nuevos van a la cajita */
+  S.bar_compact = flag("bar", "compact", false);
   S.bat_pct = flag("bar", "battery_percent", false); /* el % junto al icono de la bateria */
   S.task_labels = flag("bar", "labels", true);  /* apagado: solo iconos, como Windows */
   S.task_thumbnails = flag("bar", "window_thumbnails", true);

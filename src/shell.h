@@ -50,7 +50,7 @@ struct Settings {
   uint32_t accent, accent_hi;
   int bar_h, font_px;
   bool night;
-  bool bar_top, bar_all, clock24, show_date, show_bt, show_net, show_vol, show_bat, show_layout, show_power, show_desk, task_labels, task_thumbnails, task_group, bat_pct, tray_all;
+  bool bar_top, bar_all, clock24, show_date, show_bt, show_net, show_vol, show_bat, show_layout, show_power, show_desk, task_labels, task_thumbnails, task_group, bat_pct, tray_all, bar_compact; /* bar_compact: iconos de la derecha juntos (Settings > Personalization) */
   int lock_dim; /* oscurecer el fondo de la pantalla de bloqueo (%) */
   int lock_min, suspend_min, screen_min, screen_min_bat, suspend_min_bat, saver; /* con cargador / con bateria; saver: % del ahorro de bateria */
   bool dim_idle; /* oscurecer la pantalla 30 s antes de bloquear/suspender */
