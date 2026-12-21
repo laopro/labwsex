@@ -41,25 +41,28 @@ diagnose() {
 case ${1:-help} in
   diagnose) diagnose ;;
   rollback) exec python3 -I "$DATA/labwc-ligero/deploy.py" rollback ;;
-  update|actualizar)
+  update|actualizar|check)
     need_repo
     command -v git >/dev/null || { echo "Git is required"; exit 1; }
     echo "Installed version: $(ver)"
     [ "$(git -C "$R" remote get-url origin 2>/dev/null)" = "$URL" ] || git -C "$R" remote set-url origin "$URL"   # el repo se mudo
-    git -C "$R" fetch --depth 1 -q origin
+    git -C "$R" fetch --depth 50 -q origin
+    target=$(git -C "$R" rev-parse FETCH_HEAD)
     head=$(git -C "$R" rev-parse HEAD)
     # al dia solo si la ultima version ademas se instalo completa (si se corto, p. ej. por la contrasena, se repite)
     if [ "$head" = "$(git -C "$R" rev-parse FETCH_HEAD)" ] && [ "$(cat "$DATA/labwc-ligero/installed" 2>/dev/null)" = "$head" ] && [ "${2:-}" != --force ]; then
       echo "Already up to date."; exit 0
     fi
-    echo "Changes:"; git -C "$R" log --format='  - %s' HEAD..FETCH_HEAD 2>/dev/null | head -20 || true
-    git -C "$R" reset -q --hard FETCH_HEAD
+    echo "Changes:"; git -C "$R" log --format='  - %s' HEAD.."$target" 2>/dev/null | head -20 || true
+    if [ "$1" = check ]; then
+      echo "Update available. Run: labwsex update"
+      [ "${2:-}" = --interactive ] || exit 0
+      printf 'Install this update? [y/N] '
+      read -r answer || exit 0
+      case "$answer" in y|Y|yes|Yes) ;; *) exit 0 ;; esac
+    fi
+    git -C "$R" reset -q --hard "$target"
     exec sh "$R/install.sh" --update ;;
-  check)
-    need_repo
-    git -C "$R" fetch --depth 1 -q origin
-    if [ "$(cat "$DATA/labwc-ligero/installed" 2>/dev/null)" = "$(git -C "$R" rev-parse FETCH_HEAD)" ]; then echo "Up to date ($(ver))"
-    else echo "Update available. Run: labwsex update"; fi ;;
   version|-v|--version) ver ;;
   *) sed -n 2,6p "$0" | sed 's/^# \{0,1\}//' ;;
 esac

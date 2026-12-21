@@ -51,25 +51,6 @@ On a first install this reverses the installation. Changes made since deployment
 Sign out and back in after recovery. Packages, services, groups and system rules are outside the
 per-user backup.
 
-If you have the old `.run` version, install once with `git clone` as above (your settings are backed up)
-and from then on just use `labwsex update`.
-
-## Single-file installer
-
-Run `./make-bundle.sh` in the Git checkout to package the current commit. Local edits and
-personal desktop files are excluded. Copy `dist/labwsex.run` and `dist/labwsex.run.sha256`
-to the destination, then run these commands from the same directory.
-
-```sh
-sha256sum -c labwsex.run.sha256
-sh labwsex.run
-```
-
-Minimal is the default. Use `sh labwsex.run --full` for optional applications.
-The bundle contains the desktop sources. The package manager still needs network access
-unless dependencies are installed and you use `--no-packages`. Use `sh labwsex.run --rollback`
-to restore the previous desktop files. A bundle alone does not create a Git checkout for updates.
-
 ## Publishing changes (author only)
 
 `./publish.sh "what changed"` copies the current desktop into this folder, commits and pushes it to GitHub.

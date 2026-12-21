@@ -521,9 +521,9 @@ static void power_page(GtkWidget *b) {
   row(b, "Hibernate after sleeping for", "Saves everything to disk and turns off, so a sleeping laptop doesn't run out of battery", c);
 }
 
-static void update_now(void) {
+static void update_now(GtkButton *button, gpointer data) {
   char *cmd = g_build_filename(g_get_home_dir(), ".local/bin/labwsex", NULL);
-  const char *v[] = {"foot", "-T", "Update", "sh", "-c", "\"$0\" update; echo; printf 'Press Enter to close'; read x", cmd, NULL};
+  const char *v[] = {"foot", "-T", "Update", "sh", "-c", "\"$0\" check --interactive; echo; printf 'Press Enter to close'; read x", cmd, NULL};
   g_spawn_async(NULL, (char **)v, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
   g_free(cmd);
 }
