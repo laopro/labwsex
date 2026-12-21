@@ -60,13 +60,21 @@ echo "reposo ${idle}s: cambios de contexto $((c1 - c0)), CPU $(( (u1 - u0) * 100
 shell_pss=$(pss "$W")
 watch_pss=0
 [ -z "$V" ] || watch_pss=$(pss "$V")
-labwc_pss=$(pss "$LPID")
-if [ -z "$labwc_pss" ] || [ -z "$shell_pss" ] || [ -z "$watch_pss" ]; then
+labwc_pss=$(pss "$LPID" 2>/dev/null)
+if [ -z "$shell_pss" ] || [ -z "$watch_pss" ]; then
   echo "No se pudo medir la memoria de la sesión de prueba" >&2
   exit 1
 fi
-echo "PSS en reposo (labwc + shell + vigilante): $labwc_pss + $shell_pss + $watch_pss kB"
-echo "PSS total de esos procesos:   $((labwc_pss + shell_pss + watch_pss)) kB"
+echo "PSS en reposo (shell + vigilante): $shell_pss + $watch_pss = $((shell_pss + watch_pss)) kB"
+if [ -n "$labwc_pss" ]; then
+  echo "PSS de labwc: $labwc_pss kB"
+  echo "PSS total de esos procesos:   $((labwc_pss + shell_pss + watch_pss)) kB"
+elif kill -0 "$LPID" 2>/dev/null; then
+  echo "PSS de labwc no disponible. No se puede calcular el total de la sesión." >&2
+else
+  echo "El compositor de prueba terminó antes de tiempo" >&2
+  exit 1
+fi
 peak() { # orden del fifo -> pico de memoria y lo que queda 5 s despues de cerrar
   echo 5 > /proc/$W/clear_refs 2>/dev/null
   b=$(pss $W)
