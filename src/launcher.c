@@ -17,7 +17,7 @@ enum { L_APPS = 1, L_POWER, L_SHUTDOWN, L_CLIP };
 typedef struct {
   char *id, *name, *generic, *exec, *icon, *keywords, *path; /* path: su .desktop (acciones del clic derecho) */
   bool term, setting; /* setting: una pagina de Settings, solo sale al buscar */
-  int uses;
+  int uses, score;
 } App;
 typedef struct {
   char *text, *line; /* line: linea de cliphist o ruta del anclado */
@@ -35,7 +35,7 @@ static struct {
   char q[128], msg[160];
   int *idx, nidx;
   App *apps;
-  int napps;
+  int napps, app_capacity;
   Clip *clips;
   int nclips;
   /* menu Inicio (Windows 10): barra lateral, lista con letras y mosaicos anclados */
@@ -101,13 +101,23 @@ static bool desktop_match(const char *list) { /* alguno de XDG_CURRENT_DESKTOP (
     if (list_has(list, t)) return true;
   return false;
 }
+static App *new_app(void) {
+  if (L.napps == L.app_capacity) {
+    int cap = L.app_capacity ? L.app_capacity * 2 : 64;
+    App *apps = reallocarray(L.apps, cap, sizeof *apps);
+    if (!apps) return NULL;
+    L.apps = apps;
+    L.app_capacity = cap;
+  }
+  return &L.apps[L.napps++];
+}
 static void load_desktop(const char *path, const char *id, const char *lang, const char *lang2) {
   for (int i = 0; i < L.napps; i++) if (!strcmp(L.apps[i].id, id)) return; /* el del usuario gana */
   DEntry e;
   if (!dentry_read(path, lang, lang2, &e)) return;
   if (e.app && !e.hidden && !e.nodisplay && e.name && e.exec && (!e.only || desktop_match(e.only)) && !(e.not && desktop_match(e.not))) {
-    L.apps = realloc(L.apps, (L.napps + 1) * sizeof *L.apps);
-    App *a = &L.apps[L.napps++];
+    App *a = new_app();
+    if (!a) { dentry_free(&e); return; }
     a->id = strdup(id);
     a->path = strdup(path);
     a->name = e.name; a->generic = e.generic; a->exec = e.exec; a->icon = e.icon; a->keywords = e.keywords;
@@ -162,8 +172,8 @@ static void load_settings(void) {
       {"Updates and memory", "About", "actualizar version acerca de ram"},
   };
   for (size_t i = 0; i < sizeof SET / sizeof *SET; i++) {
-    L.apps = realloc(L.apps, (L.napps + 1) * sizeof *L.apps);
-    App *a = &L.apps[L.napps++];
+    App *a = new_app();
+    if (!a) return;
     char id[32], exec[128];
     snprintf(id, sizeof id, "cfg:%zu", i);
     snprintf(exec, sizeof exec, "\"$HOME\"/.config/labwc/bin/labwc-settings '%s'", SET[i][1]);
@@ -233,7 +243,7 @@ static int app_score(App *a) {
 }
 static int cmp_app(const void *x, const void *y) {
   App *a = &L.apps[*(const int *)x], *b = &L.apps[*(const int *)y];
-  int sa = app_score(a), sb = app_score(b);
+  int sa = a->score, sb = b->score;
   if (sa != sb) return sb - sa;
   if (a->setting != b->setting) return a->setting - b->setting; /* a igual coincidencia, primero las apps */
   if (S.menu_frequent && a->uses != b->uses) return b->uses - a->uses;
@@ -329,10 +339,12 @@ static void clips_free(void) {
   L.clips = NULL;
   L.nclips = 0;
 }
+typedef struct { char *path; struct timespec modified; } PinFile;
 static int cmp_mtime(const void *a, const void *b) {
-  struct stat sa, sb;
-  stat(*(char *const *)a, &sa); stat(*(char *const *)b, &sb);
-  return sa.st_mtime < sb.st_mtime ? 1 : sa.st_mtime > sb.st_mtime ? -1 : 0;
+  const PinFile *x = a, *y = b;
+  if (x->modified.tv_sec != y->modified.tv_sec)
+    return x->modified.tv_sec < y->modified.tv_sec ? 1 : -1;
+  return (y->modified.tv_nsec > x->modified.tv_nsec) - (y->modified.tv_nsec < x->modified.tv_nsec);
 }
 static Clip *clip_add(void) {
   L.clips = realloc(L.clips, (L.nclips + 1) * sizeof *L.clips);
@@ -347,29 +359,35 @@ static void load_clips(void) {
   mkdir(pd, 0700);
   DIR *d = opendir(pd);
   struct dirent *e;
-  char **files = NULL;
-  int nf = 0;
+  PinFile *files = NULL;
+  int nf = 0, cap = 0;
   while (d && (e = readdir(d))) {
     if (e->d_name[0] == '.') continue;
-    files = realloc(files, (nf + 1) * sizeof *files);
-    files[nf++] = path_join(pd, e->d_name);
+    struct stat st;
+    if (fstatat(dirfd(d), e->d_name, &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode)) continue;
+    if (nf == cap) {
+      cap = cap ? cap * 2 : 16;
+      PinFile *next = reallocarray(files, cap, sizeof *next);
+      if (!next) break;
+      files = next;
+    }
+    files[nf++] = (PinFile){path_join(pd, e->d_name), st.st_mtim};
   }
   if (d) closedir(d);
-  qsort(files, nf, sizeof *files, cmp_mtime);
+  if (nf > 1) qsort(files, nf, sizeof *files, cmp_mtime);
   for (int i = 0; i < nf; i++) {
     Clip *c = clip_add();
     c->pin = true;
-    c->line = files[i];
-    size_t n = strlen(files[i]);
-    c->image = n > 4 && !strcmp(files[i] + n - 4, ".png");
+    c->line = files[i].path;
+    size_t n = strlen(c->line);
+    c->image = n > 4 && !strcmp(c->line + n - 4, ".png");
     if (c->image) c->text = strdup("Pinned image");
     else {
-      char *s = read_file(files[i], NULL);
-      char t[220];
-      snprintf(t, sizeof t, "%s", s ? s : "");
+      char t[220] = {0};
+      int fd = open(c->line, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+      if (fd >= 0) { if (read(fd, t, sizeof t - 1) < 0) t[0] = 0; close(fd); }
       for (char *p = t; *p; p++) if (*p == '\n' || *p == '\t') *p = ' ';
       c->text = strdup(t);
-      free(s);
     }
   }
   free(files);
@@ -462,7 +480,7 @@ static void refilter(void) {
   L.idx = malloc(MAX(1, total) * sizeof *L.idx);
   for (int i = 0; i < total; i++) {
     bool ok = true;
-    if (L.mode == L_APPS) ok = app_score(&L.apps[i]) > 0;
+    if (L.mode == L_APPS) ok = (L.apps[i].score = app_score(&L.apps[i])) > 0;
     else if (L.mode == L_CLIP && L.q[0]) ok = ci_has(L.clips[i].text, L.q);
     else if (L.mode != L_CLIP && i == 2) ok = can_hibernate();
     if (ok) L.idx[L.nidx++] = i;
@@ -695,17 +713,18 @@ static int cmp_name(const void *x, const void *y) {
 }
 static int cmp_uses(const void *x, const void *y) { return L.apps[*(const int *)y].uses - L.apps[*(const int *)x].uses; }
 static void ent_add(int app, char letter) {
-  L.ent = realloc(L.ent, (L.nent + 1) * sizeof *L.ent);
   L.ent[L.nent].app = app; L.ent[L.nent++].letter = letter;
 }
 static int list_rows(void) { return start_rows() - (L.q[0] ? 1 : 0); }
 static bool is_app(int e) { return e >= 0 && e < L.nent && L.ent[e].app >= 0; }
 static void start_build(void) {
-  free(L.ent);
-  L.ent = NULL;
+  /* Each app needs at most one heading and one row, plus six frequent rows. */
+  if (!L.ent) L.ent = calloc(2 * L.napps + 6, sizeof *L.ent);
   L.nent = 0;
+  if (!L.ent) return;
   int *ix = malloc(MAX(1, L.napps) * sizeof *ix), n = 0;
-  for (int i = 0; i < L.napps; i++) if (app_score(&L.apps[i]) > 0) ix[n++] = i;
+  if (!ix) return;
+  for (int i = 0; i < L.napps; i++) if ((L.apps[i].score = app_score(&L.apps[i])) > 0) ix[n++] = i;
   if (L.q[0]) { /* buscando: los resultados, el mejor primero */
     qsort(ix, n, sizeof *ix, cmp_app);
     for (int i = 0; i < n; i++) ent_add(ix[i], 0);
@@ -1248,7 +1267,7 @@ void launcher_close(void) {
   }
   free(L.apps);
   L.apps = NULL;
-  L.napps = 0;
+  L.napps = L.app_capacity = 0;
   clips_free();
   free(L.ent); L.ent = NULL; L.nent = 0;
   free(L.pins); L.pins = NULL; L.npins = 0;

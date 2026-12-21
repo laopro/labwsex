@@ -538,7 +538,15 @@ static int m_notify(sd_bus_message *m, void *u, sd_bus_error *e) {
   const char *a;
   char **acts = NULL;
   int na = 0;
-  while (sd_bus_message_read(m, "s", &a) > 0) { acts = realloc(acts, sizeof(char *) * (na + 1)); acts[na++] = strdup(a); }
+  while (sd_bus_message_read(m, "s", &a) > 0) {
+    if (na == 64 || strlen(a) > 4096) {
+      for (int i = 0; i < na; i++) free(acts[i]);
+      free(acts); note_free(n);
+      return sd_bus_error_set_const(e, SD_BUS_ERROR_LIMITS_EXCEEDED, "Too many or oversized notification actions");
+    }
+    acts = realloc(acts, sizeof(char *) * (na + 1));
+    acts[na++] = strdup(a);
+  }
   sd_bus_message_exit_container(m);
   n->actions = acts;
   n->nactions = na / 2;

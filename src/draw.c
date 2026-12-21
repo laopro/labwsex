@@ -595,7 +595,8 @@ static char *icon_path(const char *name, int px, const char *extra) {
   return f;
 }
 typedef struct ICache { struct ICache *next; char *key; pixman_image_t *img; } ICache;
-static ICache *icache;
+enum { ICON_BUCKETS = 128 };
+static ICache *icache[ICON_BUCKETS];
 /* donde quedo cada icono (tema|nombre|tamano -> archivo) en ~/.cache: abrir el Inicio otra vez no busca nada.
  * Se lee al primer icono y se suelta con lo demas; no ocupa memoria con todo cerrado. */
 static char *paths, *paths_file;
@@ -629,7 +630,13 @@ static void path_remember(const char *key, const char *f) {
   if (o) { fprintf(o, "%s\t%s\n", key, f ? f : "-"); fclose(o); }
 }
 void icons_reset(void) { /* otro tema de iconos: olvidar lo cargado */
-  while (icache) { ICache *c = icache; icache = c->next; if (c->img) pixman_image_unref(c->img); free(c->key); free(c); }
+  for (int i = 0; i < ICON_BUCKETS; i++) while (icache[i]) {
+    ICache *c = icache[i];
+    icache[i] = c->next;
+    if (c->img) pixman_image_unref(c->img);
+    free(c->key);
+    free(c);
+  }
   free(name);
   name = NULL;
   free(paths); paths = NULL;
@@ -639,8 +646,11 @@ void icons_reset(void) { /* otro tema de iconos: olvidar lo cargado */
 pixman_image_t *icon_get(const char *name, int px, const char *extra) {
   if (!name || !*name) return NULL;
   char key[600];
-  snprintf(key, sizeof key, "%s|%d|%s", name, px, extra ? extra : "");
-  for (ICache *c = icache; c; c = c->next) if (!strcmp(c->key, key)) return c->img;
+  if (strpbrk(name, "\r\n\t") || snprintf(key, sizeof key, "%s|%d|%s", name, px, extra ? extra : "") >= (int)sizeof key) return NULL;
+  unsigned hash = 0;
+  for (const unsigned char *k = (const unsigned char *)key; *k; k++) hash = hash * 31 + *k;
+  ICache **bucket = &icache[hash % ICON_BUCKETS];
+  for (ICache *c = *bucket; c; c = c->next) if (!strcmp(c->key, key)) return c->img;
   pixman_image_t *img = NULL;
   if (*name == '/') img = icon_load_file(name, px);
   else {
@@ -665,7 +675,7 @@ pixman_image_t *icon_get(const char *name, int px, const char *extra) {
     free(f);
   }
   ICache *c = calloc(1, sizeof *c);
-  c->key = strdup(key); c->img = img; c->next = icache; icache = c;
+  c->key = strdup(key); c->img = img; c->next = *bucket; *bucket = c;
   return img;
 }
 
