@@ -1,0 +1,51 @@
+"""End-to-end tests without package installs, system services or a live session."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import shutil
+
+with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
+    home = Path(tmp)/"user"
+    home.mkdir()
+    env = dict(HOME=str(home), PATH=os.environ["PATH"], LC_ALL="C.UTF-8")
+    work = Path(tmp)/"package"
+    work.mkdir()
+    for name in ["config", "themes", "applications", "bin", "src", "system"]:
+        shutil.copytree(name, work/name)
+    for name in ["install.sh","uninstall.sh"]:
+        shutil.copy(name, work/name)
+    def run(script="install.sh", *args, success=True):
+        out = subprocess.run(["sh", script, "--no-packages", "--no-system", *args], cwd=work, env=env)
+        assert (out.returncode == 0) == success
+    root = home/".config/labwc"
+    root.mkdir(parents=True)
+    custom = root/"settings.ini"
+    custom.write_text("[bar]\nwindow_thumbnails=false\n")
+    mime = root.parent/"labwc-mimeapps.list"
+    mime.write_text("[Default Applications]\ninode/directory=custom.desktop;\n")
+    original = root/"files"
+    original.write_text("old\n")
+    run()
+    before = original.read_bytes()
+    assert before != b"old\n"
+    assert (root/"bin/labwc-shell").is_file()
+    (root/"panel").write_text("private")
+    (work/"config/labwc/files").write_text("new\n")
+    (work/"config/labwc/panel").write_text("changed")
+    run("install.sh", "--update")
+    assert original.read_text() == "new\n"
+    assert (root/"panel").read_text() == "private"
+    assert (root/"panel.labwc-new").read_text() == "changed"
+    (work/"src/Makefile").write_text("all:\n\tfalse\n")
+    run("install.sh", "--update", success=False)
+    assert original.read_text() == "new\n"
+    run("install.sh", "--rollback")
+    assert original.read_bytes() == before
+    assert not (root/"panel.labwc-new").exists()
+    run("uninstall.sh")
+    assert not (root/"bin/labwc-shell").exists()
+    assert original.read_text() == "old\n"
+    assert (root/"panel").read_text() == "private"
+    assert 'custom.desktop' in mime.read_text()
+    assert 'window_thumbnails=false' in custom.read_text()

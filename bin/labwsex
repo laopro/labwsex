@@ -1,40 +1,41 @@
 #!/bin/sh
-# labwsex: actualizar y ver la version del escritorio
-#   labwsex update      baja la ultima version de GitHub y la instala (tus ajustes se quedan)
-#   labwsex version     version instalada
-#   labwsex check       dice si hay una version nueva sin instalar nada
+# labwsex update     Download and install the latest version
+# labwsex version    Show installed version
+# labwsex check      Check for updates
+# labwsex rollback   Restore the previous desktop files
 set -eu
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}
 CFG=${XDG_CONFIG_HOME:-$HOME/.config}
 R=$DATA/labwc-ligero/repo   # carpeta interna: se conserva el nombre viejo para no perder nada
 URL=https://github.com/laopro/labwsex
-ver() { cat "$CFG/labwc/VERSION" 2>/dev/null || echo "desconocida"; }
+ver() { cat "$CFG/labwc/VERSION" 2>/dev/null || echo "unknown"; }
 need_repo() {
   [ -d "$R/.git" ] && return
-  echo "No hay copia de GitHub. Instala una vez con:"
+  echo "No repository found. Install once with:"
   echo "  git clone $URL && sh labwsex/install.sh"
   exit 1
 }
 case ${1:-help} in
+  rollback) exec python3 -I "$DATA/labwc-ligero/deploy.py" rollback ;;
   update|actualizar)
     need_repo
-    command -v git >/dev/null || { echo "Falta git"; exit 1; }
-    echo "Version instalada: $(ver)"
+    command -v git >/dev/null || { echo "Git is required"; exit 1; }
+    echo "Installed version: $(ver)"
     [ "$(git -C "$R" remote get-url origin 2>/dev/null)" = "$URL" ] || git -C "$R" remote set-url origin "$URL"   # el repo se mudo
     git -C "$R" fetch --depth 1 -q origin
     head=$(git -C "$R" rev-parse HEAD)
     # al dia solo si la ultima version ademas se instalo completa (si se corto, p. ej. por la contrasena, se repite)
     if [ "$head" = "$(git -C "$R" rev-parse FETCH_HEAD)" ] && [ "$(cat "$DATA/labwc-ligero/installed" 2>/dev/null)" = "$head" ] && [ "${2:-}" != --force ]; then
-      echo "Ya tienes la ultima version."; exit 0
+      echo "Already up to date."; exit 0
     fi
-    echo "Cambios nuevos:"; git -C "$R" log --format='  - %s' HEAD..FETCH_HEAD 2>/dev/null | head -20 || true
+    echo "Changes:"; git -C "$R" log --format='  - %s' HEAD..FETCH_HEAD 2>/dev/null | head -20 || true
     git -C "$R" reset -q --hard FETCH_HEAD
     exec sh "$R/install.sh" --update ;;
   check)
     need_repo
     git -C "$R" fetch --depth 1 -q origin
-    if [ "$(git -C "$R" rev-parse HEAD)" = "$(git -C "$R" rev-parse FETCH_HEAD)" ]; then echo "Al dia ($(ver))"
-    else echo "Hay version nueva. Instala con: labwsex update"; fi ;;
+    if [ "$(cat "$DATA/labwc-ligero/installed" 2>/dev/null)" = "$(git -C "$R" rev-parse FETCH_HEAD)" ]; then echo "Up to date ($(ver))"
+    else echo "Update available. Run: labwsex update"; fi ;;
   version|-v|--version) ver ;;
   *) sed -n 2,5p "$0" | sed 's/^# \{0,1\}//' ;;
 esac

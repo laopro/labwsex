@@ -1,0 +1,299 @@
+"""Build in isolation and manage only the per-user files installed by labwsex."""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HOME = Path.home()
+CFG = Path(os.getenv("XDG_CONFIG_HOME") or HOME / ".config")
+DATA = Path(os.getenv("XDG_DATA_HOME") or HOME / ".local/share")
+STATE = DATA / "labwc-ligero"
+ROOT = CFG / "labwc"
+MANIFEST = STATE / "managed.json"
+JOURNAL = STATE / "previous.json"
+OBJECTS = STATE / "backups"
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def atomic(path, data, mode=0o600):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        try:
+            tmp.write(data)
+            tmp.flush()
+            os.fchmod(tmp.fileno(), mode)
+            os.replace(tmp.name, path)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
+
+def snapshot(path):
+    if path.is_symlink():
+        raise ValueError(f"Refusing to replace symbolic link {path}")
+    if not path.exists():
+        return None
+    if not path.is_file():
+        raise ValueError(f"Expected a regular file at {path}")
+    data = path.read_bytes()
+    key = digest(data)
+    if not (OBJECTS / key).exists():
+        atomic(OBJECTS / key, data)
+    return [key, path.stat().st_mode & 0o777]
+
+
+def restore(path, item):
+    if item is None:
+        path.unlink(missing_ok=True)
+    else:
+        data = (OBJECTS / item[0]).read_bytes()
+        if digest(data) != item[0]:
+            raise ValueError(f"Backup damaged for {path}")
+        atomic(path, data, item[1])
+
+
+def load(path):
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def rollback():
+    changes = load(JOURNAL)
+    if not changes:
+        raise ValueError("No previous installation to restore.")
+    for name, (before, after) in reversed(list(changes.items())):
+        path = Path(name)
+        if path.is_symlink() or snapshot(path) not in (before, after):
+            print(f"Keeping newer local edits in {path}")
+            continue
+        restore(path, before)
+    JOURNAL.unlink()
+    print("Previous desktop files restored. Sign out and back in.")
+
+
+def transaction(changes):
+    if not changes:
+        return
+    atomic(JOURNAL, json.dumps(changes).encode())
+    try:
+        for name, (before, after) in changes.items():
+            path = Path(name)
+            if snapshot(path) != before:
+                raise ValueError(f"{path} changed during installation")
+            restore(path, after)
+    except BaseException:
+        rollback()
+        raise
+
+
+def uninstall():
+    managed = load(MANIFEST)
+    if not managed:
+        raise ValueError("No installation manifest. Nothing was removed.")
+    changes = {}
+    for name, (original, installed) in managed.items():
+        path = Path(name)
+        if path.is_symlink() or not path.is_file() or snapshot(path) != installed:
+            print(f"Keeping local change: {path}")
+        else:
+            changes[name] = [installed, original]
+    changes[str(MANIFEST)] = [snapshot(MANIFEST), None]
+    transaction(changes)
+    print("Desktop files removed. Kept personal files, recovery data, packages and system settings.")
+
+
+def prepare(stage, pixman, tty):
+    """Stage binaries, templates and generated settings away from the running desktop."""
+    desktop = stage / ".config/labwc"
+    shutil.copytree("src", desktop / "src")
+    sources = [p for p in (desktop / "src").rglob("*") if p.is_file()]
+    # Check for source edits before building or reusing existing binaries.
+    previous = load(MANIFEST)
+    rebuild = False
+    for src in sources:
+        dest = ROOT / src.relative_to(desktop)
+        if not dest.is_file() or dest.is_symlink() or dest.read_bytes() != src.read_bytes():
+            rebuild = True
+        if str(dest) in previous and dest.is_file() and not dest.is_symlink():
+            if snapshot(dest) != previous[str(dest)][1]:
+                raise ValueError(f"Local source edit at {dest}. Back it up and merge before updating.")
+    names = ("labwc-shell", "labwc-settings", "labwc-msg")
+    for name in names:
+        path = ROOT / "bin" / name
+        if not os.access(path, os.X_OK) or str(path) not in previous:
+            rebuild = True
+        elif snapshot(path) != previous[str(path)][1]:
+            raise ValueError(f"Local binary changed at {path}. Merge your build before updating.")
+    if rebuild:
+        subprocess.run(["make", "-s", "-B", "-C", desktop / "src"], check=True)
+    else:
+        (desktop / "bin").mkdir()
+        for name in names:
+            shutil.copy2(ROOT / "bin" / name, desktop / "bin" / name)
+    files = {ROOT / p.relative_to(desktop): p for p in sources}
+    for name in names:
+        binary = desktop / "bin" / name
+        if not os.access(binary, os.X_OK):
+            raise ValueError(f"Build did not produce {name}")
+        files[ROOT / "bin" / name] = binary
+    for base, dest, tmp in (("config", CFG, stage / ".config"),
+                             ("themes", HOME / ".themes", stage / ".themes"),
+                             ("applications", DATA / "applications", stage / "apps"),
+                             ("extras/icons", HOME / ".icons", stage / ".icons")):
+        for src in Path(base).rglob("*"):
+            if not src.is_file():
+                continue
+            rel = src.relative_to(base)
+            target = dest / rel
+            if base == "extras/icons":
+                files[target] = src
+                continue
+            if base == "config" and rel.parts[0].startswith("gtk-"):
+                continue
+            out = tmp / rel
+            out.parent.mkdir(parents=True, exist_ok=True)
+            content = src.read_bytes().replace(b"@CFG@", os.fsencode(ROOT)).replace(b"@HOME@", os.fsencode(HOME))
+            out.write_bytes(content)
+            shutil.copymode(src, out)
+            files[target] = out
+    for name in ("settings.ini", "environment"):
+        if (ROOT / name).is_file():
+            shutil.copyfile(ROOT / name, desktop / name)
+    # apply uses session services when run interactively. Never contact those in staging.
+    env = dict(HOME=str(stage), PATH=os.environ["PATH"], GSETTINGS_BACKEND="memory",
+               XDG_CONFIG_HOME=str(stage / ".config"), XDG_DATA_HOME=str(stage / "data"))
+    subprocess.run(["sh", desktop / "apply"], env=env, check=True)
+    for name in ("rc.xml", "menu.xml"):
+        p = desktop / name
+        p.write_bytes(p.read_bytes().replace(os.fsencode(desktop), os.fsencode(ROOT)))
+    if not (CFG / "labwc-mimeapps.list").exists():
+        # Leave existing desktop associations in control, especially in minimal mode.
+        mime = stage / ".config/labwc-mimeapps.list"
+        mime.write_text("[Default Applications]\n")
+    if pixman:
+        p = desktop / "environment"
+        lines = [line for line in p.read_text().splitlines() if not line.startswith("WLR_RENDERER=")]
+        p.write_text("\n".join(lines + ["WLR_RENDERER=pixman", ""]))
+    if tty:
+        line = '[ "$(tty)" = /dev/tty1 ] && [ -z "${WAYLAND_DISPLAY:-}" ] && exec labwc # labwc-ligero\n'
+        for name in (".profile", ".bash_profile", ".zprofile"):
+            p = HOME / name
+            if name == ".bash_profile" and not p.exists():
+                continue
+            if name == ".zprofile" and not shutil.which("zsh"):
+                continue
+            old = p.read_text() if p.exists() else ""
+            if "labwc-ligero" not in old:
+                out = stage / name
+                out.write_text(old + "\n" + line)
+                out.chmod(p.stat().st_mode & 0o777 if p.exists() else 0o600)
+                files[p] = out
+        if shutil.which("fish"):
+            out = stage / "tty.fish"
+            out.write_text("if status is-login; and test (tty) = /dev/tty1; and not set -q WAYLAND_DISPLAY\n    exec labwc\nend\n")
+            files[CFG / "fish/conf.d/labwc-ligero.fish"] = out
+    files[HOME / ".local/bin/labwsex"] = Path("bin/labwsex")
+    files[STATE / "deploy.py"] = Path("system/deploy.py")
+    if Path(".git").exists():
+        repo = STATE / "repo"
+        if not repo.exists():
+            subprocess.run(["git", "clone", "--quiet", "--no-hardlinks", ".", repo], check=True)
+            subprocess.run(["git", "-C", repo, "remote", "set-url", "origin",
+                            "https://github.com/laopro/labwsex"], check=True)
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"])
+        (stage / "installed").write_bytes(head)
+        files[STATE / "installed"] = stage / "installed"
+        (stage / "VERSION").write_bytes(subprocess.check_output(["git", "log", "-1", "--format=%cs (%h)"]))
+        files[ROOT / "VERSION"] = stage / "VERSION"
+    elif Path("VERSION").is_file():
+        files[ROOT / "VERSION"] = Path("VERSION")
+    return files
+
+
+def install(stage, updating, pixman, tty):
+    managed = load(MANIFEST)
+    changes = {}
+    legacy = STATE / "installed.sha"
+    hashes = {}
+    if legacy.exists():
+        for line in legacy.read_text().splitlines():
+            if "  " in line:
+                key, name = line.split("  ", 1)
+                hashes[name] = key
+    for path, src in prepare(stage, pixman, tty).items():
+        name = str(path)
+        if path.is_symlink():
+            print(f"Keeping symbolic link: {path}")
+            continue
+        if path.exists() and (path in (CFG / "labwc-mimeapps.list", ROOT / "wallpaper") or
+                              (path == ROOT / "environment" and not pixman)):
+            continue
+        before = snapshot(path)
+        after = snapshot(src)
+        original, installed = managed.get(name, (before, None))
+        if before == after:
+            continue
+        local = before and installed and before != installed
+        legacy_owned = before and hashes.get(name) == before[0]
+        foreign = before and not installed and not legacy_owned and ROOT not in path.parents and STATE not in path.parents
+        legacy_edit = updating and before and not installed and ROOT in path.parents and not legacy_owned
+        if path.parent == ROOT / "bin" or path == ROOT / "VERSION" or (ROOT / "src" in path.parents and not managed):
+            legacy_edit = False
+        if path == HOME / ".local/bin/labwsex" and updating and path.is_file() and b"github.com/laopro/labwsex" in path.read_bytes():
+            foreign = False
+        if path == ROOT / "environment" and pixman:
+            local = False
+        if (local or foreign or legacy_edit) and path.name not in (".profile", ".bash_profile", ".zprofile"):
+            alt = Path(name + ".labwc-new")
+            if not alt.is_symlink():
+                old_alt = snapshot(alt)
+                if old_alt != after and (old_alt is None or managed.get(str(alt), [None, None])[1] == old_alt):
+                    changes[str(alt)] = [old_alt, after]
+                    managed[str(alt)] = [None, after]
+            print(f"Kept local file: {path}. Review {alt}")
+            continue
+        managed[name] = [original, after]
+        changes[name] = [before, after]
+    manifest = stage / "manifest"
+    manifest.write_text(json.dumps(managed, indent=2))
+    manifest.chmod(0o600)
+    if changes:
+        changes[str(MANIFEST)] = [snapshot(MANIFEST), snapshot(manifest)]
+        transaction(changes)
+        if updating and os.getenv("WAYLAND_DISPLAY") and os.getenv("LABWC_PID"):
+            if str(ROOT / "rc.xml") in changes:
+                subprocess.run(["labwc", "--reconfigure"], check=False)
+            if str(ROOT / "bin/labwc-shell") in changes and os.getenv("XDG_RUNTIME_DIR"):
+                subprocess.run([ROOT / "bin/labwc-msg", "reload-shell"], check=False)
+    print(f"Installed {len(changes)} file changes. Recovery data: {STATE}")
+
+
+def main():
+    if os.geteuid() == 0:
+        raise ValueError("Run as your normal user.")
+    STATE.mkdir(parents=True, exist_ok=True)
+    OBJECTS.mkdir(mode=0o700, exist_ok=True)
+    with (STATE / "deployment.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if sys.argv[1:] == ["uninstall"]:
+            uninstall()
+        elif sys.argv[1:] == ["rollback"]:
+            rollback()
+        elif len(sys.argv) == 5 and sys.argv[1] == "install":
+            with tempfile.TemporaryDirectory(dir=STATE) as tmp:
+                install(Path(tmp), *(arg == "1" for arg in sys.argv[2:]))
+        else:
+            raise ValueError("Use install.sh or uninstall.sh.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Deployment failed: {error}")
