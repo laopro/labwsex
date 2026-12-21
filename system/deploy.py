@@ -231,27 +231,37 @@ def install(stage, updating, pixman, tty):
             if "  " in line:
                 key, name = line.split("  ", 1)
                 hashes[name] = key
+    generated = {str(ROOT / "rc.xml"), str(ROOT / "menu.xml")}  # apply rewrites these from settings.ini
+    for name, entry in list(managed.items()):  # 0325346 saved bare legacy hashes: repair them
+        if any(isinstance(v, str) for v in entry):
+            path = Path(name)
+            snap = snapshot(path) if path.is_file() and not path.is_symlink() else None
+            if snap and (snap[0] in entry or name in generated):
+                managed[name] = [snap, snap]
+            else:
+                del managed[name]
     fresh = not updating and not managed and not legacy.exists() and not (ROOT / "settings.ini").exists()
     files = prepare(stage, pixman, tty)
     if updating and not managed:
-        rebuild = True
-        subprocess.run(["make", "-s", "-B", "-C", stage / ".config/labwc/src"], check=True)
-        for name in ("labwc-shell", "labwc-settings", "labwc-msg"):
-            files[ROOT / "bin" / name] = stage / ".config/labwc/bin" / name
+        # Installed by an older labwsex (no manifest): adopt its files as ours, so they update normally.
+        # prepare() already rebuilt the binaries, since none of them is in a manifest yet.
         current = {}
         for source in Path("config").rglob("*"):
             if source.is_file():
                 target = CFG / source.relative_to("config")
                 current[str(target)] = snapshot(target)
         for source in Path("src").iterdir():
-            if source.is_file() and source.suffix in (".c", ".h"):
+            if source.is_file():
                 current[str(ROOT / "src" / source.name)] = snapshot(ROOT / "src" / source.name)
-        legacy = STATE / "installed.sha"
-        if legacy.exists():
-            for line in legacy.read_text().splitlines():
-                if "  " in line:
-                    key, name = line.split("  ", 1)
-                    current[str(Path(name))] = key
+        for name, key in hashes.items():
+            if name.startswith("pkg:"):
+                continue
+            path = Path(name)
+            snap = snapshot(path) if path.is_file() and not path.is_symlink() else None
+            if snap and (snap[0] == key or name in generated):
+                current[name] = snap      # what the old installer wrote, untouched
+            else:
+                current.pop(name, None)   # edited by the user: the new version goes to .labwc-new
         for path, value in current.items():
             if value is not None and path not in managed:
                 managed[path] = [value, value]
@@ -275,7 +285,7 @@ def install(stage, updating, pixman, tty):
         legacy_owned = before and hashes.get(name) == before[0]
         foreign = before and not installed and not legacy_owned and ROOT not in path.parents and STATE not in path.parents
         legacy_edit = updating and before and not installed and ROOT in path.parents and not legacy_owned
-        if path.parent == ROOT / "bin" or path == ROOT / "VERSION" or (ROOT / "src" in path.parents and not managed):
+        if path.parent == ROOT / "bin" or path == ROOT / "VERSION" or ROOT / "src" in path.parents:
             legacy_edit = False
         if path == HOME / ".local/bin/labwsex" and updating and path.is_file() and b"github.com/laopro/labwsex" in path.read_bytes():
             foreign = False
@@ -292,10 +302,13 @@ def install(stage, updating, pixman, tty):
             continue
         managed[name] = [original, after]
         changes[name] = [before, after]
+        alt = name + ".labwc-new"  # a leftover copy from an update that kept this file: no longer needed
+        if alt in managed and managed[alt][0] is None and snapshot(Path(alt)) == managed[alt][1]:
+            changes[alt] = [managed.pop(alt)[1], None]
     manifest = stage / "manifest"
     manifest.write_text(json.dumps(managed, indent=2))
     manifest.chmod(0o600)
-    if changes:
+    if changes or managed != load(MANIFEST):  # also when only the record changed (adopting an old install)
         changes[str(MANIFEST)] = [snapshot(MANIFEST), snapshot(manifest)]
         transaction(changes)
         if updating and os.getenv("WAYLAND_DISPLAY") and os.getenv("LABWC_PID"):
