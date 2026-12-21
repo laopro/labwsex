@@ -726,16 +726,9 @@ static pixman_image_t *thumb_load(const char *path, int px, time_t mt) {
   if (!stbi_info(path, &w, &h, &ch) || (int64_t)w * h > 9000000) return NULL; /* hasta ~4K: mas pide demasiada memoria de golpe */
   return icon_load_file(path, px);
 }
-pixman_image_t *thumb_get(const char *path, int px) {
+pixman_image_t *thumb_create(const char *path, int px) {
   struct stat st;
   if (!path || stat(path, &st) < 0 || !S_ISREG(st.st_mode)) return NULL;
-  char key[4200], pre[4200];
-  int pl = snprintf(pre, sizeof pre, "#t|%d|%s|", px, path);
-  snprintf(key, sizeof key, "%s%lld", pre, (long long)st.st_mtime);
-  for (ICache *c = icache; c; c = c->next) if (!strcmp(c->key, key)) return c->img;
-  for (ICache **pp = &icache; *pp;) /* la del archivo antes de cambiar ya no sirve */
-    if (!strncmp((*pp)->key, pre, pl)) { ICache *c = *pp; *pp = c->next; if (c->img) pixman_image_unref(c->img); free(c->key); free(c); }
-    else pp = &(*pp)->next;
   pixman_image_t *img = thumb_load(path, px, st.st_mtime);
   if (img && pixman_image_get_format(img) == PIXMAN_a8r8g8b8) { /* foto opaca: un marco fino y oscuro, que no se pierda en fondos claros */
     uint32_t *d = pixman_image_get_data(img);
@@ -751,8 +744,6 @@ pixman_image_t *thumb_get(const char *path, int px) {
             d[y * st4 + x] = 0xff000000u | ((q >> 16 & 0xff) * 2 / 5) << 16 | ((q >> 8 & 0xff) * 2 / 5) << 8 | (q & 0xff) * 2 / 5;
           }
   }
-  ICache *c = calloc(1, sizeof *c);
-  c->key = strdup(key); c->img = img; c->next = icache; icache = c;
   return img;
 }
 

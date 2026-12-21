@@ -1,14 +1,17 @@
 #!/bin/sh
 # Mide labwc-shell en una sesion de labwc aparte (headless, sin pantalla ni tocar la tuya).
 # uso: sh bench.sh [binario]   (por defecto ../bin/labwc-shell)
-# Saca: memoria real (PSS), arranque, despertares y CPU en reposo, y el pico de memoria al abrir cosas.
+# Saca: PSS, arranque, cambios de contexto y CPU en reposo y picos de memoria.
 set -u
 src=$(cd "$(dirname "$0")" && pwd)
 bin=${1:-$src/../bin/labwc-shell}
 cfg=${XDG_CONFIG_HOME:-$HOME/.config}/labwc
 idle=${IDLE:-60}
-T=$(mktemp -d "${TMPDIR:-/tmp}/labwc-bench.XXXXXX")
-trap 'kill $LPID 2>/dev/null; sleep 0.5; rm -rf "$T"' EXIT INT TERM
+hz=$(getconf CLK_TCK) || exit 1
+T=$(mktemp -d "${TMPDIR:-/tmp}/labwc-bench.XXXXXX") || exit 1
+LPID=
+trap '[ -z "$LPID" ] || kill "$LPID" 2>/dev/null; rm -rf "$T"' EXIT
+trap 'exit 1' INT TERM
 mkdir -p "$T/home/.config/labwc/bin" "$T/rt"
 chmod 700 "$T/rt"
 # copia de la configuracion; la sesion de prueba no escribe en la tuya
@@ -20,10 +23,19 @@ printf '%s\n' "$T/home/.config/labwc/bin/labwc-shell >/dev/null 2>&1 &" > "$T/ho
 export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_RUNTIME_DIR="$T/rt" XDG_CACHE_HOME="$T/home/.cache"
 unset WAYLAND_DISPLAY DISPLAY
 t0=$(date +%s%N)
-WLR_BACKENDS=headless WLR_RENDERER=pixman labwc -C "$T/home/.config/labwc" >/dev/null 2>&1 &
+WLR_BACKENDS=headless WLR_RENDERER=pixman labwc -C "$T/home/.config/labwc" >"$T/labwc.log" 2>&1 &
 LPID=$!
 export WAYLAND_DISPLAY=wayland-0
-for i in $(seq 100); do [ -p "$T/rt/labwc-shell.fifo" ] && break; sleep 0.05; done
+for i in $(seq 100); do
+  [ -p "$T/rt/labwc-shell.fifo" ] && break
+  kill -0 "$LPID" 2>/dev/null || break
+  sleep 0.05
+done
+if [ ! -p "$T/rt/labwc-shell.fifo" ]; then
+  echo "La sesión de prueba no arrancó" >&2
+  tail -n 10 "$T/labwc.log" >&2
+  exit 1
+fi
 t1=$(date +%s%N)
 command -v wlr-randr >/dev/null && wlr-randr --output HEADLESS-1 --custom-mode 1920x1080 2>/dev/null
 sleep 3
@@ -38,13 +50,23 @@ hwm() { awk '/^VmHWM:/{print $2}' /proc/$1/status; }
 ctx() { awk '/^voluntary_ctxt_switches|^nonvoluntary_ctxt_switches/{s+=$2} END{print s}' /proc/$1/status; }
 cpu() { awk '{print $14+$15}' /proc/$1/stat; }
 echo "arranque (hasta el fifo):     $(( (t1 - t0) / 1000000 )) ms"
-echo "PSS trabajador + vigilante:   $(pss $W) kB + $(pss ${V:-$W}) kB"
+echo "PSS trabajador:               $(pss "$W") kB"
+[ -z "$V" ] || echo "PSS vigilante:                $(pss "$V") kB"
 echo "RSS pico al arrancar:         $(hwm $W) kB"
 c0=$(ctx $W); u0=$(cpu $W)
 sleep "$idle"
 c1=$(ctx $W); u1=$(cpu $W)
-echo "reposo ${idle}s: despertares $((c1 - c0)), CPU $(( (u1 - u0) * 10 )) ms"
-echo "PSS tras reposo:              $(pss $W) kB"
+echo "reposo ${idle}s: cambios de contexto $((c1 - c0)), CPU $(( (u1 - u0) * 1000 / hz )) ms"
+shell_pss=$(pss "$W")
+watch_pss=0
+[ -z "$V" ] || watch_pss=$(pss "$V")
+labwc_pss=$(pss "$LPID")
+if [ -z "$labwc_pss" ] || [ -z "$shell_pss" ] || [ -z "$watch_pss" ]; then
+  echo "No se pudo medir la memoria de la sesión de prueba" >&2
+  exit 1
+fi
+echo "PSS en reposo (labwc + shell + vigilante): $labwc_pss + $shell_pss + $watch_pss kB"
+echo "PSS total de esos procesos:   $((labwc_pss + shell_pss + watch_pss)) kB"
 peak() { # orden del fifo -> pico de memoria y lo que queda 5 s despues de cerrar
   echo 5 > /proc/$W/clear_refs 2>/dev/null
   b=$(pss $W)
@@ -68,5 +90,5 @@ if command -v wtype >/dev/null; then
   u0=$(cpu $W)
   wtype -d 60 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; sleep 1
   u1=$(cpu $W)
-  echo "bloqueo, 30 teclas:           CPU $(( (u1 - u0) * 10 )) ms"
+  echo "bloqueo, 30 teclas:           CPU $(( (u1 - u0) * 1000 / hz )) ms"
 fi

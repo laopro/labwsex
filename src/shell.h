@@ -215,7 +215,7 @@ int text_wrap(Ctx *c, FontKind k, const char *s, int maxw, char **lines, int max
 pixman_image_t *icon_get(const char *name, int px, const char *theme_path);
 pixman_image_t *icon_from_argb(int w, int h, const uint8_t *data, bool big_endian_argb, int px);
 pixman_image_t *icon_load_file(const char *path, int px);
-pixman_image_t *thumb_get(const char *path, int px); /* miniatura de imagen/video (NULL: usar el icono) */
+pixman_image_t *thumb_create(const char *path, int px); /* el llamador libera la imagen si existe */
 pixman_image_t *logo_get(const char *name, int px, int maxw);
 void icon_draw(Ctx *c, pixman_image_t *img, int x, int y, int size);
 bool image_cover(const char *path, pixman_image_t *dst);

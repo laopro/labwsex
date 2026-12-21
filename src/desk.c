@@ -27,6 +27,11 @@ typedef struct Item {
   char *file; /* nombre dentro de la carpeta; NULL = Papelera */
   char *label, *icon, *icon2, *exec, *url;
   bool dir, app, term, sel, hover, keep, was, thumb; /* thumb: imagen/video/PDF, se intenta su miniatura */ /* was: seleccionado antes de encerrar con el raton */
+  pixman_image_t *thumbnail;
+  struct timespec thumb_ctime;
+  ino_t thumb_ino;
+  dev_t thumb_dev;
+  int thumb_px, thumb_pending;
   int col, row; /* celda; -1 sin lugar todavia */
   int x, y;     /* posicion actual en px (cambia al arrastrar) */
   int sx, sy;   /* donde estaba al empezar a arrastrar */
@@ -45,7 +50,7 @@ static struct {
   char **undo; int nundo;
   struct Item *kitem; /* icono con el teclado */
   sd_event_source *refocus_t;
-  sd_event_source *timer, *leave_t;
+  sd_event_source *timer, *leave_t, *thumb_timer;
   Item *last; uint64_t last_ms; /* doble clic */
   Item *drag; int ox, oy, gx0, gy0; bool moving;
   uint32_t serial; /* del clic: para empezar a arrastrar hacia otras apps */
@@ -161,6 +166,11 @@ static bool desktop_entry(Item *t, const char *path, struct stat *st) {
   t->icon2 = strdup("application-x-executable");
   return t->label != NULL;
 }
+static void item_thumb_clear(Item *t) {
+  if (t->thumbnail) pixman_image_unref(t->thumbnail);
+  t->thumbnail = NULL;
+  t->thumb_px = t->thumb_pending = 0;
+}
 static void item_fill(Item *t) {
   free(t->label); free(t->icon); free(t->icon2); free(t->exec); free(t->url);
   t->label = t->icon = t->icon2 = t->exec = t->url = NULL;
@@ -183,14 +193,49 @@ static void item_fill(Item *t) {
     t->app = false;
     file_icon(t, p, &st);
   }
+  if (!t->thumb || !S_ISREG(st.st_mode) || t->thumb_dev != st.st_dev || t->thumb_ino != st.st_ino ||
+      t->thumb_ctime.tv_sec != st.st_ctim.tv_sec || t->thumb_ctime.tv_nsec != st.st_ctim.tv_nsec)
+    item_thumb_clear(t);
+  t->thumb = t->thumb && S_ISREG(st.st_mode);
+  t->thumb_dev = st.st_dev;
+  t->thumb_ino = st.st_ino;
+  t->thumb_ctime = st.st_ctim;
   if (!t->label) t->label = strdup(t->file);
   free(p);
 }
 
 /* ---------- dibujo ---------- */
+/* Carga una miniatura por turno para poder atender Wayland entre archivos. */
+static int thumb_fire(sd_event_source *s, uint64_t now, void *data) {
+  sd_event_source_unref(s);
+  D.thumb_timer = NULL;
+  for (int i = 0; i < D.n; i++) {
+    Item *t = D.it[i];
+    if (!t->surf.s || !t->thumb_pending) continue;
+    int px = t->thumb_pending;
+    item_thumb_clear(t);
+    t->thumb_px = px;
+    char *path = item_path(t);
+    t->thumbnail = thumb_create(path, px);
+    free(path);
+    if (t->thumbnail) surf_dirty(&t->surf);
+    for (int j = i + 1; j < D.n; j++) {
+      if (D.it[j]->surf.s && D.it[j]->thumb_pending) {
+        D.thumb_timer = timer_after(16, thumb_fire, NULL);
+        break;
+      }
+    }
+    break;
+  }
+  return 0;
+}
 static pixman_image_t *item_img(Item *t, int px) {
   pixman_image_t *img = NULL;
-  if (t->thumb) { char *p = item_path(t); img = thumb_get(p, px); free(p); }
+  if (t->thumb && t->thumb_px == px) img = t->thumbnail;
+  else if (t->thumb && t->surf.s && px == ICON * t->surf.scale) {
+    t->thumb_pending = px;
+    if (!D.thumb_timer) D.thumb_timer = timer_after(16, thumb_fire, NULL);
+  }
   if (!img) img = icon_get(t->icon, px, NULL);
   if (!img && t->icon2) img = icon_get(t->icon2, px, NULL);
   return img;
@@ -230,6 +275,7 @@ static Item *item_at(int c, int r, Item *skip) {
   return NULL;
 }
 static void item_hide(Item *t) {
+  item_thumb_clear(t);
   if (t == R.it) R.it = NULL;
   if (t == D.drag) D.drag = NULL;
   if (t == D.last) D.last = NULL;
