@@ -36,6 +36,16 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     assert (state/"managed.json").is_file()
     assert not list(root.glob("*.labwc-new"))  # files it installed itself are not "local edits"
     (state/"managed.json").write_bytes(saved)  # back to the normal record for the rest of the test
+    # Update Alt+Tab in a locally customized rc.xml without replacing its other settings.
+    rc = root/"rc.xml"
+    text = rc.read_text().replace('preview="no" outlines="no"', 'preview="yes" outlines="yes"')
+    text = text.replace('</labwc_config>', '  <theme>personal-theme</theme>\n</labwc_config>')
+    rc.write_text(text)
+    run("install.sh", "--update")
+    updated_rc = rc.read_text()
+    assert 'preview="no" outlines="no"' in updated_rc
+    assert '<theme>personal-theme</theme>' in updated_rc
+    assert not (root/"rc.xml.labwc-new").exists()
     before = original.read_bytes()
     assert before != b"old\n"
     assert (root/"bin/labwc-shell").is_file()

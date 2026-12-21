@@ -3,6 +3,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -266,6 +267,29 @@ def restart_old_shell():
     print("Restarted the taskbar with the new version.")
 
 
+def merge_alttab(current, template):
+    """Update labwsex's Alt+Tab pieces while keeping the rest of a user's rc.xml."""
+    keybind = re.search(r'<keybind\b(?=[^>]*\bkey="A-Tab")[^>]*>.*?</keybind>', template, re.S)
+    if not keybind:
+        return current
+    pattern = r'<keybind\b(?=[^>]*\bkey="A-Tab")[^>]*>.*?</keybind>'
+    if re.search(pattern, current, re.S):
+        current = re.sub(pattern, lambda _: keybind.group(0), current, count=1, flags=re.S)
+    else:
+        current = re.sub(r'(?=<keybind\b(?=[^>]*\bkey="A-S-Tab"))', lambda _: keybind.group(0) + "\n    ", current, count=1)
+    root = re.search(r'<windowSwitcher\b([^>]*)>', current)
+    if root:
+        attrs = root.group(1)
+        for key in ("preview", "outlines"):
+            attr = f'{key}="no"'
+            if re.search(rf'\b{key}="[^"]*"', attrs):
+                attrs = re.sub(rf'\b{key}="[^"]*"', attr, attrs, count=1)
+            else:
+                attrs += " " + attr
+        current = current[:root.start()] + "<windowSwitcher" + attrs + ">" + current[root.end():]
+    return current
+
+
 def install(stage, updating, pixman, tty):
     managed = load(MANIFEST)
     changes = {}
@@ -322,11 +346,19 @@ def install(stage, updating, pixman, tty):
                               (path == ROOT / "environment" and not pixman)):
             continue
         before = snapshot(path)
+        merge_rc = updating and path == ROOT / "rc.xml" and before is not None
+        if merge_rc:
+            old_rc = path.read_text()
+            new_rc = merge_alttab(old_rc, src.read_text())
+            if new_rc != old_rc:
+                merged = stage / "merged-rc.xml"
+                merged.write_text(new_rc)
+                src = merged
         after = snapshot(src)
         original, installed = managed.get(name, (before, None))
         if before == after:
             continue
-        local = before and installed and before != installed
+        local = before and installed and before != installed and not merge_rc
         legacy_owned = before and hashes.get(name) == before[0]
         foreign = before and not installed and not legacy_owned and ROOT not in path.parents and STATE not in path.parents
         legacy_edit = updating and before and not installed and ROOT in path.parents and not legacy_owned
