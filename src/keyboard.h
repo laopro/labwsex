@@ -481,7 +481,15 @@ static void lang_variant(GtkComboBox *c, gpointer i) {
   lang_save();
 }
 static void lang_del(GtkWidget *w, gpointer i) { g_ptr_array_remove_index(langs, GPOINTER_TO_UINT(i)); lang_save(); }
-static void lang_add(GtkWidget *w, gpointer u) { g_ptr_array_add(langs, g_strdup("latam\t")); lang_save(); }
+static void lang_add(GtkWidget *w, gpointer u) {
+  static const char *const choices[] = {"us\t", "latam\t", "es\t", "gb\t"};
+  for (guint n = 0; n < G_N_ELEMENTS(choices); n++) {
+    if (g_ptr_array_find_with_equal_func(langs, choices[n], g_str_equal, NULL)) continue;
+    g_ptr_array_add(langs, g_strdup(choices[n]));
+    lang_save();
+    return;
+  }
+}
 static GtkWidget *narrow_combo(void) {
   GtkWidget *c = gtk_combo_box_text_new();
   GList *cells = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(c));

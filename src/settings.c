@@ -52,13 +52,16 @@ static char *sget(const char *g, const char *k, const char *def) {
 }
 static gboolean bget(const char *g, const char *k, gboolean def) {
   char *v = g_key_file_get_string(kf, g, k, NULL);
-  gboolean r = v && *v ? !strcmp(v, "true") : def;
+  gboolean r = def;
+  if (v && (!g_ascii_strcasecmp(v, "true") || !g_ascii_strcasecmp(v, "yes") || !strcmp(v, "1"))) r = TRUE;
+  if (v && (!g_ascii_strcasecmp(v, "false") || !g_ascii_strcasecmp(v, "no") || !strcmp(v, "0"))) r = FALSE;
   g_free(v);
   return r;
 }
 static int iget(const char *g, const char *k, int def) {
   char *v = g_key_file_get_string(kf, g, k, NULL);
-  int r = v && *v ? atoi(v) : def;
+  gint64 parsed;
+  int r = v && g_ascii_string_to_signed(v, 10, G_MININT, G_MAXINT, &parsed, NULL) ? (int)parsed : def;
   g_free(v);
   return r;
 }
@@ -109,7 +112,7 @@ static GtkWidget *page(GtkStack *stack, const char *name, const char *title, voi
   gtk_label_set_xalign(GTK_LABEL(h), 0);
   gtk_box_pack_start(GTK_BOX(box), h, FALSE, FALSE, 4);
   GtkWidget *sc = gtk_scrolled_window_new(NULL, NULL);
-  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sc), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sc), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
   gtk_container_add(GTK_CONTAINER(sc), box);
   g_object_set_data(G_OBJECT(sc), "box", box);
   g_object_set_data(G_OBJECT(sc), "build", build);
@@ -138,6 +141,8 @@ static GtkWidget *row(GtkWidget *box, const char *title, const char *sub, GtkWid
   gtk_style_context_add_class(gtk_widget_get_style_context(r), "row");
   GtkWidget *l = gtk_label_new(title);
   gtk_label_set_xalign(GTK_LABEL(l), 0);
+  gtk_label_set_line_wrap(GTK_LABEL(l), TRUE);
+  gtk_label_set_line_wrap_mode(GTK_LABEL(l), PANGO_WRAP_WORD_CHAR);
   gtk_box_pack_start(GTK_BOX(t), l, FALSE, FALSE, 0);
   if (sub) {
     GtkWidget *s = gtk_label_new(sub);
@@ -843,7 +848,7 @@ static void display_page(GtkWidget *box) {
   int st = -1;
   JsonParser *jp = json_parser_new();
   if (!g_spawn_command_line_sync("wlr-randr --json", &out, NULL, &st, NULL) || st != 0 || !json_parser_load_from_data(jp, out, -1, NULL) ||
-      !JSON_NODE_HOLDS_ARRAY(json_parser_get_root(jp))) {
+      !json_parser_get_root(jp) || !JSON_NODE_HOLDS_ARRAY(json_parser_get_root(jp))) {
     char *wr = g_find_program_in_path("wlr-randr");
     GtkWidget *l = gtk_label_new(wr ? "Could not read the displays." : "Install wlr-randr to change the resolution.");
     gtk_label_set_xalign(GTK_LABEL(l), 0);
@@ -891,7 +896,7 @@ static void display_page(GtkWidget *box) {
     if (!m->mode) m->mode = g_strdup("");
     row(box, "Resolution", m->name, m->mc);
     m->sc = gtk_combo_box_text_new();
-    static const char *const SC[] = {"1", "100%", "1.25", "125%", "1.5", "150%", "1.75", "175%", "2", "200%", NULL};
+    static const char *const SC[] = {"1", "100%", "1.25", "125%", "1.5", "150%", "1.75", "175%", "2", "200%", "2.5", "250%", "3", "300%", NULL};
     for (int k = 0; SC[k]; k += 2) gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(m->sc), SC[k], SC[k + 1]);
     char s[G_ASCII_DTOSTR_BUF_SIZE];
     g_ascii_formatd(s, sizeof s, "%g", m->scale);
@@ -1117,9 +1122,13 @@ static void theme_load(void) {
   char *accent = sget("appearance", "accent", "#0078d4");
   char *css = g_strdup_printf("@define-color accent %s;@define-color theme_selected_bg_color %s;@define-color accent_bg_color %s;"
                               "@define-color selected_bg_color %s;%s", accent, accent, accent, accent, CSS);
+  int text_px = CLAMP(iget("appearance", "settings_px", 14), 11, 22);
+  char *scaled = g_strdup_printf("%s window{font-size:%dpx} .dim,.navhead{font-size:%dpx}", css, text_px, MAX(11, text_px - 2));
+  g_free(css); css = scaled;
   GtkCssProvider *pv = gtk_css_provider_new();
   gtk_css_provider_load_from_data(pv, css, -1, NULL);
   gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(pv), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+  g_object_unref(pv);
   g_free(css); g_free(accent);
 }
 
@@ -1148,7 +1157,6 @@ static void pg_personalization(GtkWidget *b) {
   section(b, "Windows");
   sw(b, "Move windows with Alt", "Hold Alt and drag with the left button to move, right button to resize, double-click to maximize", "windows", "alt_drag", FALSE, TRUE);
   section(b, "Text and icons");
-  spin(b, "Taskbar text size", "In pixels (default 13)", "appearance", "font_px", 13, 10, 20, FALSE);
   spin(b, "Window title bar height", "In pixels (default 30). Buttons, icons and text follow it", "appearance", "title_h", 30, 20, 48, TRUE);
   theme_combo(b, "Icons", "appearance", "icon_theme", "Papirus-Dark", FALSE);
   const char *ec = g_getenv("XCURSOR_THEME");
@@ -1242,6 +1250,9 @@ static void pg_power(GtkWidget *b) {
 }
 
 static void pg_display(GtkWidget *b) {
+  section(b, "Text size");
+  spin(b, "Desktop text", "Taskbar, menus and panels in pixels (default 13)", "appearance", "font_px", 13, 10, 20, FALSE);
+  spin(b, "Settings text", "In pixels. Reopen Settings to apply (default 14)", "appearance", "settings_px", 14, 11, 22, FALSE);
   section(b, "Color");
   sw(b, "Night light", "Warmer colors that are easier on the eyes at night", "display", "night_light", FALSE, FALSE);
   display_page(b);
@@ -1286,6 +1297,112 @@ static void page_refresh(GtkWidget *box) {
   build(box);
   gtk_widget_show_all(box);
 }
+static void text_row(GtkWidget *box, const char *text);
+/* The startup list contains desktop IDs, never command lines. Only labwc reads it. */
+static const char *auth_agent(void) {
+  static const char *const agents[] = {
+    "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1",
+    "/usr/libexec/polkit-gnome-authentication-agent-1",
+    "/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1",
+    "/usr/lib/polkit-kde-authentication-agent-1",
+    "/usr/libexec/polkit-kde-authentication-agent-1",
+    "/usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1",
+    "/usr/bin/lxqt-policykit-agent", "/usr/bin/mate-polkit", NULL
+  };
+  for (int i = 0; agents[i]; i++) if (access(agents[i], X_OK) == 0) return agents[i];
+  return NULL;
+}
+static void start_session_apps(void) {
+  const char *agent = auth_agent();
+  if (agent && bget("startup", "authentication", FALSE)) run(agent);
+  g_auto(GStrv) ids = g_key_file_get_string_list(kf, "startup", "apps", NULL, NULL);
+  g_autoptr(GHashTable) seen = g_hash_table_new(g_str_hash, g_str_equal);
+  for (int i = 0; ids && ids[i]; i++) {
+    if (!g_str_has_suffix(ids[i], ".desktop") || strchr(ids[i], '/') || !g_hash_table_add(seen, ids[i])) continue;
+    g_autoptr(GDesktopAppInfo) app = g_desktop_app_info_new(ids[i]);
+    if (app && !g_desktop_app_info_get_is_hidden(app)) g_app_info_launch(G_APP_INFO(app), NULL, NULL, NULL);
+  }
+}
+static void edit_startup(GtkButton *button, gpointer box) {
+  GtkComboBox *picker = g_object_get_data(G_OBJECT(button), "picker");
+  const char *id = picker ? gtk_combo_box_get_active_id(picker) : g_object_get_data(G_OBJECT(button), "remove");
+  if (!id) return;
+  g_auto(GStrv) ids = g_key_file_get_string_list(kf, "startup", "apps", NULL, NULL);
+  g_autoptr(GPtrArray) updated = g_ptr_array_new();
+  for (int i = 0; ids && ids[i]; i++)
+    if (strcmp(ids[i], id)) g_ptr_array_add(updated, ids[i]);
+  if (picker) g_ptr_array_add(updated, (gpointer)id);
+  if (updated->len) g_key_file_set_string_list(kf, "startup", "apps", (const char *const *)updated->pdata, updated->len);
+  else g_key_file_remove_key(kf, "startup", "apps", NULL);
+  changed(FALSE);
+  page_refresh(box);
+}
+static int app_order(gconstpointer a, gconstpointer b) {
+  return g_utf8_collate(g_app_info_get_display_name((GAppInfo *)a), g_app_info_get_display_name((GAppInfo *)b));
+}
+static void pg_startup(GtkWidget *b) {
+  section(b, "Launch at sign-in");
+  text_row(b, "Only applies to labwc. Removing an app here does not uninstall it.");
+  g_auto(GStrv) ids = g_key_file_get_string_list(kf, "startup", "apps", NULL, NULL);
+  for (int i = 0; ids && ids[i]; i++) {
+    g_autoptr(GDesktopAppInfo) app = g_desktop_app_info_new(ids[i]);
+    GtkWidget *remove = gtk_button_new_with_label("Remove");
+    g_object_set_data_full(G_OBJECT(remove), "remove", g_strdup(ids[i]), g_free);
+    g_signal_connect(remove, "clicked", G_CALLBACK(edit_startup), b);
+    row(b, app ? g_app_info_get_display_name(G_APP_INFO(app)) : ids[i], app ? NULL : "App unavailable", remove);
+  }
+  GtkWidget *picker = gtk_combo_box_text_new();
+  GList *apps = g_list_sort(g_app_info_get_all(), app_order);
+  for (GList *it = apps; it; it = it->next) {
+    GAppInfo *a = it->data;
+    const char *id = g_app_info_get_id(a);
+    if (id && g_app_info_should_show(a) && (!ids || !g_strv_contains((const gchar *const *)ids, id)))
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(picker), id, g_app_info_get_display_name(a));
+  }
+  g_list_free_full(apps, g_object_unref);
+  gtk_combo_box_set_active(GTK_COMBO_BOX(picker), 0);
+  GtkWidget *add = gtk_button_new_with_label("Add");
+  g_object_set_data(G_OBJECT(add), "picker", picker);
+  gtk_widget_set_sensitive(add, gtk_combo_box_get_active(GTK_COMBO_BOX(picker)) >= 0);
+  g_signal_connect(add, "clicked", G_CALLBACK(edit_startup), b);
+  GtkWidget *line = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+  gtk_box_pack_start(GTK_BOX(line), picker, TRUE, TRUE, 0);
+  gtk_box_pack_end(GTK_BOX(line), add, FALSE, FALSE, 0);
+  gtk_box_pack_start(GTK_BOX(b), line, FALSE, FALSE, 0);
+  section(b, "Administrator prompts");
+  if (auth_agent())
+    sw(b, "Graphical authentication", "Start a polkit agent at sign-in. Leave off if another agent already runs.", "startup", "authentication", FALSE, FALSE);
+  else text_row(b, "Install a polkit agent such as lxqt-policykit to enable graphical prompts.");
+}
+static void open_uri(GtkWidget *button, gpointer uri) {
+  g_autoptr(GError) error = NULL;
+  if (gtk_show_uri_on_window(GTK_WINDOW(main_win), uri, GDK_CURRENT_TIME, &error)) return;
+  GtkWidget *msg = gtk_message_dialog_new(GTK_WINDOW(main_win), GTK_DIALOG_MODAL, GTK_MESSAGE_ERROR,
+                                          GTK_BUTTONS_CLOSE, "%s", error->message);
+  gtk_dialog_run(GTK_DIALOG(msg));
+  gtk_widget_destroy(msg);
+}
+static void pg_printers(GtkWidget *b) {
+  section(b, "Printers and print jobs");
+  g_autofree char *tool = g_find_program_in_path("system-config-printer");
+  if (tool) {
+    GtkWidget *open = gtk_button_new_with_label("Open");
+    g_signal_connect_swapped(open, "clicked", G_CALLBACK(run), "system-config-printer");
+    row(b, "Printer settings", "Add printers and change defaults", open);
+  }
+  GtkWidget *cups = gtk_button_new_with_label("Open CUPS");
+  g_signal_connect(cups, "clicked", G_CALLBACK(open_uri), "http://localhost:631/");
+  row(b, "Local print server", "Requires CUPS and its web interface on this computer", cups);
+  g_autofree char *lpstat = g_find_program_in_path("lpstat");
+  if (lpstat) {
+    g_autofree char *status = sh_out("LC_ALL=C timeout 3 lpstat -p -d 2>&1");
+    text_row(b, g_strstrip(status));
+    GtkWidget *refresh = gtk_button_new_with_label("Refresh");
+    g_signal_connect_swapped(refresh, "clicked", G_CALLBACK(page_refresh), b);
+    gtk_box_pack_start(GTK_BOX(b), refresh, FALSE, FALSE, 0);
+  } else text_row(b, "Install the CUPS client tools to list printers here.");
+}
+
 static void bg_done(GPid pid, gint st, gpointer box) { g_spawn_close_pid(pid); if (box) page_refresh(box); }
 static void sh_async(const char *cmd, GtkWidget *box) {
   char *argv[] = {"/bin/sh", "-c", (char *)cmd, NULL};
@@ -1406,7 +1523,7 @@ static JsonArray *pa_list(const char *what, JsonParser **keep) {
   g_free(c);
   JsonParser *p = json_parser_new();
   JsonArray *a = NULL;
-  if (json_parser_load_from_data(p, out, -1, NULL) && JSON_NODE_HOLDS_ARRAY(json_parser_get_root(p))) a = json_node_get_array(json_parser_get_root(p));
+  if (*out && json_parser_load_from_data(p, out, -1, NULL) && json_parser_get_root(p) && JSON_NODE_HOLDS_ARRAY(json_parser_get_root(p))) a = json_node_get_array(json_parser_get_root(p));
   g_free(out);
   *keep = p;
   return a;
@@ -1463,22 +1580,30 @@ static void pa_device(GtkWidget *b, const char *kind, const char *what, const ch
   JsonArray *a = pa_list(kind, &p);
   char *defcmd = g_strdup_printf("pactl get-default-%s", what), *def = g_strstrip(sh_out(defcmd));
   GtkWidget *c = gtk_combo_box_text_new();
-  int vol = -1, n = 0;
+  int vol = -1, n = 0, muted = -1;
   for (guint i = 0; a && i < json_array_get_length(a); i++) {
     JsonObject *o = json_array_get_object_element(a, i);
     const char *name = json_object_get_string_member(o, "name"), *desc = json_object_get_string_member(o, "description");
     if (!name || g_str_has_suffix(name, ".monitor")) continue;
     gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c), name, desc ? desc : name);
-    if (!strcmp(name, def)) vol = pa_vol(o);
+    if (!strcmp(name, def)) {
+      vol = pa_vol(o);
+      if (json_object_has_member(o, "mute")) muted = json_object_get_boolean_member(o, "mute");
+    }
     n++;
   }
   section(b, title);
-  if (!n) { text_row(b, "No devices."); g_free(def); g_free(defcmd); g_object_unref(p); return; }
+  if (!n) { g_object_ref_sink(c); g_object_unref(c); text_row(b, "No audio devices detected."); g_free(def); g_free(defcmd); g_object_unref(p); return; }
   gtk_combo_box_set_active_id(GTK_COMBO_BOX(c), def);
   g_object_set_data(G_OBJECT(c), "box", b);
   g_signal_connect(c, "changed", G_CALLBACK(on_pa_combo), (gpointer)what);
   row(b, !strcmp(what, "sink") ? "Choose your output device" : "Choose your input device", NULL, c);
   if (vol >= 0) {
+    gboolean output = !strcmp(what, "sink");
+    const char *target = output ? "@DEFAULT_SINK@" : "@DEFAULT_SOURCE@";
+    g_autofree char *cmd = g_strdup_printf("pactl set-%s-mute %s toggle", what, target);
+    if (muted >= 0) row(b, output ? "Speakers" : "Microphone", NULL,
+                    cmd_btn(muted ? "Unmute" : "Mute", cmd, "Updating…", b));
     char *t = g_strdup_printf("set-%s-volume @DEFAULT_%s@", what, !strcmp(what, "sink") ? "SINK" : "SOURCE");
     row(b, !strcmp(what, "sink") ? "Volume" : "Input volume", NULL, vol_scale(vol, t));
     g_free(t);
@@ -1504,9 +1629,12 @@ static void pg_sound(GtkWidget *b) {
   if (!n) text_row(b, "No apps are playing sound right now.");
   g_object_unref(p);
   section(b, "Related settings");
-  GtkWidget *more = gtk_button_new_with_label("Open");
-  g_signal_connect_swapped(more, "clicked", G_CALLBACK(run), "pavucontrol");
-  row(b, "More sound options", "Every device and app, profiles and ports", more);
+  g_autofree char *mixer = g_find_program_in_path("pavucontrol");
+  if (mixer) {
+    GtkWidget *more = gtk_button_new_with_label("Open");
+    g_signal_connect_swapped(more, "clicked", G_CALLBACK(run), "pavucontrol");
+    row(b, "More sound options", "Every device and app, profiles and ports", more);
+  }
   GtkWidget *rf = gtk_button_new_with_label("Refresh");
   g_signal_connect_swapped(rf, "clicked", G_CALLBACK(page_refresh), b);
   row(b, "Update this page", "After plugging in headphones or opening an app", rf);
@@ -1556,7 +1684,13 @@ static void wifi_connect(GtkButton *btn, gpointer box) {
   g_free(q); g_free(cmd);
 }
 static void pg_network(GtkWidget *b) {
-  char *radio = g_strstrip(sh_out("nmcli radio wifi"));
+  g_autofree char *connectivity = sh_out("LC_ALL=C nmcli -t -f CONNECTIVITY general status");
+  if (!strcmp(g_strstrip(connectivity), "portal") || !strcmp(connectivity, "limited")) {
+    GtkWidget *login = gtk_button_new_with_label("Open browser");
+    g_signal_connect(login, "clicked", G_CALLBACK(open_uri), "http://example.com/");
+    row(b, "Network sign-in", "Open an HTTP page so the network can show its sign-in screen.", login);
+  }
+  char *radio = g_strstrip(sh_out("LC_ALL=C nmcli radio wifi"));
   if (!*radio) { text_row(b, "NetworkManager is not running."); g_free(radio); return; }
   gboolean on = !strcmp(radio, "enabled");
   g_free(radio);
@@ -1578,6 +1712,8 @@ static void pg_network(GtkWidget *b) {
   if (!n) text_row(b, "You're not connected to any network.");
   g_strfreev(ln); g_free(act);
   section(b, "Wi-Fi");
+  g_autofree char *types = sh_out("LC_ALL=C nmcli -t -f TYPE device status");
+  if (!g_str_has_prefix(types, "wifi\n") && !strstr(types, "\nwifi\n")) { text_row(b, "No Wi-Fi adapter detected."); return; }
   cmd_switch(b, "Wi-Fi", NULL, on, "nmcli radio wifi on", "nmcli radio wifi off", FALSE);
   if (!on) return;
   char *saved = sh_out("nmcli -t -f NAME,TYPE connection show");
@@ -1586,7 +1722,7 @@ static void pg_network(GtkWidget *b) {
   for (char **l = ln; *l; l++) { char **f = nm_fields(*l); if (f[0] && f[1] && strstr(f[1], "wireless")) g_string_append_printf(known, "%s\n", f[0]); g_strfreev(f); }
   g_strfreev(ln); g_free(saved);
   row(b, "Available networks", NULL, cmd_btn("Refresh", "nmcli device wifi rescan; sleep 3", "Searching…", b));
-  char *list = sh_out("nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list");
+  char *list = sh_out("nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list --rescan no");
   ln = g_strsplit(list, "\n", -1);
   GString *seen = g_string_new("\n");
   n = 0;
@@ -1686,17 +1822,18 @@ static const Cat CATS[] = {
    {{"Display", "video-display-symbolic"}, {"Sound", "audio-volume-high-symbolic"}, {"Notifications", "preferences-system-notifications-symbolic"},
     {"Power", "system-shutdown-symbolic"}, {"Clipboard", "edit-paste-symbolic"}, {"About", "help-about-symbolic"}}},
   {"Devices", "", "input-keyboard-symbolic",
-   {{"Bluetooth", "bluetooth-active-symbolic"}, {"Keyboard & mouse", "input-mouse-symbolic"}, {"Shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic"}}},
+   {{"Bluetooth", "bluetooth-active-symbolic"}, {"Keyboard & mouse", "input-mouse-symbolic"}, {"Shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic"}, {"Printers", "printer-symbolic"}}},
   {"Network & Internet", "", "network-wireless-symbolic", {{"Network", "network-wireless-symbolic"}}},
   {"Personalization", "", "preferences-desktop-wallpaper-symbolic",
    {{"Personalization", "preferences-desktop-wallpaper-symbolic"}, {"Taskbar", "focus-windows-symbolic"}, {"Start menu", "view-app-grid-symbolic"}}},
-  {"Apps", "", "preferences-desktop-apps-symbolic", {{"Default apps", "application-x-executable-symbolic"}}},
+  {"Apps", "", "preferences-desktop-apps-symbolic", {{"Default apps", "application-x-executable-symbolic"}, {"Startup apps", "system-run-symbolic"}}},
   {"Time & Language", "", "preferences-system-time-symbolic", {{"Date & time", "preferences-system-time-symbolic"}}},
 };
 #define NCATS (int)(sizeof CATS / sizeof *CATS)
 /* palabras para el buscador del inicio */
 static const char *const FIND[][2] = {
-  {"Display", "screen monitor resolution scale refresh night brightness pantalla"}, {"Power", "sleep battery screen lock hibernate suspend energia"},
+  {"Startup apps", "login sign in startup authentication polkit admin inicio"}, {"Printers", "printer cups print queue impresora"},
+  {"Display", "screen text size font monitor resolution scale refresh night brightness pantalla"}, {"Power", "sleep battery screen lock hibernate suspend energia"},
   {"Notifications", "do not disturb alerts avisos"}, {"Clipboard", "copy paste history portapapeles"}, {"About", "version memory system update"},
   {"Keyboard & mouse", "touchpad layout language speed scroll teclado raton"}, {"Shortcuts", "keys hotkeys atajos"},
   {"Personalization", "background wallpaper colors accent theme icons cursor lock fondo"}, {"Taskbar", "bar window thumbnails previews clock tray icons bluetooth battery barra ram cpu memory network temperature ghz speed meter monitor temperatura"},
@@ -1868,6 +2005,13 @@ int main(int argc, char **argv) {
   if (argc >= 4 && !strcmp(argv[1], "--restore-trash")) return restore_files(argc, argv);
   if (argc > 2 && !strcmp(argv[1], "keys")) return keys_apply(argv[2]); /* lo llama apply, sin ventana */
   if (argc > 4 && !strcmp(argv[1], "dim")) return dim_image(argv[2], argv[3], atoi(argv[4]));
+  if (argc == 2 && !strcmp(argv[1], "--startup")) {
+    g_autofree char *ini = g_build_filename(g_get_user_config_dir(), "labwc", "settings.ini", NULL);
+    kf = g_key_file_new();
+    if (g_key_file_load_from_file(kf, ini, G_KEY_FILE_NONE, NULL)) start_session_apps();
+    g_key_file_free(kf);
+    return 0;
+  }
   g_set_prgname("labwc-settings");
   gtk_init(&argc, &argv);
   if (argc == 2 && !strcmp(argv[1], "--empty-trash")) return confirm_empty();
@@ -1912,6 +2056,7 @@ int main(int argc, char **argv) {
   GtkWidget *h = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
   GtkWidget *stack = gtk_stack_new();
   gtk_stack_set_transition_type(GTK_STACK(stack), GTK_STACK_TRANSITION_TYPE_NONE);
+  gtk_stack_set_homogeneous(GTK_STACK(stack), FALSE);
   gtk_box_pack_start(GTK_BOX(h), side_build(), FALSE, FALSE, 0);
   gtk_box_pack_start(GTK_BOX(h), stack, TRUE, TRUE, 0);
   gtk_container_add(GTK_CONTAINER(win), h);
@@ -1926,6 +2071,8 @@ int main(int argc, char **argv) {
   page(st, "Display", "Display", pg_display);
   page(st, "Notifications", "Notifications", pg_notifications);
   page(st, "Clipboard", "Clipboard", pg_clipboard);
+  page(st, "Startup apps", "Startup apps", pg_startup);
+  page(st, "Printers", "Printers", pg_printers);
   page(st, "Default apps", "Default apps", pg_default_apps);
   page(st, "About", "About", pg_about);
   page(st, "Bluetooth", "Bluetooth & other devices", pg_bluetooth);

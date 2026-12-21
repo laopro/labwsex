@@ -169,6 +169,10 @@ static void load_settings(void) {
       {"Notifications", "Notifications", "notificaciones no molestar do not disturb"},
       {"Clipboard history", "Clipboard", "portapapeles historial copiar pegar"},
       {"Default apps", "Default apps", "aplicaciones predeterminadas por defecto navegador browser abrir con"},
+      {"Printers", "Printers", "print queue impresoras cups"},
+      {"Startup apps", "Startup apps", "login polkit inicio automatico"},
+      {"Sound", "Sound", "speakers microphone audio volumen microfono"},
+      {"Network", "Network", "wifi sign in red internet"},
       {"Updates and memory", "About", "actualizar version acerca de ram"},
   };
   for (size_t i = 0; i < sizeof SET / sizeof *SET; i++) {
