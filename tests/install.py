@@ -28,6 +28,13 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     original.write_text("old\n")
     run()
     assert (root/"VERSION").read_bytes() == (work/"RELEASE").read_bytes()
+    # Legacy source files with no manifest must update, while unknown personal files stay safe.
+    state=home/".local/share/labwc-ligero"
+    (state/"managed.json").unlink()
+    run("install.sh", "--update")
+    assert (root/"files").read_text()=="new\n"
+    assert (root/"panel").read_text()=="private"
+    assert (state/"managed.json").is_file()
     before = original.read_bytes()
     assert before != b"old\n"
     assert (root/"bin/labwc-shell").is_file()

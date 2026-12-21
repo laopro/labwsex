@@ -118,7 +118,9 @@ def prepare(stage, pixman, tty):
     rebuild = False
     for src in sources:
         dest = ROOT / src.relative_to(desktop)
-        if not dest.is_file() or dest.is_symlink() or dest.read_bytes() != src.read_bytes():
+        template = Path('src') / src.relative_to(desktop / 'src')
+        expected = template.read_bytes()
+        if not dest.is_file() or dest.is_symlink() or dest.read_bytes() != expected:
             rebuild = True
         if str(dest) in previous and dest.is_file() and not dest.is_symlink():
             if snapshot(dest) != previous[str(dest)][1]:
@@ -231,6 +233,28 @@ def install(stage, updating, pixman, tty):
                 hashes[name] = key
     fresh = not updating and not managed and not legacy.exists() and not (ROOT / "settings.ini").exists()
     files = prepare(stage, pixman, tty)
+    if updating and not managed:
+        rebuild = True
+        subprocess.run(["make", "-s", "-B", "-C", stage / ".config/labwc/src"], check=True)
+        for name in ("labwc-shell", "labwc-settings", "labwc-msg"):
+            files[ROOT / "bin" / name] = stage / ".config/labwc/bin" / name
+        current = {}
+        for source in Path("config").rglob("*"):
+            if source.is_file():
+                target = CFG / source.relative_to("config")
+                current[str(target)] = snapshot(target)
+        for source in Path("src").iterdir():
+            if source.is_file() and source.suffix in (".c", ".h"):
+                current[str(ROOT / "src" / source.name)] = snapshot(ROOT / "src" / source.name)
+        legacy = STATE / "installed.sha"
+        if legacy.exists():
+            for line in legacy.read_text().splitlines():
+                if "  " in line:
+                    key, name = line.split("  ", 1)
+                    current[str(Path(name))] = key
+        for path, value in current.items():
+            if value is not None and path not in managed:
+                managed[path] = [value, value]
     if fresh:
         (stage / "welcome-pending").touch()
         files[STATE / "welcome-pending"] = stage / "welcome-pending"
@@ -278,7 +302,9 @@ def install(stage, updating, pixman, tty):
             if str(ROOT / "rc.xml") in changes:
                 subprocess.run(["labwc", "--reconfigure"], check=False)
             if str(ROOT / "bin/labwc-shell") in changes and os.getenv("XDG_RUNTIME_DIR"):
-                subprocess.run([ROOT / "bin/labwc-msg", "reload-shell"], check=False)
+                result = subprocess.run([ROOT / "bin/labwc-msg", "reload-shell"], check=False)
+                if result.returncode:
+                    print("The shell did not reload. Sign out and back in to use the update.")
     print(f"Installed {len(changes)} file changes. Recovery data: {STATE}")
 
 
