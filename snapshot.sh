@@ -54,5 +54,5 @@ for v in 3 4; do
   { echo '[Settings]'; echo 'gtk-application-prefer-dark-theme=true'; echo "gtk-icon-theme-name=Papirus-Dark"
     [ -n "$cur" ] && echo "gtk-cursor-theme-name=$cur"; echo 'gtk-font-name=Noto Sans 10'; } > config/gtk-$v.0/settings.ini
 done
-date "+%Y-%m-%d %H:%M (sin git)" > VERSION
+cp RELEASE VERSION
 echo "Escritorio copiado a $(pwd)"

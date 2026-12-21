@@ -209,8 +209,11 @@ def prepare(stage, pixman, tty):
         head = subprocess.check_output(["git", "rev-parse", "HEAD"])
         (stage / "installed").write_bytes(head)
         files[STATE / "installed"] = stage / "installed"
-        (stage / "VERSION").write_bytes(subprocess.check_output(["git", "log", "-1", "--format=%cs (%h)"]))
+        release = Path("RELEASE").read_text().strip()
+        (stage / "VERSION").write_text(f"{release} ({head.decode().strip()[:7]})\n")
         files[ROOT / "VERSION"] = stage / "VERSION"
+    elif Path("RELEASE").is_file():
+        files[ROOT / "VERSION"] = Path("RELEASE")
     elif Path("VERSION").is_file():
         files[ROOT / "VERSION"] = Path("VERSION")
     return files

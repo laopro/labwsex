@@ -1,0 +1,23 @@
+# Changelog
+
+## 0.1.0-dev · Unreleased
+
+This is the first numbered development build. Existing installations may show a date and commit instead.
+
+### Desktop
+- Choose applications to launch when signing in to labwc. Graphical polkit prompts are optional.
+- Open printer management and local CUPS from Settings. Open a sign-in page on networks that NetworkManager identifies as captive or limited.
+- Mute the default microphone or speakers. Change desktop and Settings text sizes independently. Display scales include 250% and 300%.
+- Keep internal filesystems manual. Only eligible removable volumes are automatically mounted.
+- Reuse search scores, index cached icons and read small previews of pinned clipboard text.
+
+### Maintenance
+- Reject malformed tray images and oversized notifications. Handle PAM prompts according to their type and clear discarded password bytes.
+- Keep the installer out of the system's disk authorization policy. Previously installed policies are unchanged.
+- Run `labwsex diagnose` for a local text report. No background collector or automatic upload.
+- Add an Arch Linux CI job and a startup selection test.
+
+### Migration
+If you edited `~/.config/labwc/autostart`, review `autostart.labwc-new` after updating.
+The optional startup list needs the new launch hook at the next sign-in. Any previous system rule
+at `/etc/polkit-1/rules.d/50-udisks-mount.rules` remains under administrator control.

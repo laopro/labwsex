@@ -1,9 +1,9 @@
 # labwsex
 
 A Windows 10-style desktop on top of **labwc** (Wayland), made for low-end computers.
-At idle the whole desktop (compositor + taskbar + notifications) uses about **120 MB** of RAM and
-the taskbar barely touches the CPU (about 0.07 % on average). Everything else (menus, panels, previews,
-screenshots) only exists while it is open.
+The taskbar, desktop, notifications and lock screen share a C program. Settings runs on demand.
+See the [changelog](CHANGELOG.md) and the measurement procedure below. Memory varies with
+the compositor, wallpaper, display resolution and open applications.
 
 ![Settings](docs/settings.png)
 
@@ -32,6 +32,7 @@ log in on tty1. You can delete the cloned folder afterwards.
 labwsex update     # downloads what's new and applies it right away; your settings, wallpaper and keyboard stay
 labwsex check      # only tells you if there is something new
 labwsex version
+labwsex diagnose   # local status report, no upload
 labwsex rollback   # restore desktop files from the last deployment
 ```
 
@@ -78,12 +79,22 @@ installation manifest. Without a manifest, removal stops before touching your de
 | Start menu | Search as you type (most used apps first), smooth scrolling with touchpad momentum, right click with the app's own actions (e.g. Sober's settings), pin to Start/taskbar, uninstall for Flatpak apps |
 | Desktop | Icons for your Desktop folder and the Recycle Bin: drag, rubber-band select, rename (F2), Delete to the Recycle Bin and Ctrl+Z to bring it back, copy/cut/paste, type a letter to jump to an icon, Properties (with Thunar) |
 | Alt+Tab | Horizontal boxes with a preview of each window, its icon and name |
-| Drives | Automatic mounting of USB drives and partitions; Windows partitions with fast startup open read-only |
+| Drives | Automatic mounting of eligible removable drives. Open internal volumes manually in Files |
 | Clipboard | Win+V history like Windows 10: cards with text or images, "..." menu to pin or delete, Clear all, automatic paste |
 | Screenshots | Win+Shift+S (area, window or full screen, like Windows 10) and Print Screen, to the clipboard and Pictures/Screenshots |
 | Power | Screen off after 5 min on battery (10 plugged in), suspend after 15 (30), battery saver at 20 %, lock after 10 min, low/critical battery warnings |
 | Look | Windows 10 dark style with your accent color; GTK and Qt apps get Windows-like title bar buttons and follow the accent color |
 | Other | Volume/brightness OSD, Win+P for a projector or second screen, screen recording (OBS) |
+
+## Everyday tasks
+
+- **Startup apps** lets you add installed applications for the next labwc sign-in. Use Remove to stop launching them. Graphical authentication is off by default. Enable it only if you need an installed polkit agent and your session does not already run one.
+- **Printers** opens the local CUPS web interface or system-config-printer when available. The installer does not start a print service.
+- **Network** shows a browser button if NetworkManager reports captive or limited access. The button opens an HTTP page so the network can redirect you. No sign-in page is opened automatically.
+- **Sound** lets you select a default device, change volume or mute a microphone. **Keyboard & mouse** manages up to four layouts and their variants. Use **Default apps** to choose file handlers.
+- **Display** adjusts the desktop and Settings text independently. Reopen Settings after changing its text size. Try a resolution or scale and confirm before the countdown ends.
+
+![Startup apps in the virtual test session](docs/startup.png)
 
 ## Desktop preferences
 
@@ -146,6 +157,7 @@ the build to keep generated protocol files out of the source tree.
 work=$(mktemp -d)
 cp -r src "$work/"
 make -C "$work/src"
+python3 tests/startup.py "$work/bin/labwc-settings"
 python3 tests/files.py "$work/bin/labwc-settings"
 dbus-run-session -- python3 tests/session.py "$work/bin"
 python3 tests/packages.py

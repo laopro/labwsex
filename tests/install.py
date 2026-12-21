@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     work.mkdir()
     for name in ["config", "themes", "applications", "bin", "src", "system"]:
         shutil.copytree(name, work/name)
-    for name in ["install.sh","uninstall.sh"]:
+    for name in ["install.sh","uninstall.sh","RELEASE"]:
         shutil.copy(name, work/name)
     def run(script="install.sh", *args, success=True):
         out = subprocess.run(["sh", script, "--no-packages", "--no-system", *args], cwd=work, env=env)
@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     original = root/"files"
     original.write_text("old\n")
     run()
+    assert (root/"VERSION").read_bytes() == (work/"RELEASE").read_bytes()
     before = original.read_bytes()
     assert before != b"old\n"
     assert (root/"bin/labwc-shell").is_file()

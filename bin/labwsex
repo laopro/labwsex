@@ -3,6 +3,7 @@
 # labwsex version    Show installed version
 # labwsex check      Check for updates
 # labwsex rollback   Restore the previous desktop files
+# labwsex diagnose   Print a local report without network access
 set -eu
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}
 CFG=${XDG_CONFIG_HOME:-$HOME/.config}
@@ -15,7 +16,30 @@ need_repo() {
   echo "  git clone $URL && sh labwsex/install.sh"
   exit 1
 }
+diagnose() {
+  echo "labwsex $(ver)"
+  printf 'Architecture: %s\n' "$(uname -m)"
+  if [ -n "${WAYLAND_DISPLAY:-}" ]; then echo 'Wayland display: configured'; else echo 'Wayland display: unset'; fi
+  for name in labwc-shell labwc-settings labwc-msg; do
+    if [ -x "$CFG/labwc/bin/$name" ]; then state=installed; else state=missing; fi
+    printf '%s: %s\n' "$name" "$state"
+  done
+  for cmd in labwc foot swaylock gio wlr-randr nmcli bluetoothctl pactl cliphist grim wtype lpstat; do
+    if command -v "$cmd" >/dev/null; then state=available; else state=missing; fi
+    printf '%s: %s\n' "$cmd" "$state"
+  done
+  if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -p "$XDG_RUNTIME_DIR/labwc-shell.fifo" ]; then
+    echo 'Shell control pipe: present'
+  else echo 'Shell control pipe: absent'; fi
+  for process in labwc labwc-shell; do
+    for pid in $(pgrep -u "$(id -u)" -x "$process" 2>/dev/null || true); do
+      pss=$(awk '/^Pss:/{print $2 " KiB"}' "/proc/$pid/smaps_rollup" 2>/dev/null || true)
+      printf '%s PSS: %s\n' "$process" "${pss:-unavailable}"
+    done
+  done
+}
 case ${1:-help} in
+  diagnose) diagnose ;;
   rollback) exec python3 -I "$DATA/labwc-ligero/deploy.py" rollback ;;
   update|actualizar)
     need_repo
@@ -37,5 +61,5 @@ case ${1:-help} in
     if [ "$(cat "$DATA/labwc-ligero/installed" 2>/dev/null)" = "$(git -C "$R" rev-parse FETCH_HEAD)" ]; then echo "Up to date ($(ver))"
     else echo "Update available. Run: labwsex update"; fi ;;
   version|-v|--version) ver ;;
-  *) sed -n 2,5p "$0" | sed 's/^# \{0,1\}//' ;;
+  *) sed -n 2,6p "$0" | sed 's/^# \{0,1\}//' ;;
 esac

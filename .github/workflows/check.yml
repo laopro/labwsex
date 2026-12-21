@@ -1,0 +1,30 @@
+name: Desktop checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:base
+    steps:
+      - name: Install build and headless test dependencies
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git python gtk3 json-glib wayland fcft pixman systemd-libs libxkbcommon pam libjpeg-turbo labwc foot wlr-randr dbus noto-fonts procps-ng
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Compile and test without a physical display
+        run: |
+          useradd -m tester
+          cp -r src tests bin config system themes applications RELEASE install.sh uninstall.sh /home/tester/
+          chown -R tester:tester /home/tester
+          runuser -u tester -- sh -ec '
+            cd /home/tester
+            mkdir -p work && cp -r src work/src
+            make -j2 -C work/src
+            python tests/files.py work/bin/labwc-settings
+            python tests/startup.py work/bin/labwc-settings
+            python tests/packages.py
+            python tests/install.py
+            dbus-run-session -- python tests/session.py work/bin
+          '
