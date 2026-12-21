@@ -101,6 +101,7 @@ static pid_t lock_spawn(void) {
   return r;
 }
 static int sleep_fd = -1;
+static sd_event_source *sleep_timeout;
 static void lock(void) { lock_now(); }
 static void release_inhibitor(void);
 static void locked(int st, void *u);
@@ -273,22 +274,26 @@ static void take_inhibitor(void) {
   sd_bus_message_unref(r);
 }
 static void release_inhibitor(void) {
+  sleep_timeout = sd_event_source_disable_unref(sleep_timeout);
   if (sleep_fd >= 0) close(sleep_fd);
   sleep_fd = -1;
 }
 static void locked(int st, void *u) { release_inhibitor(); } /* swaylock -f sale cuando ya bloqueo */
 static int lock_timeout(sd_event_source *s, uint64_t t, void *u) {
-  sd_event_source_unref(s);
   release_inhibitor();
   return 0;
 }
 static int prepare_sleep(sd_bus_message *m, void *u, sd_bus_error *e) {
   int start = 0;
   sd_bus_message_read(m, "b", &start);
-  if (!start) { take_inhibitor(); return 0; }
+  if (!start) {
+    sleep_timeout = sd_event_source_disable_unref(sleep_timeout);
+    take_inhibitor();
+    return 0;
+  }
   if (proc_running("swaylock")) { release_inhibitor(); return 0; }
   lock_now(); /* suelta la espera al verse bloqueado (lock_locked) */
-  timer_after(3000, lock_timeout, NULL);
+  if (sleep_fd >= 0 && !sleep_timeout) sleep_timeout = timer_after(3000, lock_timeout, NULL);
   return 0;
 }
 static int lock_signal(sd_bus_message *m, void *u, sd_bus_error *e) {

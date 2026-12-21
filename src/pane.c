@@ -1508,7 +1508,10 @@ static int want_h(void) {
   int h = content_h();
   if (P.kind == PANE_NOTIF) h = MAX(h, 160); /* del tamano de lo que hay, no de toda la pantalla */
   if (P.kind == PANE_NET || (P.kind == PANE_BT && bt_shown_on)) h = MAX(h, 300); /* la lista llega despues; apagado no hay lista */
-  return MIN(h, MAXH);
+  int limit = MAXH;
+  if (P.bar && P.bar->out && P.bar->out->wall.h > BAR_H + 16)
+    limit = MIN(limit, P.bar->out->wall.h - BAR_H - 8);
+  return MIN(h, limit);
 }
 static void place_popup(bool create) {
   int ax = P.bar->w - PW;

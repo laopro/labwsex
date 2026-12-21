@@ -202,7 +202,9 @@ static int changed(sd_bus_message *m, void *u, sd_bus_error *e) {
 
 /* ---------- quitar con seguridad ---------- */
 static int powered(sd_bus_message *m, void *u, sd_bus_error *e) {
-  notify_local("drive-removable-media", "Safe to remove", u);
+  const sd_bus_error *err = sd_bus_message_get_error(m);
+  if (err) notify_local("dialog-warning", "Could not power off drive", err->message ? err->message : u);
+  else notify_local("drive-removable-media", "Safe to remove", u);
   free(u);
   return 0;
 }
@@ -214,9 +216,11 @@ static int unmounted(sd_bus_message *m, void *u, sd_bus_error *e) {
     sd_bus_message *call = NULL;
     if (sd_bus_message_new_method_call(G.sys, &call, UD, j->drive, UD ".Drive", "PowerOff") >= 0) {
       sd_bus_message_append(call, "a{sv}", 0);
-      sd_bus_call_async(G.sys, NULL, call, powered, strdup(j->name), 30 * 1000000ULL);
+      if (sd_bus_call_async(G.sys, NULL, call, powered, j->name, 30 * 1000000ULL) >= 0)
+        j->name = NULL;
       sd_bus_message_unref(call);
     }
+    if (j->name) notify_local("dialog-warning", "Could not power off drive", j->name);
   } else
     notify_local("drive-removable-media", "Can't remove yet",
                  err->message && strstr(err->message, "busy") ? "A program is still using it. Close it and try again." : err->message ? err->message : "");
@@ -244,9 +248,12 @@ static void drive_action(int id, void *data) {
   sd_bus_message *call = NULL;
   if (sd_bus_message_new_method_call(G.sys, &call, UD, d->obj, UD ".Filesystem", "Unmount") >= 0) {
     sd_bus_message_append(call, "a{sv}", 0);
-    sd_bus_call_async(G.sys, NULL, call, unmounted, j, 60 * 1000000ULL);
+    int ret = sd_bus_call_async(G.sys, NULL, call, unmounted, j, 60 * 1000000ULL);
     sd_bus_message_unref(call);
+    if (ret >= 0) return;
   }
+  notify_local("dialog-warning", "Could not unmount drive", j->name);
+  free(j->name); free(j->drive); free(j);
 }
 void mount_menu(Surf *bar, int ax, int aw) {
   Snap *s = calloc(1, sizeof *s);

@@ -21,7 +21,14 @@ sed -i "s|$cfg|$T/home/.config/labwc|g; s|^XDG_CONFIG_HOME=.*|XDG_CONFIG_HOME=$T
   "$T/home/.config/labwc/rc.xml" "$T/home/.config/labwc/environment" 2>/dev/null
 printf '%s\n' "$T/home/.config/labwc/bin/labwc-shell >/dev/null 2>&1 &" > "$T/home/.config/labwc/autostart"
 export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_RUNTIME_DIR="$T/rt" XDG_CACHE_HOME="$T/home/.cache"
-unset WAYLAND_DISPLAY DISPLAY
+export XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
+export DBUS_SYSTEM_BUS_ADDRESS="unix:path=$T/no-system-bus"
+unset WAYLAND_DISPLAY DISPLAY LABWC_PID
+if [ "${STRESS:-0}" -gt 0 ]; then
+  mkdir -p "$HOME/Desktop"
+  for i in $(seq 60); do printf 'invalid image' > "$HOME/Desktop/test $i.png"; done
+  printf '[bar]\nheight=invalid\nwindow_thumbnails=false\n[desktop]\nshow_icons=true\n' > "$XDG_CONFIG_HOME/labwc/settings.ini"
+fi
 t0=$(date +%s%N)
 WLR_BACKENDS=headless WLR_RENDERER=pixman labwc -C "$T/home/.config/labwc" >"$T/labwc.log" 2>&1 &
 LPID=$!
@@ -61,6 +68,9 @@ shell_pss=$(pss "$W")
 watch_pss=0
 [ -z "$V" ] || watch_pss=$(pss "$V")
 labwc_pss=$(pss "$LPID" 2>/dev/null)
+if [ -z "$labwc_pss" ] && [ -x /usr/local/sbin/labwc-pss ]; then
+  labwc_pss=$(sudo -n /usr/local/sbin/labwc-pss 2>/dev/null | awk -v pid="$LPID" '$3 == pid && $4 == "PSS" {print $5}')
+fi
 if [ -z "$shell_pss" ] || [ -z "$watch_pss" ]; then
   echo "No se pudo medir la memoria de la sesión de prueba" >&2
   exit 1
@@ -83,6 +93,20 @@ peak() { # orden del fifo -> pico de memoria y lo que queda 5 s despues de cerra
   echo close > "$T/rt/labwc-shell.fifo"; sleep 5
   printf '%-14s antes %6s kB  abierto %6s kB  pico RSS %6s kB  despues %6s kB\n' "$1" "$b" "$o" "$h" "$(pss $W)"
 }
+if [ "${STRESS:-0}" -gt 0 ]; then
+  for i in $(seq "$STRESS"); do
+    for command in menu clip "pane cal" "pane notif"; do
+      for action in "$command" close; do
+        kill -0 "$W" 2>/dev/null || { echo "Worker failed during $command" >&2; exit 1; }
+        timeout 2 sh -c 'echo "$1" > "$2"' sh "$action" "$T/rt/labwc-shell.fifo" || exit 1
+        sleep 0.1
+      done
+    done
+  done
+  sleep 4
+  kill -0 "$W" || exit 1
+  echo "Stress cycles $STRESS, worker PSS $(pss "$W") kB"
+fi
 peak menu
 peak clip
 peak shutdown
