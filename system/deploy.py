@@ -124,14 +124,19 @@ def prepare(stage, pixman, tty):
             rebuild = True
         if str(dest) in previous and dest.is_file() and not dest.is_symlink():
             if snapshot(dest) != previous[str(dest)][1]:
-                raise ValueError(f"Local source edit at {dest}. Back it up and merge before updating.")
+                print(f"Replacing local source edit: {dest} (previous copy kept in recovery data)")
     names = ("labwc-shell", "labwc-settings", "labwc-msg")
     for name in names:
         path = ROOT / "bin" / name
         if not os.access(path, os.X_OK) or str(path) not in previous:
             rebuild = True
         elif snapshot(path) != previous[str(path)][1]:
-            raise ValueError(f"Local binary changed at {path}. Merge your build before updating.")
+            rebuild = True  # rebuilt by hand or by an older update: build again from this version
+    # the binaries must always come from these sources: rebuild whenever the sources changed
+    built = digest(b"".join(p.relative_to(desktop).as_posix().encode() + b"\0" + p.read_bytes() for p in sorted(sources)))
+    stamp = STATE / "built-from"
+    if not stamp.is_file() or stamp.read_text().strip() != built:
+        rebuild = True
     if rebuild:
         subprocess.run(["make", "-s", "-B", "-C", desktop / "src"], check=True)
     else:
@@ -139,6 +144,8 @@ def prepare(stage, pixman, tty):
         for name in names:
             shutil.copy2(ROOT / "bin" / name, desktop / "bin" / name)
     files = {ROOT / p.relative_to(desktop): p for p in sources}
+    (stage / "built-from").write_text(built + "\n")
+    files[stamp] = stage / "built-from"
     for name in names:
         binary = desktop / "bin" / name
         if not os.access(binary, os.X_OK):
@@ -219,6 +226,44 @@ def prepare(stage, pixman, tty):
     elif Path("VERSION").is_file():
         files[ROOT / "VERSION"] = Path("VERSION")
     return files
+
+
+def shell_outdated():
+    """True if a running labwc-shell of this user is not the installed binary (e.g. an earlier update did not reload it)."""
+    installed = ROOT / "bin/labwc-shell"
+    for pid in Path("/proc").iterdir():
+        try:
+            if not pid.name.isdigit() or pid.stat().st_uid != os.getuid() or (pid / "comm").read_text().strip() != "labwc-shell":
+                continue
+            exe = os.readlink(pid / "exe")
+            if Path(exe.removesuffix(" (deleted)")) != installed:
+                continue  # another session or a test copy: not ours
+            if exe.endswith(" (deleted)") or (pid / "exe").read_bytes() != installed.read_bytes():
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def restart_old_shell():
+    """Shells from before "reload-shell" existed ignore it: stop them and start the installed one."""
+    import signal
+    import time
+    for _ in range(20):
+        time.sleep(0.2)
+        if not shell_outdated():
+            return
+    for pid in Path("/proc").iterdir():
+        try:
+            if pid.name.isdigit() and pid.stat().st_uid == os.getuid() and (pid / "comm").read_text().strip() == "labwc-shell" \
+                    and Path(os.readlink(pid / "exe").removesuffix(" (deleted)")) == ROOT / "bin/labwc-shell":
+                os.kill(int(pid.name), signal.SIGTERM)
+        except OSError:
+            continue
+    time.sleep(0.5)
+    subprocess.Popen([ROOT / "bin/labwc-shell"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+    print("Restarted the taskbar with the new version.")
 
 
 def install(stage, updating, pixman, tty):
@@ -311,13 +356,12 @@ def install(stage, updating, pixman, tty):
     if changes or managed != load(MANIFEST):  # also when only the record changed (adopting an old install)
         changes[str(MANIFEST)] = [snapshot(MANIFEST), snapshot(manifest)]
         transaction(changes)
-        if updating and os.getenv("WAYLAND_DISPLAY") and os.getenv("LABWC_PID"):
-            if str(ROOT / "rc.xml") in changes:
-                subprocess.run(["labwc", "--reconfigure"], check=False)
-            if str(ROOT / "bin/labwc-shell") in changes and os.getenv("XDG_RUNTIME_DIR"):
-                result = subprocess.run([ROOT / "bin/labwc-msg", "reload-shell"], check=False)
-                if result.returncode:
-                    print("The shell did not reload. Sign out and back in to use the update.")
+    if updating and os.getenv("WAYLAND_DISPLAY"):
+        if str(ROOT / "rc.xml") in changes:
+            subprocess.run(["labwc", "--reconfigure"], check=False)
+        if os.getenv("XDG_RUNTIME_DIR") and (str(ROOT / "bin/labwc-shell") in changes or shell_outdated()):
+            subprocess.run([ROOT / "bin/labwc-msg", "reload-shell"], check=False)
+            restart_old_shell()
     print(f"Installed {len(changes)} file changes. Recovery data: {STATE}")
 
 
