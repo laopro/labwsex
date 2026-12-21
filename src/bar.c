@@ -1376,7 +1376,7 @@ static void swap_field(char *list, int i, char *out, size_t n) { /* "a,b,c": el 
   for (int j = 0; j < k; j++) { if (j) strncat(out, ",", n - strlen(out) - 1); strncat(out, f[j], n - strlen(out) - 1); }
   free(c);
 }
-static void layout_pick(int i) {
+void layout_pick(int i) {
   if (i <= 0 || i >= nlayouts || !strcmp(layout_s, layouts[i])) {
     if (i == 0 && strcmp(layout_s, layouts[0])) { const char *v[] = {"labwc", "--reconfigure", NULL}; spawn(v, -1); bar_layout_changed(); }
     return;
@@ -1417,25 +1417,11 @@ void bar_layout_next(void) {
   layout_pick((c + 1) % nlayouts);
   timer_after(800, layout_later, NULL); /* labwc tarda en recargar: volver a mirar */
 }
-static void layout_act(int id, void *u) { if (id == 100) open_settings("Keyboard & mouse"); else layout_pick(id - 1); }
-static void layout_menu(Surf *bar, int x, int w) { /* clic en el idioma: la lista de teclados, como Windows 10 */
+const char *layout_code(int i) { return i >= 0 && i < nlayouts ? layouts[i] : NULL; }
+static void layout_menu(Surf *bar, int x, int w) {
   layouts_load();
   refresh_layout();
-  if (nlayouts < 2) return;
-  MItem *it = calloc(nlayouts + 3, sizeof *it);
-  int n = 0;
-  static const char *const NM[][2] = {{"US", "English (US)"}, {"GB", "English (UK)"}, {"ES", "Spanish"}, {"LA", "Spanish (Latin America)"},
-    {"FR", "French"}, {"DE", "German"}, {"IT", "Italian"}, {"PT", "Portuguese"}, {"BR", "Portuguese (Brazil)"}, {"RU", "Russian"}};
-  for (int i = 0; i < nlayouts; i++) {
-    char l[64];
-    const char *nm = layouts[i];
-    for (size_t j = 0; j < sizeof NM / sizeof *NM; j++) if (!strcmp(NM[j][0], layouts[i])) nm = NM[j][1];
-    snprintf(l, sizeof l, "%s    %s", layouts[i], nm);
-    it[n++] = (MItem){strdup(l), i + 1, true, false, true, !strcmp(layout_s, layouts[i])};
-  }
-  it[n++] = MSEP;
-  it[n++] = MI("Keyboard preferences", 100);
-  menu_show(bar, x, w, it, n, layout_act, NULL, NULL);
+  if (nlayouts > 1) pane_toggle(PANE_LANG, bar, x, w);
 }
 /* ---------- recordar Wi-Fi, Bluetooth e idioma del teclado entre sesiones (~/.config/labwc/state) ---------- */
 #define NMS "org.freedesktop.NetworkManager"
@@ -1719,7 +1705,7 @@ static bool hot(BarData *b, int kind, int idx) { return b->hk == kind && b->hi =
 static bool shown(int kind) {
   int p = pane_kind();
   return p && ((kind == K_NET && p == PANE_NET) || (kind == K_BT && p == PANE_BT) || (kind == K_VOL && p == PANE_VOL) ||
-               (kind == K_BAT && p == PANE_BAT) || (kind == K_NOTIF && p == PANE_NOTIF) || (kind == K_CLOCK && p == PANE_CAL));
+               (kind == K_BAT && p == PANE_BAT) || (kind == K_NOTIF && p == PANE_NOTIF) || (kind == K_LAYOUT && p == PANE_LANG) || (kind == K_CLOCK && p == PANE_CAL));
 }
 static int text_mod(Ctx *c, BarData *b, int right, int pad, const char *s, int kind, uint32_t bg) {
   int w = text_width(c, F_NORMAL, s) + 2 * pad, x = right - w;
@@ -2374,10 +2360,10 @@ void bar_key(const char *what) {
     else activate(w);
     return;
   }
-  static const char *names[] = {"bat", "net", "bt", "vol", "notif", "cal", "proj"};
-  static const int kinds[] = {K_BAT, K_NET, K_BT, K_VOL, K_NOTIF, K_CLOCK, -1}, panes[] = {PANE_BAT, PANE_NET, PANE_BT, PANE_VOL, PANE_NOTIF, PANE_CAL, PANE_PROJ};
+  static const char *names[] = {"bat", "net", "bt", "vol", "notif", "cal", "proj", "lang"};
+  static const int kinds[] = {K_BAT, K_NET, K_BT, K_VOL, K_NOTIF, K_CLOCK, -1, K_LAYOUT}, panes[] = {PANE_BAT, PANE_NET, PANE_BT, PANE_VOL, PANE_NOTIF, PANE_CAL, PANE_PROJ, PANE_LANG};
   BarData *b = out->bar.data;
-  for (int i = 0; i < 7; i++) {
+  for (int i = 0; i < (int)(sizeof panes / sizeof *panes); i++) {
     if (strcmp(what + 5, names[i])) continue;
     int x = out->bar.w - 40, w = 40; /* si el boton esta oculto, se abre a la derecha */
     for (int k = 0; b && k < b->n; k++) if (b->hit[k].kind == kinds[i]) { x = b->hit[k].x; w = b->hit[k].w; }

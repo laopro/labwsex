@@ -139,6 +139,7 @@ void wait_child(pid_t pid, void (*fn)(int, void *), void *data) { if (pid > 0) c
 
 typedef struct {
   CaptureFn fn;
+  BinaryFn binary;
   void *data;
   char *out;
   size_t n;
@@ -147,7 +148,7 @@ static int cap_read(sd_event_source *s, int fd, uint32_t ev, void *u) {
   Cap *c = u;
   char b[4096];
   ssize_t k = read(fd, b, sizeof b);
-  if (k > 0 && c->n < (1 << 20)) {
+  if (k > 0 && c->n + k <= (c->binary ? 8u << 20 : 1u << 20)) {
     c->out = realloc(c->out, c->n + k + 1);
     memcpy(c->out + c->n, b, k);
     c->n += k;
@@ -155,15 +156,17 @@ static int cap_read(sd_event_source *s, int fd, uint32_t ev, void *u) {
     return 0;
   }
   if (k < 0 && errno == EAGAIN) return 0;
-  c->fn(c->out ? c->out : "", 0, c->data);
+  if (c->binary) c->binary(c->out, k == 0 ? c->n : 0, c->data);
+  else c->fn(c->out ? c->out : "", 0, c->data);
   free(c->out); free(c);
   sd_event_source_disable_unref(s);
   close(fd);
   return 0;
 }
-void capture(const char *const argv[], CaptureFn fn, void *data) {
+static void capture_start(const char *const argv[], CaptureFn fn, BinaryFn binary, void *data) {
   int p[2];
-  if (pipe2(p, O_CLOEXEC | O_NONBLOCK)) { fn("", -1, data); return; }
+  if (pipe2(p, O_CLOEXEC)) goto fail;
+  if (fcntl(p[0], F_SETFL, O_NONBLOCK) < 0) { close(p[0]); close(p[1]); goto fail; }
   posix_spawnattr_t a;
   posix_spawn_file_actions_t fa;
   sigset_t none;
@@ -180,10 +183,21 @@ void capture(const char *const argv[], CaptureFn fn, void *data) {
   posix_spawn_file_actions_destroy(&fa);
   posix_spawnattr_destroy(&a);
   close(p[1]);
-  if (r) { close(p[0]); fn("", -1, data); return; }
+  if (r) { close(p[0]); goto fail; }
   Cap *c = calloc(1, sizeof *c);
-  c->fn = fn; c->data = data;
-  sd_event_add_io(G.ev, NULL, p[0], EPOLLIN, cap_read, c);
+  c->fn = fn; c->data = data; c->binary = binary;
+  if (sd_event_add_io(G.ev, NULL, p[0], EPOLLIN, cap_read, c) >= 0) return;
+  free(c);
+  close(p[0]);
+fail:
+  if (binary) binary(NULL, 0, data);
+  else fn("", -1, data);
+}
+void capture(const char *const argv[], CaptureFn fn, void *data) {
+  capture_start(argv, fn, NULL, data);
+}
+void capture_binary(const char *const argv[], BinaryFn fn, void *data) {
+  capture_start(argv, NULL, fn, data);
 }
 void panel(const char *what) { shell_command(what); }
 
@@ -985,6 +999,7 @@ static void supervise(const char *program) {
 }
 
 int main(int argc, char **argv) {
+  if (argc == 5 && !strcmp(argv[1], "--clip-thumbnail")) return clip_worker(argv[2], argv[3], atoi(argv[4]));
   supervise(argv[0]);
   const char *h = getenv("HOME"), *rt = getenv("XDG_RUNTIME_DIR"), *c = getenv("XDG_CONFIG_HOME");
   G.home = strdup(h ? h : "/");

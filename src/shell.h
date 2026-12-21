@@ -196,6 +196,9 @@ pid_t spawn_sh(const char *cmd);
 pid_t spawn_out(const char *const argv[], int out_fd);
 void wait_child(pid_t pid, void (*fn)(int status, void *data), void *data);
 typedef void (*CaptureFn)(const char *out, int status, void *data);
+typedef void (*BinaryFn)(const void *buf, size_t size, void *data);
+void capture_binary(const char *const argv[], BinaryFn fn, void *data);
+int clip_worker(const char *kind, const char *id, int px);
 void capture(const char *const argv[], CaptureFn fn, void *data);
 bool proc_running(const char *comm);
 char *read_file(const char *path, size_t *len);
@@ -271,7 +274,9 @@ bool menu_is_open(void);
 void menu_key(uint32_t sym); /* flechas, Enter y Esc en los menus emergentes */ /* "task N" / "pane ..." */
 
 /* pane.c: paneles dentro de la barra (sin GTK) */
-enum { PANE_BAT = 1, PANE_NET, PANE_BT, PANE_VOL, PANE_NOTIF, PANE_CAL, PANE_PROJ };
+enum { PANE_BAT = 1, PANE_NET, PANE_BT, PANE_VOL, PANE_NOTIF, PANE_CAL, PANE_PROJ, PANE_LANG };
+const char *layout_code(int i);
+void layout_pick(int i);
 void pane_tick(void); /* el reloj cambio de minuto */
 void pane_key(uint32_t sym, const char *utf8);
 void kb_acquire(void);

@@ -70,11 +70,12 @@ int pane_kind(void) { return P.open ? P.kind : 0; }
 /* ---------- filas ---------- */
 static int row_h(int k) {
   switch (k) {
-  case R_TITLE: return P.kind == PANE_CAL ? 60 : 32;
+  case R_TITLE: return P.kind == PANE_CAL ? 60 : P.kind == PANE_PROJ ? 68 : 32;
   case R_TEXT: return 24;
   case R_LINK: return P.kind == PANE_CAL ? 30 : 24;
   case R_SLIDER: return 38;
-  case R_CHOICE: case R_ITEM: case R_HEAD: return 44;
+  case R_ITEM: return P.kind == PANE_PROJ ? 76 : P.kind == PANE_LANG ? 64 : 44;
+  case R_CHOICE: case R_HEAD: return 44;
   case R_TOGGLE: return 38;
   case R_BUTTON: case R_BTNS: return 40;
   case R_ENTRY: return 44;
@@ -310,14 +311,9 @@ void notif_clear_all(void) {
 }
 typedef struct { char path[128], name[96], icon[48]; bool paired, connected; int battery; } BtDev;
 #define NM "org.freedesktop.NetworkManager"
-static bool wifi_radio(void) { /* propiedad de NetworkManager: sin abrir nmcli */
-  int on = 0;
-  sd_bus_get_property_trivial(G.sys, NM, "/org/freedesktop/NetworkManager", NM, "WirelessEnabled", NULL, 'b', &on);
-  return on;
-}
 static void wifi_query(bool rescan_sync);
 static int wifi_set_done(sd_bus_message *m, void *u, sd_bus_error *e) {
-  if (P.open && P.kind == PANE_NET) { wifi_query(false); rebuild(); }
+  if (P.open && P.kind == PANE_NET) { wifi_query(true); rebuild(); }
   return 0;
 }
 
@@ -365,24 +361,47 @@ static char proj_mode[12]; /* el modo actual: pc, dup, ext, second, none; vacio 
 static const char *PROJ[][3] = {{"pc", "PC screen only", "@0"}, {"dup", "Duplicate", "@1"},
                                 {"ext", "Extend", "@2"}, {"second", "Second screen only", "@3"}};
 /* dibujo propio de cada modo (dos pantallas: llena = se usa, contorno = apagada); el tema de iconos no los tiene */
+static void language_rows(void) {
+  static const char *const names[][4] = {
+    {"US","ENG","English (United States)","US"}, {"GB","ENG","English (United Kingdom)","United Kingdom"},
+    {"LA","ESP","Spanish (Latin America)","Latin American"}, {"ES","ESP","Spanish (Spain)","Spanish"},
+    {"FR","FRA","French (France)","French"}, {"DE","DEU","German (Germany)","German"},
+    {"IT","ITA","Italian (Italy)","Italian"}, {"PT","POR","Portuguese (Portugal)","Portuguese"},
+    {"BR","POR","Portuguese (Brazil)","Brazilian"}, {"RU","РУС","Russian","Russian"}
+  };
+  for (int i = 0; layout_code(i); i++) {
+    const char *code = layout_code(i), *abbr = code, *name = code, *keyboard = code;
+    for (size_t j = 0; j < sizeof names / sizeof *names; j++)
+      if (!strcmp(code, names[j][0])) { abbr = names[j][1]; name = names[j][2]; keyboard = names[j][3]; break; }
+    Row *r = add(R_ITEM, i + 1, name, NULL);
+    snprintf(r->icon, sizeof r->icon, "%s", abbr);
+    snprintf(r->sub, sizeof r->sub, "%s keyboard", keyboard);
+    r->on = !strcmp(code, bar_layout_name());
+  }
+  add(R_SEP, 0, NULL, NULL);
+  add(R_LINK, 100, "Language preferences", NULL);
+}
 static void proj_glyph(Ctx *c, int x, int y, int mode, uint32_t col) {
   for (int i = 0; i < 2; i++) {
-    int sx = mode == 2 ? x + i * 10 : x + i * 11, sw = mode == 2 ? 10 : 9;
-    bool used = mode == 1 || mode == 2 || (mode == 0 ? i == 0 : i == 1);
-    if (used) fill(c, sx, y + 4, sw, 8, col);
-    else { fill(c, sx, y + 4, sw, 1, col); fill(c, sx, y + 11, sw, 1, col); fill(c, sx, y + 4, 1, 8, col); fill(c, sx + sw - 1, y + 4, 1, 8, col); }
-    if (mode != 2 || i == 0) fill(c, sx + sw / 2 - 1 + (mode == 2 ? 5 : 0), y + 13, 2, 2, col), fill(c, sx + sw / 2 - 3 + (mode == 2 ? 5 : 0), y + 15, 6, 1, col);
+    int sx = x + i * 23;
+    bool active = mode == 1 || mode == 2 || (mode == 0 ? !i : i);
+    fill(c, sx, y, 21, 16, col);
+    fill(c, sx + 2, y + 2, 17, 12, active ? C_ACCENT : C_BG);
+    fill(c, sx + 9, y + 16, 3, 3, col);
+    fill(c, sx + 5, y + 19, 11, 1, col);
+    if (active) text_draw(c, F_NORMAL, sx + 7, y, 16, 0, C_WHITE, mode == 1 || !i ? "1" : "2");
   }
 }
 static void proj_rows(void) {
-  add(R_TITLE, 0, "Project", NULL);
-  if (!strcmp(proj_mode, "none")) add(R_TEXT, 0, "Only one screen is connected", NULL);
+  add(R_TITLE, 0, "PROJECT", NULL);
+  bool single = !strcmp(proj_mode, "none");
   for (int i = 0; i < 4; i++) {
     Row *r = add(R_ITEM, 1 + i, PROJ[i][1], NULL);
-    snprintf(r->icon, sizeof r->icon, "%s", PROJ[i][2]);
-    r->on = !strcmp(proj_mode, PROJ[i][0]);
-    r->off = !strcmp(proj_mode, "none");
+    r->on = single ? i == 0 : !strcmp(proj_mode, PROJ[i][0]);
+    r->off = single || !proj_mode[0];
   }
+  if (single) add(R_TEXT, 0, "Only one screen is connected", NULL);
+  add(R_LINK, 10, "Display settings", NULL);
 }
 static void proj_got(const char *out, int status, void *data) {
   snprintf(proj_mode, sizeof proj_mode, "%.*s", (int)strcspn(out ? out : "", "\n"), out ? out : "");
@@ -396,7 +415,8 @@ static void proj_query(void) {
   free(p);
 }
 static void proj_act(Row *r, int part) {
-  if (r->id < 1 || r->id > 4 || !strcmp(proj_mode, "none")) return;
+  if (r->id == 10) { pane_close(); open_settings("Display"); return; }
+  if (r->off || r->id < 1 || r->id > 4 || !strcmp(proj_mode, "none")) return;
   char *p = path_join(G.cfg, "project");
   const char *v[] = {p, PROJ[r->id - 1][0], NULL};
   spawn(v, -1);
@@ -548,9 +568,8 @@ static void notif_act(Row *r, int part) {
 
 /* ================= sonido ================= */
 typedef struct { char name[128], desc[96], port[64]; int vol; bool mute; } Dev;
-static int pactl_list(const char *what, Dev *d, int max) {
-  const char *a[] = {"env", "LC_ALL=C", "pactl", "list", what, NULL};
-  char *out = run_out(a);
+static int pactl_list(const char *text, Dev *d, int max) {
+  char *out = strdup(text);
   int n = -1;
   for (char *l = out ? strtok(out, "\n") : NULL; l; l = strtok(NULL, "\n")) {
     while (*l == ' ' || *l == '\t') l++;
@@ -569,11 +588,11 @@ static int pactl_list(const char *what, Dev *d, int max) {
   free(out);
   return n + 1;
 }
-static char *pactl_default(const char *what) {
-  const char *a[] = {"pactl", what, NULL};
-  char *o = run_out(a);
-  if (o) o[strcspn(o, "\n")] = 0;
-  return o;
+static char *pactl_default(const char *info, const char *key) {
+  const char *p = strstr(info, key);
+  if (!p) return NULL;
+  p += strlen(key);
+  return strndup(p, strcspn(p, "\n"));
 }
 /* Salidas fisicas de las tarjetas. Una tele por HDMI no aparece como "sink" hasta cambiar el perfil
  * de la tarjeta, asi que las que no estan en el perfil activo se ofrecen aparte (como en Windows). */
@@ -600,9 +619,8 @@ void bt_audio_use(const char *addr, CaptureFn done) {
   const char *a[] = {"sh", "-c", BT_AUDIO_SH, "sh", addr, NULL};
   capture(a, done, NULL);
 }
-static void read_cards(void) {
-  const char *a[] = {"env", "LC_ALL=C", "pactl", "list", "cards", NULL};
-  char *out = run_out(a), *sv = NULL, card[96] = "", active[96] = "";
+static void read_cards(const char *text) {
+  char *out = strdup(text), *sv = NULL, card[96] = "", active[96] = "";
   struct { char name[96]; int prio; bool ok; } pr[48];
   int npr = 0, sec = 0; /* 1 perfiles, 2 puertos */
   Out *o = NULL;
@@ -663,6 +681,35 @@ static const char *tv_of(const Dev *d) {
   return NULL;
 }
 /* cambia el perfil de la tarjeta y deja esa salida como predeterminada */
+/* Requests are independent. Drop late replies after closing or changing devices. */
+static uintptr_t audio_epoch;
+static char *audio_data[4];
+static int audio_level[3];
+static void audio_clear(void) {
+  audio_epoch += 4;
+  audio_level[1] = audio_level[2] = -1;
+  for (int i = 0; i < 4; i++) { free(audio_data[i]); audio_data[i] = NULL; }
+}
+static void audio_reply(const char *out, int st, void *token) {
+  uintptr_t id = (uintptr_t)token;
+  if (id / 4 != audio_epoch / 4 || !P.open || P.kind != PANE_VOL) return;
+  free(audio_data[id % 4]);
+  audio_data[id % 4] = strdup(out);
+  if (audio_data[0] && audio_data[1] && audio_data[2]) rebuild();
+}
+static void audio_request(int i) {
+  const char *types[] = {NULL, "sinks", "sources", "cards"};
+  const char *v[] = {"env", "LC_ALL=C", "pactl", i ? "list" : "info", types[i], NULL};
+  capture(v, audio_reply, (void *)(audio_epoch + i));
+}
+static void audio_refresh(void) {
+  audio_clear();
+  for (int i = 0; i < 3; i++) audio_request(i);
+}
+static void audio_changed(const char *out, int st, void *data) {
+  bar_refresh_volume();
+  if (P.open && P.kind == PANE_VOL) { audio_refresh(); rebuild(); }
+}
 static void use_output(const Out *o) {
   char sink[256], part[96];
   snprintf(part, sizeof part, "%.*s", (int)strcspn(o->profile + 7, "+"), o->profile + 7);
@@ -673,17 +720,25 @@ static void use_output(const Out *o) {
                      " pactl list short sinks | grep -qF \"$3\" && break; sleep 0.1; done\n"
                      "pactl set-default-sink \"$3\" && pactl set-sink-port \"$3\" \"$4\"",
                      "sh", o->card, o->profile, sink, o->port, NULL};
-  char *r = run_out(a);
-  free(r);
+  capture(a, audio_changed, NULL);
 }
 /* como Windows 10: el dispositivo arriba (clic: despliega la lista de salidas) y un solo deslizador */
 static void sound_rows(void) {
   Dev d[16];
-  int n = pactl_list("sinks", d, 16);
-  char *def = pactl_default("get-default-sink");
+  if (!audio_data[0] || !audio_data[1] || !audio_data[2]) {
+    add(R_TEXT, 0, "Loading audio devices…", NULL);
+    return;
+  }
+  int n = pactl_list(audio_data[1], d, 16);
+  char *def = pactl_default(audio_data[0], "Default Sink: ");
   /* "pactl list cards" es lo mas pesado: solo con la lista abierta o si el sonido va por HDMI (nombre de la tele) */
-  if (P.expand || (def && strstr(def, "hdmi"))) read_cards();
-  else nouts = nbts = 0;
+  nouts = nbts = 0;
+  if (P.expand || (def && strstr(def, "hdmi"))) {
+    if (!audio_data[3]) {
+      audio_data[3] = strdup("");
+      audio_request(3);
+    } else read_cards(audio_data[3]);
+  }
   int di = -1;
   for (int i = 0; i < n; i++) if (def && !strcmp(d[i].name, def)) di = i;
   free(def);
@@ -718,10 +773,11 @@ static void sound_rows(void) {
   Row *s = add(R_SLIDER, 1, NULL, NULL);
   s->val = di >= 0 ? d[di].vol : 0;
   s->muted = di >= 0 && d[di].mute;
+  if (audio_level[1] >= 0) { s->val = audio_level[1]; s->muted = false; }
   snprintf(s->icon, sizeof s->icon, "%s", s->muted ? "audio-volume-muted-symbolic" : "audio-volume-high-symbolic");
   /* microfono: igual, su dispositivo arriba (clic: lista) y su deslizador */
-  n = pactl_list("sources", d, 16);
-  def = pactl_default("get-default-source");
+  n = pactl_list(audio_data[2], d, 16);
+  def = pactl_default(audio_data[0], "Default Source: ");
   di = -1;
   for (int i = 0; i < n; i++) if (def && !strcmp(d[i].name, def)) di = i;
   free(def);
@@ -746,6 +802,7 @@ static void sound_rows(void) {
     Row *m = add(R_SLIDER, 2, NULL, NULL);
     m->val = d[di].vol;
     m->muted = d[di].mute;
+    if (audio_level[2] >= 0) { m->val = audio_level[2]; m->muted = false; }
     snprintf(m->icon, sizeof m->icon, "%s", m->muted ? "microphone-sensitivity-muted-symbolic" : "audio-input-microphone-symbolic");
   }
   if (P.status[0]) add(R_TEXT, 0, P.status, NULL);
@@ -779,12 +836,13 @@ static void vol_send(int id) {
   wait_child(p, vol_sent, (void *)(intptr_t)id);
 }
 static void sound_set(int id, int v) {
+  if (id == 1 || id == 2) audio_level[id] = v;
   vol_want[id] = v;
   if (!vol_busy[id]) vol_send(id);
 }
 static void mixer_closed(int st, void *u) {
   bar_refresh_volume();
-  if (P.open && P.kind == PANE_VOL) rebuild();
+  if (P.open && P.kind == PANE_VOL) { audio_refresh(); rebuild(); }
 }
 static void open_mixer(void) {
   const char *a[] = {"sh", "-c",
@@ -796,15 +854,12 @@ static void open_mixer(void) {
 }
 static void bt_audio_done(const char *out, int st, void *u) {
   bar_refresh_volume();
-  if (P.open && P.kind == PANE_VOL) { P.status[0] = 0; rebuild(); }
+  if (P.open && P.kind == PANE_VOL) { P.status[0] = 0; audio_refresh(); rebuild(); }
 }
 static void sound_act(Row *r, int part) {
   if ((r->id == 1 || r->id == 2) && part == 1) { /* icono: silenciar */
     const char *a[] = {"pactl", r->id == 1 ? "set-sink-mute" : "set-source-mute", r->id == 1 ? "@DEFAULT_SINK@" : "@DEFAULT_SOURCE@", "toggle", NULL};
-    char *o = run_out(a);
-    free(o);
-    bar_refresh_volume();
-    rebuild();
+    capture(a, audio_changed, NULL);
   } else if (r->id == 3) {
     open_mixer();
   } else if (r->id == 4 || r->id == 5) {
@@ -820,15 +875,10 @@ static void sound_act(Row *r, int part) {
     Out o = outs[r->id - 400];
     P.expand = false;
     use_output(&o);
-    bar_refresh_volume();
-    rebuild();
   } else if (r->id >= 200 && r->id < 400 && r->data[0]) {
     P.expand = P.expand_in = false;
     const char *a[] = {"pactl", r->id < 300 ? "set-default-sink" : "set-default-source", r->data, NULL};
-    char *o = run_out(a);
-    free(o);
-    bar_refresh_volume();
-    rebuild();
+    capture(a, audio_changed, NULL);
   }
 }
 
@@ -1034,95 +1084,81 @@ static bool wifi_on;
 static char *wifi_known;    /* "nmcli connection show": solo al desplegar una red (para Olvidar / reconectar) */
 static Net *wnets;          /* redes visibles, sin repetir, la conectada primero y luego por senal */
 static int nwnets;
-static char wdev[128];      /* dispositivo Wi-Fi */
-static sd_event_source *wscan;
-static void wifi_query(bool unused) {
-  wifi_on = wifi_radio();
-  free(wnets); wnets = NULL; nwnets = 0;
-  wdev[0] = 0;
-  sd_bus_message *m = NULL;
-  if (!wifi_on || sd_bus_call_method(G.sys, NM, "/org/freedesktop/NetworkManager", NM, "GetDevices", NULL, &m, "") < 0) return;
-  const char *dp;
-  sd_bus_message_enter_container(m, 'a', "o");
-  while (!wdev[0] && sd_bus_message_read(m, "o", &dp) > 0) {
-    uint32_t type = 0;
-    sd_bus_get_property_trivial(G.sys, NM, dp, NM ".Device", "DeviceType", NULL, 'u', &type);
-    if (type == 2) snprintf(wdev, sizeof wdev, "%s", dp); /* 2 = Wi-Fi */
-  }
-  sd_bus_message_unref(m);
-  m = NULL;
-  if (!wdev[0]) return;
-  char *active = NULL; /* es una ruta de objeto ("o"), no un texto: se lee aparte */
-  sd_bus_message *am = NULL;
-  const char *ao = NULL;
-  if (sd_bus_get_property(G.sys, NM, wdev, NM ".Device.Wireless", "ActiveAccessPoint", NULL, &am, "o") >= 0 && sd_bus_message_read(am, "o", &ao) > 0)
-    active = strdup(ao);
-  sd_bus_message_unref(am);
-  if (sd_bus_call_method(G.sys, NM, wdev, NM ".Device.Wireless", "GetAllAccessPoints", NULL, &m, "") < 0) { free(active); return; }
-  wnets = calloc(40, sizeof *wnets);
-  const char *ap;
-  sd_bus_message_enter_container(m, 'a', "o");
-  while (wnets && sd_bus_message_read(m, "o", &ap) > 0) {
-    sd_bus_message *r = NULL;
-    if (sd_bus_call_method(G.sys, NM, ap, "org.freedesktop.DBus.Properties", "GetAll", NULL, &r, "s", NM ".AccessPoint") < 0) continue;
-    char ssid[96] = "";
-    int strength = 0;
-    uint32_t fl = 0, wpa = 0, rsn = 0;
-    sd_bus_message_enter_container(r, 'a', "{sv}");
-    while (sd_bus_message_enter_container(r, 'e', "sv") > 0) {
-      const char *k;
-      sd_bus_message_read(r, "s", &k);
-      if (!strcmp(k, "Ssid")) {
-        const void *b; size_t n = 0;
-        sd_bus_message_enter_container(r, 'v', "ay");
-        if (sd_bus_message_read_array(r, 'y', &b, &n) >= 0) snprintf(ssid, sizeof ssid, "%.*s", (int)MIN(n, sizeof ssid - 1), (const char *)b);
-        sd_bus_message_exit_container(r);
-      } else if (!strcmp(k, "Strength")) { uint8_t y = 0; sd_bus_message_read(r, "v", "y", &y); strength = y; }
-      else if (!strcmp(k, "Flags")) sd_bus_message_read(r, "v", "u", &fl);
-      else if (!strcmp(k, "WpaFlags")) sd_bus_message_read(r, "v", "u", &wpa);
-      else if (!strcmp(k, "RsnFlags")) sd_bus_message_read(r, "v", "u", &rsn);
-      else sd_bus_message_skip(r, "v");
-      sd_bus_message_exit_container(r);
-    }
-    sd_bus_message_unref(r);
-    if (!ssid[0]) continue; /* red oculta */
-    bool use = active && !strcmp(active, ap);
+static uintptr_t wifi_epoch;
+static bool wifi_ready, wifi_available, wifi_rescan;
+static void wifi_scan(bool fresh);
+
+static void wifi_listed(const char *out, int status, void *token) {
+  if ((uintptr_t)token != wifi_epoch || !P.open || P.kind != PANE_NET) return;
+  char *copy = strdup(out), *p = copy, *line;
+  Net *next = calloc(40, sizeof *next);
+  if (!next || !copy) { free(next); free(copy); return; }
+  free(wnets);
+  wnets = next;
+  nwnets = 0;
+  while ((line = strsep(&p, "\n"))) {
+    /* SSID is last so even colons and backslashes in its name survive. */
+    char *used = strsep(&line, ":"), *signal = strsep(&line, ":"), *security = strsep(&line, ":");
+    if (!line || !*line || strlen(line) >= sizeof next->ssid) continue;
+    const char *ssid = line;
+    bool use = *used == '*';
+    int strength = atoi(signal);
     int j;
     for (j = 0; j < nwnets && strcmp(wnets[j].ssid, ssid); j++);
     if (j == nwnets) { if (nwnets == 40) continue; snprintf(wnets[nwnets++].ssid, sizeof wnets->ssid, "%s", ssid); }
     if (use || strength > wnets[j].signal) wnets[j].signal = strength;
     wnets[j].use |= use;
-    wnets[j].secured |= (fl & 1) || wpa || rsn;
+    wnets[j].secured |= *security && strcmp(security, "--");
   }
-  sd_bus_message_unref(m);
-  free(active);
+  free(copy);
   for (int i = 0; i < nwnets; i++) /* en uso primero, luego por senal */
     for (int j = i + 1; j < nwnets; j++)
       if (wnets[j].use > wnets[i].use || (wnets[j].use == wnets[i].use && wnets[j].signal > wnets[i].signal)) { Net t = wnets[i]; wnets[i] = wnets[j]; wnets[j] = t; }
+  rebuild();
+  if (wifi_rescan) { wifi_rescan = false; wifi_scan(true); }
+}
+static void wifi_scan(bool fresh) {
+  const char *v[] = {"env", "LC_ALL=C", "nmcli", "-t", "--escape", "no", "-f", "IN-USE,SIGNAL,SECURITY,SSID",
+                     "device", "wifi", "list", "--rescan", fresh ? "yes" : "no", NULL};
+  capture(v, wifi_listed, (void *)wifi_epoch);
+}
+static void wifi_saved(const char *out, int st, void *token) {
+  if ((uintptr_t)token != wifi_epoch || !P.open || P.kind != PANE_NET) return;
+  free(wifi_known);
+  wifi_known = strdup(out);
+  rebuild();
 }
 static bool is_known(const char *ssid) {
-  if (!wifi_known) {
-    const char *k[] = {"env", "LC_ALL=C", "nmcli", "--escape", "no", "-t", "-f", "TYPE,NAME", "connection", "show", NULL};
-    wifi_known = run_out(k);
-    if (!wifi_known) wifi_known = strdup("");
-  }
   char want[128];
   snprintf(want, sizeof want, "802-11-wireless:%s\n", ssid);
-  return strstr(wifi_known, want) != NULL;
+  return wifi_known && strstr(wifi_known, want);
 }
-/* busqueda nueva en segundo plano; la lista se vuelve a leer cuando NetworkManager ya tiene resultados */
-static int wifi_scanned(sd_event_source *s, uint64_t t, void *u) {
-  sd_event_source_unref(s);
-  wscan = NULL;
-  if (P.open && P.kind == PANE_NET) { wifi_query(false); rebuild(); }
-  return 0;
+static void wifi_state(const char *out, int st, void *token) {
+  if ((uintptr_t)token != wifi_epoch || !P.open || P.kind != PANE_NET) return;
+  wifi_ready = true;
+  wifi_available = !strncmp(out,"enabled",7) || !strncmp(out,"disabled",8);
+  wifi_on = !strncmp(out,"enabled",7);
+  if (wifi_on) {
+    const char *k[] = {"env", "LC_ALL=C", "nmcli", "--escape", "no", "-t", "-f", "TYPE,NAME", "connection", "show", NULL};
+    capture(k, wifi_saved, token);
+    wifi_scan(false);
+  }
+  rebuild();
 }
-static void wifi_scan(void) {
-  if (!wdev[0] || wscan) return;
-  sd_bus_call_method_async(G.sys, NULL, NM, wdev, NM ".Device.Wireless", "RequestScan", NULL, NULL, "a{sv}", 0);
-  wscan = timer_after(3500, wifi_scanned, NULL);
+static void wifi_query(bool fresh) {
+  if (!P.open || P.kind != PANE_NET) return;
+  wifi_epoch++;
+  wifi_ready = false;
+  wifi_rescan = fresh;
+  const char *v[] = {"env", "LC_ALL=C", "nmcli", "-t", "radio", "wifi", NULL};
+  capture(v, wifi_state, (void *)wifi_epoch);
 }
 static void wifi_rows(void) {
+  if (!wifi_ready || !wifi_available) {
+    add(R_TEXT, 0, wifi_ready ? "NetworkManager unavailable" : "Loading Wi-Fi…", NULL);
+    add(R_LINK, 900, "Network & Internet settings", NULL);
+    return;
+  }
   add(R_TOGGLE, 1, "Wi-Fi", NULL)->on = wifi_on;
   if (P.status[0]) add(R_TEXT, 0, P.status, NULL);
   add(R_SEP, 0, NULL, NULL);
@@ -1154,6 +1190,7 @@ static void wifi_rows(void) {
   add(R_LINK, 900, "Network & Internet settings", NULL); /* como Windows 10: al final, la pagina de Configuracion */
 }
 static void wifi_after(const char *out, int st, void *u) {
+  if (!P.open || P.kind != PANE_NET) return;
   free(wifi_known); wifi_known = NULL; /* pudo cambiar (olvidar, conectar a una nueva) */
   wifi_query(false);
   after_cmd(out, st, u);
@@ -1193,7 +1230,7 @@ static void wifi_ask(const char *ssid) {
 }
 static void wifi_act(Row *r, int part) {
   if (r->id == 900) { pane_close(); open_settings("Network"); return; }
-  if (r->id == 1) { /* encender/apagar por D-Bus, sin nmcli */
+  if (r->id == 1 && G.sys) { /* encender/apagar por D-Bus, sin nmcli */
     r->on = !r->on;
     surf_dirty(&P.surf);
     sd_bus_call_method_async(G.sys, NULL, NM, "/org/freedesktop/NetworkManager", "org.freedesktop.DBus.Properties", "Set", wifi_set_done, NULL,
@@ -1315,6 +1352,7 @@ static void pane_paint(Surf *f, Ctx *c) {
     bool hot = i == P.hover;
     switch (r->k) {
     case R_TITLE: {
+      if (P.kind == PANE_PROJ) { text_px(c, 23, true, 24, y, h, C_WHITE, r->text); break; }
       int tx = PAD;
       if (r->icon[0]) { draw_icon(c, r->icon, PAD, y + (h - 20) / 2, 20); tx += 28; }
       if (P.kind == PANE_CAL && i == 0)
@@ -1328,7 +1366,7 @@ static void pane_paint(Surf *f, Ctx *c) {
       break;
     }
     case R_LINK: {
-      int left = P.kind == PANE_CAL ? 24 : PAD;
+      int left = P.kind == PANE_CAL || P.kind == PANE_LANG || P.kind == PANE_PROJ ? 24 : PAD;
       text_draw(c, F_NORMAL, left, y, h, PW - 2 * left, hot ? C_FG : C_ACCENT_HI, r->text);
       break;
     }
@@ -1398,11 +1436,23 @@ static void pane_paint(Surf *f, Ctx *c) {
       } else text_draw(c, r->on ? F_BOLD : F_NORMAL, PAD + 4, y, h, w - 4, C_FG, r->text);
       break;
     case R_ITEM: {
+      if (P.kind == PANE_LANG || P.kind == PANE_PROJ) {
+        if (r->on || (hot && !r->off)) fill(c, 1, y, PW - 2, h, r->on ? C_ACCENT : C_MENU_HOT);
+        if (P.kind == PANE_LANG) {
+          text_draw(c, F_NORMAL, 20, y, h, 48, C_WHITE, r->icon);
+          text_draw(c, F_NORMAL, 78, y + 9, 23, PW - 90, C_WHITE, r->text);
+          text_draw(c, F_NORMAL, 78, y + 32, 23, PW - 90, r->on ? C_WHITE : 0xffbbbbbb, r->sub);
+        } else {
+          uint32_t col = r->off && !r->on ? C_DIM : C_WHITE;
+          proj_glyph(c, 24, y + h / 2 - 10, r->id - 1, col);
+          text_px(c, MAX(16, S.font_px), false, 94, y, h, col, r->text);
+        }
+        break;
+      }
       if (hot && !r->off) fill_round(c, PAD - 6, y + 2, w + 12, h - 4, 0, C_HOVER);
       if (r->on) fill(c, PAD - 6, y + 10, 3, h - 20, C_ACCENT);
       int ix = r->icon[0] ? 32 : 4, tw = w - ix - (r->trash ? 28 : 0);
-      if (r->icon[0] == '@') proj_glyph(c, PAD + 2, y + (h - 20) / 2, r->icon[1] - '0', r->off ? C_DIM : C_FG);
-      else if (r->icon[0]) draw_icon(c, r->icon, PAD + 2, y + (h - 20) / 2, 20);
+      if (r->icon[0]) draw_icon(c, r->icon, PAD + 2, y + (h - 20) / 2, 20);
       if (!r->sub[0]) text_draw(c, r->on ? F_BOLD : F_NORMAL, PAD + ix, y, h, tw, r->off ? C_DIM : C_FG, r->text);
       else {
         text_draw(c, r->on ? F_BOLD : F_NORMAL, PAD + ix, y + 4, 20, tw, C_FG, r->text);
@@ -1445,6 +1495,13 @@ static void act(Row *r, int part) {
   case PANE_BT: bt_act(r, part); break;
   case PANE_NET: wifi_act(r, part); break;
   case PANE_CAL: cal_act(r, part); break;
+  case PANE_LANG: {
+    int id = r->id;
+    pane_close();
+    if (id == 100) open_settings("Keyboard & mouse");
+    else layout_pick(id - 1);
+    break;
+  }
   case PANE_PROJ: proj_act(r, part); break;
   }
 }
@@ -1561,6 +1618,7 @@ static void build_rows(void) {
   case PANE_BT: bt_rows(); break;
   case PANE_NET: wifi_rows(); break;
   case PANE_CAL: cal_rows(); break;
+  case PANE_LANG: language_rows(); break;
   case PANE_PROJ: proj_rows(); break;
   }
   lay();
@@ -1570,6 +1628,8 @@ static int want_h(void) {
   int h = content_h();
   if (P.kind == PANE_NOTIF) h = MAX(h, 160); /* del tamano de lo que hay, no de toda la pantalla */
   if (P.kind == PANE_NET || (P.kind == PANE_BT && bt_shown_on)) h = MAX(h, 300); /* la lista llega despues; apagado no hay lista */
+  if (P.kind == PANE_PROJ && P.bar && P.bar->out && P.bar->out->wall.h > BAR_H)
+    return P.bar->out->wall.h - BAR_H;
   int limit = MAXH;
   if (P.bar && P.bar->out && P.bar->out->wall.h > BAR_H + 16)
     limit = MIN(limit, P.bar->out->wall.h - BAR_H - 8);
@@ -1609,9 +1669,10 @@ void pane_close(void) {
   }
   surf_destroy(&P.surf);
   free(P.r); P.r = NULL; P.n = 0;
+  audio_clear();
   free(outs); outs = NULL; nouts = 0;
   free(wnets); wnets = NULL; nwnets = 0;
-  if (wscan) { sd_event_source_unref(wscan); wscan = NULL; }
+  wifi_epoch++;
   free(wifi_known); wifi_known = NULL;
   bar_set_layer();
   bar_dirty_all(); /* el icono de avisos puede haber cambiado */
@@ -1635,7 +1696,8 @@ void pane_toggle(int kind, Surf *bar, int ax, int aw) {
   P.sel[0] = 0;
   if (!(P.r = calloc(MAXROWS, sizeof *P.r))) return;
   P.open = true; /* los constructores pueden llamar rebuild */
-  if (kind == PANE_NET) wifi_query(false);
+  if (kind == PANE_VOL) audio_refresh();
+  if (kind == PANE_NET) wifi_query(true);
   if (kind == PANE_NOTIF) notify_seen();
   if (kind == PANE_PROJ) proj_query();
   build_rows();
@@ -1654,5 +1716,5 @@ void pane_toggle(int kind, Surf *bar, int ax, int aw) {
   place_popup(true);
   bar_dirty_all(); /* el boton de este panel queda marcado mientras esta abierto */
   kb_acquire(); /* Esc cierra */
-  if (kind == PANE_NET) wifi_scan(); /* lista fresca en segundo plano */
+
 }
