@@ -29,7 +29,7 @@
 
 /* colores (ARGB) iguales a los del estilo anterior */
 /* colores de Windows 10 en modo oscuro */
-#define C_BAR 0xff101010
+#define C_BAR 0xff000000 /* negro como la barra de Windows 10 oscuro */
 #define C_BG 0xff1f1f1f
 #define C_FG 0xfff2f2f2
 #define C_DIM 0xff8a8a8a

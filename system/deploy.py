@@ -282,6 +282,11 @@ def merge_alttab(current, template):
         if block and "</labwc_config>" in current:
             i = current.rindex("</labwc_config>")
             current = current[:i] + block.group(0) + current[i:]
+    osd_new = re.search(r'<osd\b[^>]*/>', template)  # the thumbnails and their label, as labwsex ships them
+    sw = re.search(r'<windowSwitcher\b[^>]*>.*?</windowSwitcher>', current, re.S)
+    if osd_new and sw and re.search(r'<osd\b[^>]*/>', sw.group(0)):
+        block = re.sub(r'<osd\b[^>]*/>', lambda _: osd_new.group(0), sw.group(0), count=1)
+        current = current[:sw.start()] + block + current[sw.end():]
     root = re.search(r'<windowSwitcher\b([^>]*?)(/?)>', current)
     if root:
         attrs = root.group(1)

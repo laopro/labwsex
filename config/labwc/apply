@@ -57,7 +57,7 @@ grep -q 'XF86PowerOff' "$d/rc.xml" || sed -i "s|^\( *\)<keyboard>|\1<keyboard>\n
 sed -i -E '/panel up"/! s#/panel ([a-z])#/bin/labwc-msg \1#g; s#/osd ([a-z])#/bin/labwc-msg osd \1#g' "$d/rc.xml"
 [ -f "$d/menu.xml" ] && sed -i -E 's#/panel ([a-z])#/bin/labwc-msg \1#g' "$d/menu.xml"
 grep -q '<windowSwitcher' "$d/rc.xml" || sed -i 's|</labwc_config>|  <windowSwitcher>\n    <osd show="yes" />\n  </windowSwitcher>\n</labwc_config>|' "$d/rc.xml"
-sed -i "s|<osd show=\"yes\"[^/]*/>|<osd show=\"yes\" style=\"$ats\" output=\"$ato\" thumbnailLabelFormat=\"%n\" />|" "$d/rc.xml"
+sed -i "s|<osd show=\"yes\"[^/]*/>|<osd show=\"yes\" style=\"$ats\" output=\"$ato\" thumbnailLabelFormat=\"%T\" />|" "$d/rc.xml"
 t=$d/themerc-override
 [ -f "$t" ] || : > "$t"
 setk() { if grep -q "^$1:" "$t"; then sed -i "s|^$1:.*|$1: $2|" "$t"; else echo "$1: $2" >> "$t"; fi; }
@@ -74,8 +74,233 @@ setk osd.window-switcher.style-classic.item.active.bg.color "#3a3a3a"
 setk osd.window-switcher.style-classic.item.active.border.color "#$accent"
 setk menu.items.active.bg.color "#414141"   # Windows 10: gris al pasar
 
-# ---- apps GTK y Qt: sin tema propio, solo en modo oscuro (GTK_THEME=Adwaita:dark y QT_QPA_PLATFORMTHEME=xdgdesktopportal en environment) ----
+# ---- apps GTK y Qt en modo oscuro (color-scheme por el portal; QT_QPA_PLATFORMTHEME=xdgdesktopportal en environment) ----
 command -v gsettings >/dev/null && gsettings set org.gnome.desktop.interface color-scheme prefer-dark 2>/dev/null
+
+# ---- GTK con el color de acento (Settings > Personalization) ----
+# tema propio "labwsex" en ~/.local/share/themes: el Adwaita oscuro de GTK con el acento encima (GTK3, por gsettings).
+# No se tocan los archivos de GTK que escriben otros escritorios.
+# Las apps con libadwaita (GTK4 de GNOME) no leen temas: para ellas va un @import en ~/.config/gtk-4.0/gtk.css,
+# solo si ese archivo no existe o ya es nuestro (si lo escribio KDE u otro, se deja).
+case $accent in [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) ;; *) accent=0078d4 ;; esac
+mix() { # el acento mezclado con blanco: $1 = cuanto blanco (0-100)
+  r=$(printf %d "0x$(echo "$accent" | cut -c1-2)"); g=$(printf %d "0x$(echo "$accent" | cut -c3-4)"); b=$(printf %d "0x$(echo "$accent" | cut -c5-6)")
+  printf '#%02x%02x%02x' $((r+(255-r)*$1/100)) $((g+(255-g)*$1/100)) $((b+(255-b)*$1/100))
+}
+A="#$accent" AL=$(mix 35) AH=$(mix 12)
+T=${XDG_DATA_HOME:-$HOME/.local/share}/themes/labwsex
+mkdir -p "$T/gtk-3.0" "$T/gtk-4.0"
+put() { if cmp -s "$1.t" "$1"; then rm -f -- "${1:?}.t"; else mv -- "$1.t" "$1"; fi; } # solo se reescribe si cambio
+cat > "$T/gtk-3.0/gtk.css.t" <<EOF
+/* generado por labwsex (apply): Adwaita oscuro con el color de acento de Settings */
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");
+@define-color theme_selected_bg_color $A;
+@define-color selected_bg_color $A;
+@define-color accent_color $A;
+*:selected, selection, row:selected, treeview.view:selected, iconview:selected, flowboxchild:selected,
+calendar:selected
+{ background-color: $A; color: #ffffff; }
+entry:focus, spinbutton:focus { border-color: $A; box-shadow: inset 0 0 0 1px $A; }
+switch:checked, scale highlight, scale trough highlight, progressbar progress, levelbar block.filled
+{ background-color: $A; border-color: $A; background-image: none; }
+check:checked, radio:checked, check:indeterminate, radio:indeterminate
+{ background-color: $A; border-color: $A; color: #ffffff; background-image: none; }
+button.suggested-action, button.suggested-action:checked, button.suggested-action:active
+{ background-color: $A; border-color: $A; color: #ffffff; background-image: none; text-shadow: none; box-shadow: none; }
+button.suggested-action:hover { background-color: $AH; background-image: none; }
+notebook > header > tabs > tab:checked { box-shadow: inset 0 -3px $A; }
+placessidebar row:selected, stacksidebar row:selected { background-color: $A; color: #ffffff; }
+*:link, button.link > label { color: $AL; }
+/* como Windows 10 en modo oscuro: esquinas rectas, grises planos, sin animaciones */
+* { border-radius: 0; transition: none; animation: none; }
+window, .background { background-color: #191919; color: #ffffff; } /* ventanas: negro como el Explorador */
+dialog, dialog.background, .dialog-vbox, messagedialog, .message-dialog, window.messagedialog, window.dialog { background-color: #2b2b2b; } /* dialogos: gris */
+button { background: #333333; background-image: none; border: 1px solid #9b9b9b; color: #ffffff; box-shadow: none; text-shadow: none;
+         min-height: 21px; padding: 0 16px; font-weight: normal; }
+button:hover { border-color: #c8c8c8; background: #454545; }
+button:active, button:checked { background: #666666; border-color: #c8c8c8; }
+button:disabled { color: #7a7a7a; border-color: #555555; }
+button.suggested-action, button.default, button:focus-visible { border-color: $A; box-shadow: inset 0 0 0 1px $A; }
+button.flat, button.image-button.flat, headerbar button, .titlebar button, button.titlebutton { background: transparent; border-color: transparent; padding: 2px 8px; }
+button.flat:hover, headerbar button:hover, .titlebar button:hover { background: #414141; border-color: transparent; }
+button.destructive-action { background: #333333; color: #ff99a4; }
+entry, spinbutton, text, textview { border-radius: 0; }
+entry, spinbutton { background: #1f1f1f; border: 2px solid #999999; box-shadow: none; color: #ffffff; }
+entry:hover, spinbutton:hover { border-color: #cccccc; }
+entry:focus, entry:focus-within, spinbutton:focus, spinbutton:focus-within { border-color: $A; box-shadow: none; outline: none; }
+check { border-radius: 0; border: 2px solid #ffffff; background: transparent; background-image: none; box-shadow: none; }
+check:checked, check:indeterminate { background: $A; border-color: $A; color: #ffffff; }
+radio { border: 2px solid #ffffff; background: transparent; background-image: none; box-shadow: none; }
+radio:checked { border-color: $A; color: $A; background: transparent; }
+popover > contents, popover.menu > contents, menu, .menu, .context-menu, .csd menu, .csd .menu {
+  background: #2b2b2b; border: 1px solid #a0a0a0; border-radius: 0; box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.4); padding: 2px 0; }
+popover > arrow { background: none; border: none; }
+popover modelbutton, menuitem { border-radius: 0; padding: 3px 24px 3px 32px; min-height: 18px; color: #ffffff; }
+popover separator, menu separator, .menu separator { margin: 4px 1px; background: #808080; }
+popover modelbutton:hover, popover modelbutton:selected, menuitem:hover { background: #414141; color: #ffffff; }
+menubar { background: #191919; box-shadow: none; padding: 0; border: none; }
+menubar > menuitem, menubar > item { padding: 4px 8px; }
+menubar > menuitem:hover, menubar > item:hover, menubar > item:selected { background: #414141; box-shadow: none; }
+separator { background: #555555; min-height: 1px; min-width: 1px; }
+dialog.alert .heading, .message-dialog .titlebar label, messagedialog .title, dialog .title-2, .title-2 { font-weight: normal; }
+tooltip, tooltip.background { background: #2b2b2b; border: 1px solid #767676; border-radius: 0; color: #ffffff; box-shadow: none; }
+scrollbar slider { border-radius: 0; }
+switch { border-radius: 14px; }
+switch slider { border-radius: 50%; }
+/* todo lo que lleva el color de acento (libadwaita trae el suyo en varias partes) */
+switch:checked, scale highlight, scale trough highlight, progressbar progress, progressbar > trough > progress, levelbar block.filled
+{ background-color: $A; border-color: $A; background-image: none; }
+calendar > grid > label.day-number:selected, calendar:selected, calendar .day-number:checked { background-color: $A; color: #ffffff; }
+selection, text selection, label > selection, entry > text > selection { background-color: alpha($A, 0.6); color: #ffffff; }
+spinner, link, *:link, button.link > label { color: $AL; }
+checkbutton > check:checked, checkbutton > radio:checked, row check:checked { background-color: $A; border-color: $A; }
+radio:checked { color: $A; }
+placessidebar row:selected, .navigation-sidebar > row:selected, stacksidebar row:selected { background-color: alpha($A, 0.45); color: #ffffff; }
+/* dialogos (libadwaita): titulo y texto normales, abajo una franja mas oscura con botones chicos a la derecha */
+dialog.alert .heading, window.messagedialog .title-2, window.messagedialog .title-4, dialog.alert .title-2 { font-size: 12pt; font-weight: normal; margin-top: 0; }
+dialog.alert .body, window.messagedialog .body { font-size: 10pt; margin: 0 4px; }
+dialog.alert .message-area, window.messagedialog .message-area { padding: 16px 20px 18px 20px; }
+dialog.alert .response-area, window.messagedialog .response-area { background: #2b2b2b; padding: 4px 14px 14px 120px; border-spacing: 8px; margin: 0; }
+dialog.alert .response-area button, window.messagedialog .response-area button { min-height: 21px; padding: 0 12px; margin: 0 0 0 10px; }
+dialog.alert .response-area.compact, window.messagedialog .response-area.compact { padding-left: 120px; } /* igual que el ancho: si no, salta entre los dos acomodos */
+window.messagedialog, dialog.alert floating-sheet { min-width: 380px; }
+dialog.alert > box, dialog.alert floating-sheet, dialog.alert > .dialog-contents { border-radius: 0; }
+dialog.alert separator, window.messagedialog separator { min-height: 0; background: none; }
+/* listas y tablas: cabecera gris como el Explorador, fila elegida con el acento apagado */
+columnview > header > row > button, treeview.view header button { background: #2b2b2b; border: none; border-right: 1px solid #3f3f3f; color: #d0d0d0; font-weight: normal; padding: 2px 8px; }
+columnview, columnview > listview, treeview.view, iconview, list, listview, gridview, placessidebar, placessidebar list, .sidebar { background: #191919; }
+statusbar, .statusbar { background: #191919; color: #d0d0d0; }
+.view, iconview, treeview.view, .thunar .view, scrolledwindow > viewport { background-color: #191919; }
+toolbar, .toolbar, .primary-toolbar, .inline-toolbar { background: #191919; border: none; box-shadow: none; padding: 2px; }
+toolbar button, .toolbar button { background: transparent; border-color: transparent; padding: 2px 6px; }
+toolbar button:hover, .toolbar button:hover { background: #333333; border-color: transparent; }
+toolbar entry, .toolbar entry, .location-bar entry, .path-bar entry, headerbar entry, searchbar entry
+{ background: #191919; border: 1px solid #3c3c3c; min-height: 22px; }
+toolbar entry:hover, .toolbar entry:hover, .location-bar entry:hover { border-color: #5a5a5a; }
+toolbar entry:focus, .toolbar entry:focus, .location-bar entry:focus { border-color: $A; }
+placessidebar .sidebar-label, placessidebar label.sidebar-heading, .sidebar-heading { color: #9a9a9a; font-weight: normal; }
+placessidebar row, .sidebar row { min-height: 24px; padding: 0 8px; }
+placessidebar row:hover, .sidebar row:hover { background: #2d2d2d; }
+scrollbar { background: #171717; border: none; }
+scrollbar slider { background: #4d4d4d; min-width: 8px; min-height: 8px; border: 2px solid transparent; border-radius: 0; }
+scrollbar slider:hover { background: #7a7a7a; }
+scrollbar slider:active { background: #a6a6a6; }
+paned > separator, pane > separator { background: #2b2b2b; min-width: 1px; }
+columnview > listview > row:selected, listview > row:selected, list > row:selected, treeview.view:selected { background: alpha($A, 0.45); color: #ffffff; }
+columnview > listview > row:hover, listview > row:hover, list > row:hover { background: #2d2d2d; }
+EOF
+cat > "$T/gtk-4.0/gtk.css.t" <<EOF
+/* generado por labwsex (apply): GTK oscuro con el color de acento de Settings */
+@import url("resource:///org/gtk/libgtk/theme/Default/Default-dark.css");
+@import url("../accent.css");
+@define-color accent_bg_color $A;
+@define-color accent_color $AL;
+@define-color accent_fg_color #ffffff;
+:root { --accent-bg-color: $A; --accent-color: $AL; --accent-fg-color: #ffffff; }
+EOF
+cat > "$T/accent.css.t" <<EOF
+/* generado por labwsex (apply): el color de acento para las apps con libadwaita */
+:root { --accent-bg-color: $A; --accent-color: $AL; --accent-fg-color: #ffffff; }
+@define-color accent_bg_color $A;
+@define-color accent_color $AL;
+@define-color accent_fg_color #ffffff;
+/* como Windows 10 en modo oscuro: esquinas rectas, grises planos, sin animaciones */
+* { border-radius: 0; transition: none; animation: none; }
+window, .background { background-color: #191919; color: #ffffff; } /* ventanas: negro como el Explorador */
+dialog, dialog.background, .dialog-vbox, messagedialog, .message-dialog, window.messagedialog, window.dialog { background-color: #2b2b2b; } /* dialogos: gris */
+button { background: #333333; background-image: none; border: 1px solid #9b9b9b; color: #ffffff; box-shadow: none; text-shadow: none;
+         min-height: 21px; padding: 0 16px; font-weight: normal; }
+button:hover { border-color: #c8c8c8; background: #454545; }
+button:active, button:checked { background: #666666; border-color: #c8c8c8; }
+button:disabled { color: #7a7a7a; border-color: #555555; }
+button.suggested-action, button.default, button:focus-visible { border-color: $A; box-shadow: inset 0 0 0 1px $A; }
+button.flat, button.image-button.flat, headerbar button, .titlebar button, button.titlebutton { background: transparent; border-color: transparent; padding: 2px 8px; }
+button.flat:hover, headerbar button:hover, .titlebar button:hover { background: #414141; border-color: transparent; }
+button.destructive-action { background: #333333; color: #ff99a4; }
+entry, spinbutton, text, textview { border-radius: 0; }
+entry, spinbutton { background: #1f1f1f; border: 2px solid #999999; box-shadow: none; color: #ffffff; }
+entry:hover, spinbutton:hover { border-color: #cccccc; }
+entry:focus, entry:focus-within, spinbutton:focus, spinbutton:focus-within { border-color: $A; box-shadow: none; outline: none; }
+check { border-radius: 0; border: 2px solid #ffffff; background: transparent; background-image: none; box-shadow: none; }
+check:checked, check:indeterminate { background: $A; border-color: $A; color: #ffffff; }
+radio { border: 2px solid #ffffff; background: transparent; background-image: none; box-shadow: none; }
+radio:checked { border-color: $A; color: $A; background: transparent; }
+popover > contents, popover.menu > contents, menu, .menu, .context-menu, .csd menu, .csd .menu {
+  background: #2b2b2b; border: 1px solid #a0a0a0; border-radius: 0; box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.4); padding: 2px 0; }
+popover > arrow { background: none; border: none; }
+popover modelbutton, menuitem { border-radius: 0; padding: 3px 24px 3px 32px; min-height: 18px; color: #ffffff; }
+popover separator, menu separator, .menu separator { margin: 4px 1px; background: #808080; }
+popover modelbutton:hover, popover modelbutton:selected, menuitem:hover { background: #414141; color: #ffffff; }
+menubar { background: #191919; box-shadow: none; padding: 0; border: none; }
+menubar > menuitem, menubar > item { padding: 4px 8px; }
+menubar > menuitem:hover, menubar > item:hover, menubar > item:selected { background: #414141; box-shadow: none; }
+separator { background: #555555; min-height: 1px; min-width: 1px; }
+dialog.alert .heading, .message-dialog .titlebar label, messagedialog .title, dialog .title-2, .title-2 { font-weight: normal; }
+tooltip, tooltip.background { background: #2b2b2b; border: 1px solid #767676; border-radius: 0; color: #ffffff; box-shadow: none; }
+scrollbar slider { border-radius: 0; }
+switch { border-radius: 14px; }
+switch slider { border-radius: 50%; }
+/* todo lo que lleva el color de acento (libadwaita trae el suyo en varias partes) */
+switch:checked, scale highlight, scale trough highlight, progressbar progress, progressbar > trough > progress, levelbar block.filled
+{ background-color: $A; border-color: $A; background-image: none; }
+calendar > grid > label.day-number:selected, calendar:selected, calendar .day-number:checked { background-color: $A; color: #ffffff; }
+selection, text selection, label > selection, entry > text > selection { background-color: alpha($A, 0.6); color: #ffffff; }
+spinner, link, *:link, button.link > label { color: $AL; }
+checkbutton > check:checked, checkbutton > radio:checked, row check:checked { background-color: $A; border-color: $A; }
+radio:checked { color: $A; }
+placessidebar row:selected, .navigation-sidebar > row:selected, stacksidebar row:selected { background-color: alpha($A, 0.45); color: #ffffff; }
+/* dialogos (libadwaita): titulo y texto normales, abajo una franja mas oscura con botones chicos a la derecha */
+dialog.alert .heading, window.messagedialog .title-2, window.messagedialog .title-4, dialog.alert .title-2 { font-size: 12pt; font-weight: normal; margin-top: 0; }
+dialog.alert .body, window.messagedialog .body { font-size: 10pt; margin: 0 4px; }
+dialog.alert .message-area, window.messagedialog .message-area { padding: 16px 20px 18px 20px; }
+dialog.alert .response-area, window.messagedialog .response-area { background: #2b2b2b; padding: 4px 14px 14px 120px; border-spacing: 8px; margin: 0; }
+dialog.alert .response-area button, window.messagedialog .response-area button { min-height: 21px; padding: 0 12px; margin: 0 0 0 10px; }
+dialog.alert .response-area.compact, window.messagedialog .response-area.compact { padding-left: 120px; } /* igual que el ancho: si no, salta entre los dos acomodos */
+window.messagedialog, dialog.alert floating-sheet { min-width: 380px; }
+dialog.alert > box, dialog.alert floating-sheet, dialog.alert > .dialog-contents { border-radius: 0; }
+dialog.alert separator, window.messagedialog separator { min-height: 0; background: none; }
+/* listas y tablas: cabecera gris como el Explorador, fila elegida con el acento apagado */
+columnview > header > row > button, treeview.view header button { background: #2b2b2b; border: none; border-right: 1px solid #3f3f3f; color: #d0d0d0; font-weight: normal; padding: 2px 8px; }
+columnview, columnview > listview, treeview.view, iconview, list, listview, gridview, placessidebar, placessidebar list, .sidebar { background: #191919; }
+statusbar, .statusbar { background: #191919; color: #d0d0d0; }
+.view, iconview, treeview.view, .thunar .view, scrolledwindow > viewport { background-color: #191919; }
+toolbar, .toolbar, .primary-toolbar, .inline-toolbar { background: #191919; border: none; box-shadow: none; padding: 2px; }
+toolbar button, .toolbar button { background: transparent; border-color: transparent; padding: 2px 6px; }
+toolbar button:hover, .toolbar button:hover { background: #333333; border-color: transparent; }
+toolbar entry, .toolbar entry, .location-bar entry, .path-bar entry, headerbar entry, searchbar entry
+{ background: #191919; border: 1px solid #3c3c3c; min-height: 22px; }
+toolbar entry:hover, .toolbar entry:hover, .location-bar entry:hover { border-color: #5a5a5a; }
+toolbar entry:focus, .toolbar entry:focus, .location-bar entry:focus { border-color: $A; }
+placessidebar .sidebar-label, placessidebar label.sidebar-heading, .sidebar-heading { color: #9a9a9a; font-weight: normal; }
+placessidebar row, .sidebar row { min-height: 24px; padding: 0 8px; }
+placessidebar row:hover, .sidebar row:hover { background: #2d2d2d; }
+scrollbar { background: #171717; border: none; }
+scrollbar slider { background: #4d4d4d; min-width: 8px; min-height: 8px; border: 2px solid transparent; border-radius: 0; }
+scrollbar slider:hover { background: #7a7a7a; }
+scrollbar slider:active { background: #a6a6a6; }
+paned > separator, pane > separator { background: #2b2b2b; min-width: 1px; }
+columnview > listview > row:selected, listview > row:selected, list > row:selected, treeview.view:selected { background: alpha($A, 0.45); color: #ffffff; }
+columnview > listview > row:hover, listview > row:hover, list > row:hover { background: #2d2d2d; }
+EOF
+put "$T/gtk-3.0/gtk.css"; put "$T/gtk-4.0/gtk.css"; put "$T/accent.css"
+[ -f "$T/index.theme" ] || printf '[Desktop Entry]\nType=X-GNOME-Metatheme\nName=labwsex\n\n[X-GNOME-Metatheme]\nGtkTheme=labwsex\n' > "$T/index.theme"
+u=${XDG_CONFIG_HOME:-$HOME/.config}/gtk-4.0/gtk.css
+imp="@import url(\"file://$T/accent.css\"); /* labwsex: acento y aspecto de Windows 10 en apps libadwaita */"
+mkdir -p "${u%/*}"
+if [ ! -s "$u" ]; then echo "$imp" > "$u"
+elif ! grep -q 'labwsex' "$u"; then
+  # @import va antes de cualquier regla: al final si el archivo solo trae @import (asi gana el nuestro), si no al principio
+  if grep -qv '^[[:space:]]*\(@import\|$\)' "$u"; then { echo "$imp"; cat "$u"; } > "$u.t"; else { cat "$u"; echo; echo "$imp"; } > "$u.t"; fi
+  mv -- "$u.t" "$u"
+fi
+# GTK3 toma el tema de gsettings (asi lo ve en Wayland); sin GTK_THEME, que a las apps con libadwaita les quita su estilo
+command -v gsettings >/dev/null && gsettings set org.gnome.desktop.interface gtk-theme labwsex 2>/dev/null
+grep -q '^GTK_THEME=' "$env" 2>/dev/null && sed -i '/^GTK_THEME=\(Adwaita:dark\|labwsex\)$/d' "$env"
+# los servicios (el selector de archivos del portal) arrancaron con el GTK_THEME viejo: quitarlo y reiniciarlos
+if systemctl --user show-environment 2>/dev/null | grep -q '^GTK_THEME='; then
+  systemctl --user unset-environment GTK_THEME 2>/dev/null
+  systemctl --user try-restart xdg-desktop-portal-gtk.service 2>/dev/null
+fi
 
 # ---- GTK: solo si no hay KDE (KDE comparte estos archivos y se deja como esta) ----
 if ! command -v plasmashell >/dev/null; then

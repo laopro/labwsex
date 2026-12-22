@@ -108,6 +108,6 @@
     <device category="default"><pointerSpeed>0</pointerSpeed><disableWhileTyping>no</disableWhileTyping></device>
   </libinput>
   <windowSwitcher preview="no" outlines="no">
-    <osd show="yes" style="thumbnail" output="focused" thumbnailLabelFormat="%n" />
+    <osd show="yes" style="thumbnail" output="focused" thumbnailLabelFormat="%T" />
   </windowSwitcher>
 </labwc_config>
