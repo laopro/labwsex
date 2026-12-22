@@ -369,6 +369,8 @@ def install(stage, updating, pixman, tty):
         legacy_edit = updating and before and not installed and ROOT in path.parents and not legacy_owned
         if path.parent == ROOT / "bin" or path == ROOT / "VERSION" or ROOT / "src" in path.parents:
             legacy_edit = False
+        if merge_rc:  # only the Alt+Tab pieces changed: the user's own rc.xml stays, so it is safe to write
+            foreign = legacy_edit = False
         if path == HOME / ".local/bin/labwsex" and updating and path.is_file() and b"github.com/laopro/labwsex" in path.read_bytes():
             foreign = False
         if path == ROOT / "environment" and pixman:
