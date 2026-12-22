@@ -31,4 +31,5 @@ jobs:
             # A fresh unprivileged copy needs no file capabilities for headless tests.
             install -m 755 "$(command -v labwc)" work/bin/labwc
             PATH="$PWD/work/bin:$PATH" dbus-run-session -- python tests/session.py work/bin
+            PATH="$PWD/work/bin:$PATH" dbus-run-session -- python tests/menus.py work/bin work/src
           '

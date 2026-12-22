@@ -15,6 +15,20 @@ mine() { r=$(recof "$1"); [ -z "$r" ] || [ "$r" = "$(hsh "$1")" ]; }   # true si
 rec() { mkdir -p "${H%/*}"; touch "$H"; awk -v k="$1" '$2!=k' "$H" > "$H.t"; echo "$(hsh "$1")  $1" >> "$H.t"; mv "$H.t" "$H"; }
 ok_rc=0; mine "$d/rc.xml" && ok_rc=1
 
+# lo de GTK que vive en la sesion y no en archivos
+gtk_session() {
+  if command -v gsettings >/dev/null; then
+    gsettings set org.gnome.desktop.interface color-scheme prefer-dark 2>/dev/null
+    # quitar y poner: si el tema ya era este pero sus archivos cambiaron, las apps abiertas tambien lo recargan
+    [ "$1" = reload ] && gsettings set org.gnome.desktop.interface gtk-theme Adwaita 2>/dev/null
+    gsettings set org.gnome.desktop.interface gtk-theme labwsex 2>/dev/null
+  fi
+  # los servicios (el selector de archivos del portal) arrancaron con el GTK_THEME viejo: quitarlo y reiniciarlos
+  if systemctl --user show-environment 2>/dev/null | grep -q '^GTK_THEME=\(Adwaita:dark\|labwsex\)$'; then
+    systemctl --user unset-environment GTK_THEME 2>/dev/null
+    systemctl --user try-restart xdg-desktop-portal-gtk.service 2>/dev/null
+  fi
+}
 accent=$(val appearance accent '#0078d4'); accent=${accent#\#}
 icons=$(val appearance icon_theme Papirus-Dark)
 cursor=$(val appearance cursor_theme "$(cur XCURSOR_THEME)")
@@ -28,54 +42,8 @@ dwt=$(val touchpad disable_while_typing false)
 tscroll=$(val touchpad scroll 1.0); mspeed=$(val mouse speed "$speed")   # el raton tenia la misma velocidad que el touchpad
 [ "$(val mouse acceleration false)" = true ] && accel=adaptive || accel=flat   # sin aceleracion: mejor para jugar
 
-# ---- environment (teclado y cursor) ----
-setenv() { if grep -q "^$1=" "$env"; then sed -i "s|^$1=.*|$1=$2|" "$env"; else echo "$1=$2" >> "$env"; fi; }
-setenv XKB_DEFAULT_LAYOUT "$layouts"
-setenv XKB_DEFAULT_VARIANT "$variants"
-case $layouts in *,*) setenv XKB_DEFAULT_OPTIONS "$switch,grp_led:scroll" ;; *) setenv XKB_DEFAULT_OPTIONS "" ;; esac
-[ -n "$cursor" ] && setenv XCURSOR_THEME "$cursor"
-setenv XCURSOR_SIZE "$csize"
-
-# ---- rc.xml: touchpad y raton ----
-sed -i '/<libinput>/,/<\/libinput>/c\
-  <libinput>\
-    <device category="touchpad"><tap>'"$(yn "$tap")"'</tap><naturalScroll>'"$(yn "$nat")"'</naturalScroll><pointerSpeed>'"$speed"'</pointerSpeed><disableWhileTyping>'"$(yn "$dwt")"'</disableWhileTyping><scrollFactor>'"$tscroll"'</scrollFactor></device>\
-    <device category="non-touch"><accelProfile>'"$accel"'</accelProfile><pointerSpeed>'"$mspeed"'</pointerSpeed></device>\
-    <device category="default"><pointerSpeed>'"$mspeed"'</pointerSpeed><disableWhileTyping>'"$(yn "$dwt")"'</disableWhileTyping></device>\
-  </libinput>' "$d/rc.xml"
-
-# ---- atajos propios (Settings > Shortcuts, archivo "shortcuts") ----
-"$d/bin/labwc-settings" keys "$d" 2>/dev/null
-
-# ---- Alt+Tab: cuadros con icono y nombre de la app (thumbnail) o lista ----
-ats=$(val alttab style thumbnail); case $ats in classic|thumbnail) ;; *) ats=thumbnail ;; esac
-ato=$(val alttab output focused); case $ato in all|focused|cursor) ;; *) ato=focused ;; esac
-# la barra manda esta tecla para quitarle el foco a la ventana al tocar el escritorio (como Windows)
-grep -q 'XF86Launch9' "$d/rc.xml" || sed -i 's|^\( *\)<keyboard>|\1<keyboard>\n    <keybind key="XF86Launch9"><action name="Unfocus"/></keybind>|' "$d/rc.xml"
-grep -q 'XF86PowerOff' "$d/rc.xml" || sed -i "s|^\( *\)<keyboard>|\1<keyboard>\n    <keybind key=\"XF86PowerOff\"><action name=\"Execute\" command=\"$d/bin/labwc-msg powerkey\"/></keybind>|" "$d/rc.xml"
-# atajos: directo a la barra con labwc-msg (sin sh ni pgrep en cada tecla); "panel up" sigue con el script
-sed -i -E '/panel up"/! s#/panel ([a-z])#/bin/labwc-msg \1#g; s#/osd ([a-z])#/bin/labwc-msg osd \1#g' "$d/rc.xml"
-[ -f "$d/menu.xml" ] && sed -i -E 's#/panel ([a-z])#/bin/labwc-msg \1#g' "$d/menu.xml"
-grep -q '<windowSwitcher' "$d/rc.xml" || sed -i 's|</labwc_config>|  <windowSwitcher>\n    <osd show="yes" />\n  </windowSwitcher>\n</labwc_config>|' "$d/rc.xml"
-sed -i "s|<osd show=\"yes\"[^/]*/>|<osd show=\"yes\" style=\"$ats\" output=\"$ato\" thumbnailLabelFormat=\"%T\" />|" "$d/rc.xml"
-t=$d/themerc-override
-[ -f "$t" ] || : > "$t"
-setk() { if grep -q "^$1:" "$t"; then sed -i "s|^$1:.*|$1: $2|" "$t"; else echo "$1: $2" >> "$t"; fi; }
-setk osd.window-switcher.style-thumbnail.width.max 90%
-setk osd.window-switcher.style-thumbnail.padding 14
-setk osd.window-switcher.style-thumbnail.item.width 230
-setk osd.window-switcher.style-thumbnail.item.height 170
-setk osd.window-switcher.style-thumbnail.item.padding 10
-setk osd.window-switcher.style-thumbnail.item.icon.size 24
-setk osd.window-switcher.style-thumbnail.item.active.bg.color "#3a3a3a"
-setk osd.window-switcher.style-thumbnail.item.active.border.color "#$accent"
-setk osd.window-switcher.style-thumbnail.item.active.border.width 2
-setk osd.window-switcher.style-classic.item.active.bg.color "#3a3a3a"
-setk osd.window-switcher.style-classic.item.active.border.color "#$accent"
-setk menu.items.active.bg.color "#414141"   # Windows 10: gris al pasar
-
+gtk_theme() {
 # ---- apps GTK y Qt en modo oscuro (color-scheme por el portal; QT_QPA_PLATFORMTHEME=xdgdesktopportal en environment) ----
-command -v gsettings >/dev/null && gsettings set org.gnome.desktop.interface color-scheme prefer-dark 2>/dev/null
 
 # ---- GTK con el color de acento (Settings > Personalization) ----
 # tema propio "labwsex" en ~/.local/share/themes: el Adwaita oscuro de GTK con el acento encima (GTK3, por gsettings).
@@ -294,13 +262,61 @@ elif ! grep -q 'labwsex' "$u"; then
   mv -- "$u.t" "$u"
 fi
 # GTK3 toma el tema de gsettings (asi lo ve en Wayland); sin GTK_THEME, que a las apps con libadwaita les quita su estilo
-command -v gsettings >/dev/null && gsettings set org.gnome.desktop.interface gtk-theme labwsex 2>/dev/null
 grep -q '^GTK_THEME=' "$env" 2>/dev/null && sed -i '/^GTK_THEME=\(Adwaita:dark\|labwsex\)$/d' "$env"
-# los servicios (el selector de archivos del portal) arrancaron con el GTK_THEME viejo: quitarlo y reiniciarlos
-if systemctl --user show-environment 2>/dev/null | grep -q '^GTK_THEME='; then
-  systemctl --user unset-environment GTK_THEME 2>/dev/null
-  systemctl --user try-restart xdg-desktop-portal-gtk.service 2>/dev/null
-fi
+}
+# solo GTK: lo corre el instalador (lo demas lo prepara aparte) y autostart si al instalar no habia sesion
+case $1 in
+  --gtk) gtk_theme; gtk_session reload; exit 0 ;;
+  --gtk-files) gtk_theme; exit 0 ;;
+esac
+
+# ---- environment (teclado y cursor) ----
+setenv() { if grep -q "^$1=" "$env"; then sed -i "s|^$1=.*|$1=$2|" "$env"; else echo "$1=$2" >> "$env"; fi; }
+setenv XKB_DEFAULT_LAYOUT "$layouts"
+setenv XKB_DEFAULT_VARIANT "$variants"
+case $layouts in *,*) setenv XKB_DEFAULT_OPTIONS "$switch,grp_led:scroll" ;; *) setenv XKB_DEFAULT_OPTIONS "" ;; esac
+[ -n "$cursor" ] && setenv XCURSOR_THEME "$cursor"
+setenv XCURSOR_SIZE "$csize"
+
+# ---- rc.xml: touchpad y raton ----
+sed -i '/<libinput>/,/<\/libinput>/c\
+  <libinput>\
+    <device category="touchpad"><tap>'"$(yn "$tap")"'</tap><naturalScroll>'"$(yn "$nat")"'</naturalScroll><pointerSpeed>'"$speed"'</pointerSpeed><disableWhileTyping>'"$(yn "$dwt")"'</disableWhileTyping><scrollFactor>'"$tscroll"'</scrollFactor></device>\
+    <device category="non-touch"><accelProfile>'"$accel"'</accelProfile><pointerSpeed>'"$mspeed"'</pointerSpeed></device>\
+    <device category="default"><pointerSpeed>'"$mspeed"'</pointerSpeed><disableWhileTyping>'"$(yn "$dwt")"'</disableWhileTyping></device>\
+  </libinput>' "$d/rc.xml"
+
+# ---- atajos propios (Settings > Shortcuts, archivo "shortcuts") ----
+"$d/bin/labwc-settings" keys "$d" 2>/dev/null
+
+# ---- Alt+Tab: cuadros con icono y nombre de la app (thumbnail) o lista ----
+ats=$(val alttab style thumbnail); case $ats in classic|thumbnail) ;; *) ats=thumbnail ;; esac
+ato=$(val alttab output focused); case $ato in all|focused|cursor) ;; *) ato=focused ;; esac
+# la barra manda esta tecla para quitarle el foco a la ventana al tocar el escritorio (como Windows)
+grep -q 'XF86Launch9' "$d/rc.xml" || sed -i 's|^\( *\)<keyboard>|\1<keyboard>\n    <keybind key="XF86Launch9"><action name="Unfocus"/></keybind>|' "$d/rc.xml"
+grep -q 'XF86PowerOff' "$d/rc.xml" || sed -i "s|^\( *\)<keyboard>|\1<keyboard>\n    <keybind key=\"XF86PowerOff\"><action name=\"Execute\" command=\"$d/bin/labwc-msg powerkey\"/></keybind>|" "$d/rc.xml"
+# atajos: directo a la barra con labwc-msg (sin sh ni pgrep en cada tecla); "panel up" sigue con el script
+sed -i -E '/panel up"/! s#/panel ([a-z])#/bin/labwc-msg \1#g; s#/osd ([a-z])#/bin/labwc-msg osd \1#g' "$d/rc.xml"
+[ -f "$d/menu.xml" ] && sed -i -E 's#/panel ([a-z])#/bin/labwc-msg \1#g' "$d/menu.xml"
+grep -q '<windowSwitcher' "$d/rc.xml" || sed -i 's|</labwc_config>|  <windowSwitcher>\n    <osd show="yes" />\n  </windowSwitcher>\n</labwc_config>|' "$d/rc.xml"
+sed -i "s|<osd show=\"yes\"[^/]*/>|<osd show=\"yes\" style=\"$ats\" output=\"$ato\" thumbnailLabelFormat=\"%T\" />|" "$d/rc.xml"
+t=$d/themerc-override
+[ -f "$t" ] || : > "$t"
+setk() { if grep -q "^$1:" "$t"; then sed -i "s|^$1:.*|$1: $2|" "$t"; else echo "$1: $2" >> "$t"; fi; }
+setk osd.window-switcher.style-thumbnail.width.max 90%
+setk osd.window-switcher.style-thumbnail.padding 14
+setk osd.window-switcher.style-thumbnail.item.width 230
+setk osd.window-switcher.style-thumbnail.item.height 170
+setk osd.window-switcher.style-thumbnail.item.padding 10
+setk osd.window-switcher.style-thumbnail.item.icon.size 24
+setk osd.window-switcher.style-thumbnail.item.active.bg.color "#3a3a3a"
+setk osd.window-switcher.style-thumbnail.item.active.border.color "#$accent"
+setk osd.window-switcher.style-thumbnail.item.active.border.width 2
+setk osd.window-switcher.style-classic.item.active.bg.color "#3a3a3a"
+setk osd.window-switcher.style-classic.item.active.border.color "#$accent"
+setk menu.items.active.bg.color "#414141"   # Windows 10: gris al pasar
+
+gtk_theme; gtk_session
 
 # ---- GTK: solo si no hay KDE (KDE comparte estos archivos y se deja como esta) ----
 if ! command -v plasmashell >/dev/null; then

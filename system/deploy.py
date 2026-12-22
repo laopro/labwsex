@@ -106,6 +106,7 @@ def uninstall():
             changes[name] = [installed, original]
     changes[str(MANIFEST)] = [snapshot(MANIFEST), None]
     transaction(changes)
+    remove_gtk_theme()
     print("Desktop files removed. Kept personal files, recovery data, packages and system settings.")
 
 
@@ -300,6 +301,45 @@ def merge_alttab(current, template):
     return current
 
 
+def gtk_theme():
+    """apply ran in staging, where the GTK theme it writes is lost: write it for real, and set it in the open session.
+    Without a labwsex session (ssh, console, another desktop) autostart sets it at the next login."""
+    pending = STATE / "gtk-pending"
+    live = (os.getenv("XDG_CURRENT_DESKTOP", "").startswith("labwc") and os.getenv("WAYLAND_DISPLAY")
+            and os.getenv("DBUS_SESSION_BUS_ADDRESS"))
+    try:
+        done = subprocess.run(["sh", ROOT / "apply", "--gtk" if live else "--gtk-files"], check=False, timeout=30).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        done = False
+    if live and done:
+        pending.unlink(missing_ok=True)
+    else:
+        pending.touch()
+
+
+def remove_gtk_theme():
+    css = CFG / "gtk-4.0/gtk.css"
+    if css.is_file() and not css.is_symlink():
+        text = css.read_text()
+        kept = "".join(line for line in text.splitlines(True) if "/themes/labwsex/accent.css" not in line)
+        if not kept.strip():
+            css.unlink()
+        elif kept != text:
+            css.write_text(kept)
+    theme = DATA / "themes/labwsex"
+    for name in ("accent.css", "gtk-3.0/gtk.css", "gtk-4.0/gtk.css", "index.theme"):
+        (theme / name).unlink(missing_ok=True)
+    for folder in (theme / "gtk-3.0", theme / "gtk-4.0", theme):
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+    (STATE / "gtk-pending").unlink(missing_ok=True)
+    if os.getenv("DBUS_SESSION_BUS_ADDRESS") and shutil.which("gsettings"):
+        key = ["org.gnome.desktop.interface", "gtk-theme"]
+        now = subprocess.run(["gsettings", "get", *key], capture_output=True, text=True, check=False).stdout
+        if "labwsex" in now:
+            subprocess.run(["gsettings", "reset", *key], check=False)
+
+
 def install(stage, updating, pixman, tty):
     managed = load(MANIFEST)
     changes = {}
@@ -406,6 +446,7 @@ def install(stage, updating, pixman, tty):
         if os.getenv("XDG_RUNTIME_DIR") and (str(ROOT / "bin/labwc-shell") in changes or shell_outdated()):
             subprocess.run([ROOT / "bin/labwc-msg", "reload-shell"], check=False)
             restart_old_shell()
+    gtk_theme()
     print(f"Installed {len(changes)} file changes. Recovery data: {STATE}")
 
 

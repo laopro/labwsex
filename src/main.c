@@ -886,6 +886,7 @@ static int trim_fire(sd_event_source *s, uint64_t t, void *u) {
   Surf *f;
   wl_list_for_each(f, &G.surfs, link) if (!f->dirty)
     for (int i = live_bar(f); i < 2; i++) if (f->buf[i].b && !f->buf[i].busy) buf_free(&f->buf[i]);
+  lock_trim();
   malloc_trim(0);
   return 0;
 }
@@ -902,6 +903,24 @@ static void stuck_init(void) {
   struct itimerval it = {{3, 0}, {3, 0}};
   sigaction(SIGVTALRM, &sa, NULL);
   setitimer(ITIMER_VIRTUAL, &it, NULL);
+}
+static void on_wait(int sig) { signal(SIGABRT, SIG_DFL); abort(); }
+/* el bucle de sd-event, con un limite por vuelta: 20 s esperando algo (un disco de red, un programa) tambien es estar
+ * trabada. La alarma solo existe mientras se trabaja; en reposo no hay nada armado. */
+static int loop(void) {
+  int r, code = 0;
+  signal(SIGALRM, on_wait);
+  while (sd_event_get_state(G.ev) != SD_EVENT_FINISHED) {
+    if ((r = sd_event_prepare(G.ev)) == 0) r = sd_event_wait(G.ev, UINT64_MAX);
+    if (r < 0) return r;
+    if (!r) continue;
+    alarm(20);
+    r = sd_event_dispatch(G.ev);
+    alarm(0);
+    if (r < 0) return r;
+  }
+  sd_event_get_exit_code(G.ev, &code);
+  return code;
 }
 static int on_post(sd_event_source *s, void *u) {
   turns = (turns + 1) & 0xffffff;
@@ -1034,6 +1053,8 @@ int main(int argc, char **argv) {
   if (argc == 5 && !strcmp(argv[1], "--clip-thumbnail")) return clip_worker(argv[2], argv[3], atoi(argv[4]));
   supervise(argv[0]);
   const char *h = getenv("HOME"), *rt = getenv("XDG_RUNTIME_DIR"), *c = getenv("XDG_CONFIG_HOME");
+  const char *gt = getenv("GTK_THEME"); /* lo forzaban versiones viejas: que no lo hereden las apps que abre la barra */
+  if (gt && (!strcmp(gt, "Adwaita:dark") || !strcmp(gt, "labwsex"))) unsetenv("GTK_THEME");
   G.home = strdup(h ? h : "/");
   G.rt = strdup(rt ? rt : "/tmp");
   G.cfg = c && *c ? path_join(c, "labwc") : path_join(G.home, ".config/labwc");
@@ -1105,7 +1126,7 @@ int main(int argc, char **argv) {
   bar_tick();
   malloc_trim(0);
   stuck_init();
-  int result = sd_event_loop(G.ev);
+  int result = loop();
   char *ff = path_join(G.rt, "labwc-shell.fifo");
   unlink(ff); /* al recargar: que nadie vea el de una barra que ya no lee */
   return result == 75 ? 75 : result != 0;

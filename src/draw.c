@@ -119,7 +119,7 @@ static FcPattern *font_query(FcConfig *full, const char *q) {
   FcDefaultSubstitute(p);
   return p;
 }
-static bool mini_apply(FcPattern *look) { /* mini nueva con las fuentes de face[]; look: suavizado que dicta el sistema */
+static bool mini_apply(FcPattern *look, const char *saved) { /* mini nueva con las fuentes de face[]; look: suavizado que dicta el sistema */
   FcConfig *c = FcConfigCreate();
   if (!c) return false;
   FcConfigAppFontAddDir(c, (const FcChar8 *)"/nonexistent/labwc-shell"); /* crea la lista de fuentes, vacia */
@@ -132,9 +132,11 @@ static bool mini_apply(FcPattern *look) { /* mini nueva con las fuentes de face[
     FcFontSetAdd(set, face[i]);
     if (FcPatternGetString(face[i], FC_FAMILY, 0, &fam) == FcResultMatch) FcPatternAddString(n, FC_FAMILY, fam);
   }
+  if (!saved) {
   static const char *const keep[] = {FC_ANTIALIAS, FC_HINTING, FC_HINT_STYLE, FC_AUTOHINT, FC_RGBA, FC_LCD_FILTER, FC_EMBEDDED_BITMAP};
   for (int i = 0; i < 7; i++) { FcValue v; if (FcPatternGet(look, keep[i], 0, &v) == FcResultMatch) FcPatternAdd(n, keep[i], v, FcTrue); }
-  char *nm = (char *)FcNameUnparse(n);
+  }
+  char *nm = saved ? strdup(saved) : (char *)FcNameUnparse(n);
   FcPatternDestroy(n);
   if (!nm || !FcConfigSetCurrent(c)) { free(nm); FcConfigDestroy(c); return false; }
   FcConfigDestroy(c); /* SetCurrent ya tomo la suya */
@@ -142,6 +144,74 @@ static bool mini_apply(FcPattern *look) { /* mini nueva con las fuentes de face[
   free(font_name);
   font_name = nm;
   return true;
+}
+/* Que fuente toco la ultima vez (~/.cache/labwc-shell/fonts): arrancar sin leer todas las del sistema. Vale mientras no
+ * cambien las fuentes ni la configuracion de fontconfig. */
+static char *fonts_file(void) {
+  const char *x = getenv("XDG_CACHE_HOME");
+  char *base = x && *x ? strdup(x) : path_join(G.home, ".cache"), *dir = path_join(base, "labwc-shell"), *p = path_join(dir, "fonts");
+  mkdir(base, 0700); mkdir(dir, 0700);
+  free(base); free(dir);
+  return p;
+}
+static void fonts_key(char *out, size_t n) {
+  static const char *const sys[] = {"/etc/fonts", "/etc/fonts/conf.d", "/etc/fonts/fonts.conf", "/etc/fonts/local.conf", "/var/cache/fontconfig", "/usr/share/fonts", "/usr/local/share/fonts"};
+  static const char *const own[] = {".config/fontconfig", ".config/fontconfig/fonts.conf", ".config/fontconfig/conf.d", ".fonts", ".fonts.conf", ".local/share/fonts", ".cache/fontconfig"};
+  size_t k = snprintf(out, n, "2 %d", FcGetVersion());
+  for (int i = 0; i < 14; i++) {
+    struct stat st;
+    char *p = i < 7 ? strdup(sys[i]) : path_join(G.home, own[i - 7]);
+    bool ok = stat(p, &st) == 0;
+    k += snprintf(out + k, n - k, " %lld.%ld", ok ? (long long)st.st_mtim.tv_sec : 0, ok ? st.st_mtim.tv_nsec : 0);
+    free(p);
+  }
+}
+static void fonts_save(void) { /* clave, nombre, y una linea "orden indice mtime archivo" por fuente */
+  char key[700], *p = fonts_file(), *t = malloc(strlen(p) + 5);
+  sprintf(t, "%s.tmp", p);
+  fonts_key(key, sizeof key);
+  FILE *f = getenv("FONTCONFIG_FILE") || getenv("FONTCONFIG_PATH") ? NULL : fopen(t, "we");
+  if (f) {
+    fprintf(f, "%s\n%s\n", key, font_name);
+    bool ok = nface > 0;
+    for (int i = 0; i < nface && face_rank[i] <= 1; i++) {
+      FcChar8 *file;
+      int idx = 0;
+      struct stat st;
+      ok &= FcPatternGetString(face[i], FC_FILE, 0, &file) == FcResultMatch && stat((char *)file, &st) == 0;
+      if (!ok) break;
+      FcPatternGetInteger(face[i], FC_INDEX, 0, &idx);
+      fprintf(f, "%d %d %lld %s\n", face_rank[i], idx, (long long)st.st_mtim.tv_sec, (char *)file);
+    }
+    ok &= fclose(f) == 0;
+    if (!ok || rename(t, p)) unlink(t);
+  }
+  free(t); free(p);
+}
+static bool fonts_restore(void) {
+  char key[700], *p = fonts_file(), *t = getenv("FONTCONFIG_FILE") || getenv("FONTCONFIG_PATH") ? NULL : read_file(p, NULL), *save = NULL;
+  free(p);
+  if (!t) return false;
+  fonts_key(key, sizeof key);
+  char *k = strtok_r(t, "\n", &save), *name = strtok_r(NULL, "\n", &save), *l;
+  bool ok = k && name && !strcmp(k, key);
+  while (ok && (l = strtok_r(NULL, "\n", &save))) {
+    int rank, idx, off = 0, cnt;
+    long long mt;
+    struct stat st;
+    ok = sscanf(l, "%d %d %lld %n", &rank, &idx, &mt, &off) == 3 && off && stat(l + off, &st) == 0 && st.st_mtim.tv_sec == mt;
+    FcFontSet *fs = ok ? FcFontSetCreate() : NULL;
+    ok = fs && FcFileScan(fs, NULL, NULL, NULL, (FcChar8 *)l + off, FcTrue);
+    bool got = false;
+    for (int i = 0; ok && i < fs->nfont && !got; i++)
+      got = FcPatternGetInteger(fs->fonts[i], FC_INDEX, 0, &cnt) == FcResultMatch && cnt == idx && face_add(fs->fonts[i], rank);
+    ok = got;
+    if (fs) FcFontSetDestroy(fs);
+  }
+  if (ok) ok = nface > 0 && face_rank[0] == 0 && (known || (known = FcCharSetCreate())) && !cp_missing(0x2026) && mini_apply(NULL, name);
+  if (!ok) while (nface) FcPatternDestroy(face[--nface]);
+  free(t);
+  return ok;
 }
 static void fonts_load(const char *s) { /* busca en el sistema las letras de s que falten */
   FcConfig *full = FcInitLoadConfigAndFonts();
@@ -151,7 +221,8 @@ static void fonts_load(const char *s) { /* busca en el sistema las letras de s q
   FcFontSet *all = FcFontSort(full, q, FcTrue, NULL, &r);
   if (!known) known = FcCharSetCreate();
   bool ok = known && all && all->nfont > 0;
-  if (ok && !nface) {
+  bool first = !nface;
+  if (ok && first) {
     face_add(all->fonts[0], 0);
     FcPattern *lq = font_query(full, "Noto Sans:weight=light"), *l = FcFontMatch(full, lq, &r); /* reloj del bloqueo */
     FcChar8 *a, *b;
@@ -179,7 +250,8 @@ static void fonts_load(const char *s) { /* busca en el sistema las letras de s q
   }
   if (ok) {
     FcPattern *look = FcFontRenderPrepare(full, q, all->fonts[0]);
-    ok = look && mini_apply(look);
+    ok = look && mini_apply(look, NULL);
+    if (ok && first) fonts_save();
     if (look) FcPatternDestroy(look);
   }
   if (!ok && !mini) mini_off = true;
@@ -192,7 +264,7 @@ static void fonts_load(const char *s) { /* busca en el sistema las letras de s q
 }
 static void fonts_need(const char *s) { /* antes de medir o dibujar s */
   if (mini_off) return;
-  if (!mini) { fonts_load("…"); if (mini_off) return; }
+  if (!mini && !fonts_restore()) { fonts_load("…"); if (mini_off) return; }
   for (const char *p = s; p && *p;) {
     if (!(*p & 0x80)) { p++; continue; }
     if (cp_missing(utf8_next(&p))) { fonts_load(s); return; }

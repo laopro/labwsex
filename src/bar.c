@@ -1608,9 +1608,11 @@ static void meters_dirty(void) { /* solo el pedazo de la barra donde estan los m
 }
 static void meter_sample(void) {
   char buf[8192];
-  int v[NM] = {0};
+  int v[NM] = {0, 0, 0, meter_v[3], meter_v[4]};
   bool vdirty = false;
-  if (S.meter[3]) {
+  static unsigned turn;
+  bool slow = turn++ % 2 == 0; /* temperatura y GHz cambian despacio: una de cada dos vueltas */
+  if (S.meter[3] && (slow || !meter_val[3][0])) {
     if (temp_fd < 0) temp_open();
     long mc = temp_fd >= 0 ? read_long(temp_fd) : -1;
     if (mc > 0) {
@@ -1621,7 +1623,7 @@ static void meter_sample(void) {
       snprintf(meter_tip[3], sizeof meter_tip[3], "Processor temperature: %d °C", c);
     }
   }
-  if (S.meter[4]) {
+  if (S.meter[4] && (slow || !meter_val[4][0])) {
     if (!freq_fd) freq_open();
     long hi = 0;
     for (int i = 0; i < freq_n; i++) hi = MAX(hi, read_long(freq_fd[i]));
@@ -2391,6 +2393,11 @@ void bar_key(const char *what) {
     Win *w = sl[k].w;
     if (w->active && !w->min) zwlr_foreign_toplevel_handle_v1_set_minimized(w->h);
     else activate(w);
+    return;
+  }
+  if (!strcmp(what, "pane tray")) { /* la cajita de iconos ocultos (la flechita ^) */
+    BarData *t = out->bar.data;
+    for (int k = 0; t && k < t->n; k++) if (t->hit[k].kind == K_TRAYBOX) { tray_box(&out->bar, t->hit[k].x, t->hit[k].w); break; }
     return;
   }
   static const char *names[] = {"bat", "net", "bt", "vol", "notif", "cal", "proj", "lang"};

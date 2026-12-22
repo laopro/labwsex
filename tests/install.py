@@ -28,6 +28,11 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     original.write_text("old\n")
     run()
     assert (root/"VERSION").read_bytes() == (work/"RELEASE").read_bytes()
+    # The GTK theme is written on install, not only when Settings saves; without a session it waits for the next login.
+    theme = home/".local/share/themes/labwsex"
+    assert "define-color" in (theme/"gtk-3.0/gtk.css").read_text() and (theme/"accent.css").stat().st_size
+    assert "labwsex" in (home/".config/gtk-4.0/gtk.css").read_text()
+    assert (home/".local/share/labwc-ligero/gtk-pending").is_file()
     # Legacy source files with no manifest must update, while unknown personal files stay safe.
     state=home/".local/share/labwc-ligero"
     saved = (state/"managed.json").read_bytes()
@@ -64,6 +69,7 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     assert not (root/"panel.labwc-new").exists()
     run("uninstall.sh")
     assert not (root/"bin/labwc-shell").exists()
+    assert not theme.exists() and not (home/".config/gtk-4.0/gtk.css").exists()
     assert original.read_text() == "old\n"
     assert (root/"panel").read_text() == "private"
     assert 'custom.desktop' in mime.read_text()

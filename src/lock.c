@@ -12,12 +12,14 @@
 #include <pwd.h>
 #include <security/pam_appl.h>
 #include <signal.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 
 enum { V_CLOCK, V_LOGIN };
 enum { H_NONE, H_POWER, H_GO, H_BOX, H_MENU, H_LANG, H_ROW0 = 10, H_LROW0 = 30 };
-typedef struct { Surf s; Output *o; pixman_image_t *bg; } LS;
+typedef struct { Surf s; Output *o; pixman_image_t *bg; void *map; size_t mapn; } LS; /* map: bg viene del archivo preparado */
 static struct {
   struct ext_session_lock_manager_v1 *mgr;
   struct ext_session_lock_v1 *lk;
@@ -67,22 +69,87 @@ static char *first_line(const char *file) {
   if (s) s[strcspn(s, "\r\n")] = 0;
   return s;
 }
-static void make_bg(LS *l, int W, int H) {
+static void bg_free(LS *l) {
   if (l->bg) pixman_image_unref(l->bg);
+  if (l->map) munmap(l->map, l->mapn);
+  l->bg = NULL; l->map = NULL;
+}
+/* El fondo ya escalado y oscurecido se guarda una vez en ~/.cache/labwc-shell/lock-ANCHOxALTO y se mapea: bloquear no
+ * decodifica la foto y la memoria es cache de disco. Al final del archivo va de que foto salio (KEYN bytes). */
+#define KEYN 512
+static char *bg_file(int W, int H) {
+  const char *x = getenv("XDG_CACHE_HOME");
+  char *base = x && *x ? strdup(x) : path_join(G.home, ".cache"), *dir = path_join(base, "labwc-shell"), nm[48];
+  mkdir(base, 0700); mkdir(dir, 0700);
+  snprintf(nm, sizeof nm, "lock-%dx%d", W, H);
+  char *p = path_join(dir, nm);
+  free(base); free(dir);
+  return p;
+}
+static bool bg_map(LS *l, int W, int H, const char *key) {
+  bool half = G.rgb565;
+  int stride = half ? (W * 2 + 3) & ~3 : W * 4;
+  size_t n = (size_t)stride * H, tot = n + KEYN;
+  char *p = bg_file(W, H);
+  int fd = open(p, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+  free(p);
+  if (fd < 0) return false;
+  struct stat st;
+  void *m = fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size == (off_t)tot ? mmap(NULL, tot, PROT_READ, MAP_PRIVATE, fd, 0) : MAP_FAILED;
+  close(fd);
+  if (m == MAP_FAILED) return false;
+  if (memcmp((char *)m + n, key, KEYN)) { munmap(m, tot); return false; }
+  l->bg = pixman_image_create_bits(half ? PIXMAN_r5g6b5 : PIXMAN_x8r8g8b8, W, H, m, stride);
+  if (!l->bg) { munmap(m, tot); return false; }
+  l->map = m; l->mapn = tot;
+  return true;
+}
+static bool bg_save(LS *l, int W, int H, const char *key) {
+  char *p = bg_file(W, H), *t = malloc(strlen(p) + 5);
+  sprintf(t, "%s.tmp", p);
+  unlink(t);
+  int fd = open(t, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+  FILE *f = fd >= 0 ? fdopen(fd, "w") : NULL;
+  size_t n = (size_t)pixman_image_get_stride(l->bg) * H;
+  bool ok = f && fwrite(pixman_image_get_data(l->bg), 1, n, f) == n && fwrite(key, 1, KEYN, f) == KEYN;
+  if (f) ok &= fclose(f) == 0;
+  if (ok) ok = rename(t, p) == 0;
+  if (!ok) unlink(t);
+  free(t); free(p);
+  return ok;
+}
+static void make_bg(LS *l, int W, int H) {
+  bg_free(l);
   bool half = G.rgb565; /* 16 bits con tramado, como el fondo del escritorio: la mitad de memoria */
-  l->bg = pixman_image_create_bits(half ? PIXMAN_r5g6b5 : PIXMAN_x8r8g8b8, W, H, NULL, half ? (W * 2 + 3) & ~3 : W * 4);
-  if (!l->bg) return;
-  if (half) pixman_image_set_dither(l->bg, PIXMAN_DITHER_ORDERED_BLUE_NOISE_64);
   char *bg = first_line("lockscreen");
   if (!bg || !*bg || !strcmp(bg, "desktop")) { free(bg); bg = first_line("wallpaper"); }
+  bool pic = bg && *bg && *bg != '#';
+  char key[KEYN] = "";
+  struct stat st;
+  bool cache = pic && stat(bg, &st) == 0 && strlen(bg) < KEYN - 100;
+  if (cache) {
+    snprintf(key, sizeof key, "1 %d %d %lld %lld.%ld %s", half, S.lock_dim, (long long)st.st_size, (long long)st.st_mtim.tv_sec, st.st_mtim.tv_nsec, bg);
+    if (bg_map(l, W, H, key)) { free(bg); return; }
+  }
+  l->bg = pixman_image_create_bits(half ? PIXMAN_r5g6b5 : PIXMAN_x8r8g8b8, W, H, NULL, half ? (W * 2 + 3) & ~3 : W * 4);
+  if (!l->bg) { free(bg); return; }
+  if (half) pixman_image_set_dither(l->bg, PIXMAN_DITHER_ORDERED_BLUE_NOISE_64);
   uint32_t col = 0xff1f2228;
   bool img = false;
-  if (bg && bg[0] == '#') col = 0xff000000 | (uint32_t)strtoul(bg + 1, NULL, 16);
-  else if (bg && *bg) img = image_cover(bg, l->bg);
+  if (pic) img = image_cover(bg, l->bg);
+  else if (bg && *bg == '#') col = 0xff000000 | (uint32_t)strtoul(bg + 1, NULL, 16);
   free(bg);
   Ctx c = {l->bg, 1};
   if (!img) fill(&c, 0, 0, W, H, col);
   else if (S.lock_dim > 0) fill(&c, 0, 0, W, H, (uint32_t)(S.lock_dim * 255 / 100) << 24);
+  if (img && cache && bg_save(l, W, H, key)) {
+    pixman_image_t *mem = l->bg;
+    l->bg = NULL;
+    if (bg_map(l, W, H, key)) pixman_image_unref(mem); else l->bg = mem;
+  }
+}
+void lock_trim(void) { /* quieta: el fondo se vuelve a mapear en el siguiente dibujo (el que no se pudo guardar se queda) */
+  for (int i = 0; i < K.n; i++) if (K.ls[i]->map) bg_free(K.ls[i]);
 }
 
 /* ---------- medidas (las usan dibujo y clics) ---------- */
@@ -259,7 +326,7 @@ static void teardown(bool unlock) {
   K.lk = NULL;
   for (int i = 0; i < K.n; i++) {
     surf_destroy(&K.ls[i]->s);
-    if (K.ls[i]->bg) pixman_image_unref(K.ls[i]->bg);
+    bg_free(K.ls[i]);
     free(K.ls[i]);
   }
   K.n = 0;
@@ -501,7 +568,7 @@ void lock_output_gone(Output *o) {
   for (int i = 0; i < K.n; i++)
     if (K.ls[i]->o == o) {
       surf_destroy(&K.ls[i]->s);
-      if (K.ls[i]->bg) pixman_image_unref(K.ls[i]->bg);
+      bg_free(K.ls[i]);
       free(K.ls[i]);
       K.ls[i--] = K.ls[--K.n];
     }

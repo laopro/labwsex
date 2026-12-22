@@ -2,6 +2,9 @@
  * Bateria/brillo/perfil, avisos, sonido, Bluetooth y Wi-Fi. Al cerrarlos no queda nada en memoria
  * (el teclado solo se pide mientras se escribe una contrasena). */
 #include "shell.h"
+#include <time.h>
+#include <signal.h>
+#include <poll.h>
 #include <math.h>
 #include <dirent.h>
 #include <errno.h>
@@ -153,7 +156,17 @@ char *run_out_len(const char *const argv[], size_t *outlen) {
   size_t n = 0, cap = 4096;
   char *b = malloc(cap);
   ssize_t k;
-  while ((k = read(p[0], b + n, cap - n - 1)) > 0) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  int64_t end = ts.tv_sec * 1000ll + ts.tv_nsec / 1000000 + 3000;
+  for (;;) { /* 3 s como mucho: un programa trabado no congela la barra */
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    int64_t left = end - (ts.tv_sec * 1000ll + ts.tv_nsec / 1000000);
+    struct pollfd pf = {p[0], POLLIN, 0};
+    int pr = left > 0 ? poll(&pf, 1, (int)left) : 0;
+    if (pr < 0 && errno == EINTR) continue;
+    if (pr <= 0) { kill(pid, SIGKILL); break; }
+    if ((k = read(p[0], b + n, cap - n - 1)) <= 0) break;
     n += k;
     if (cap - n < 512) b = realloc(b, cap *= 2);
   }

@@ -176,6 +176,15 @@ struct G {
 };
 extern struct G G;
 
+/* Llamadas a D-Bus que esperan respuesta: 2 s como mucho (de fabrica son 25). Un reproductor o servicio trabado no congela
+ * la barra. Las asincronas siguen con su limite normal: conectar Bluetooth o pedir una contrasena puede tardar. */
+#define BUS_WAIT(bus, call) ({ sd_bus *b_ = (bus); sd_bus_set_method_call_timeout(b_, 2000000); int r_ = (call); sd_bus_set_method_call_timeout(b_, 0); r_; })
+#define sd_bus_call_method(bus, ...) BUS_WAIT(bus, (sd_bus_call_method)(b_, __VA_ARGS__))
+#define sd_bus_get_property_string(bus, ...) BUS_WAIT(bus, (sd_bus_get_property_string)(b_, __VA_ARGS__))
+#define sd_bus_get_property_trivial(bus, ...) BUS_WAIT(bus, (sd_bus_get_property_trivial)(b_, __VA_ARGS__))
+#define sd_bus_set_property(bus, ...) BUS_WAIT(bus, (sd_bus_set_property)(b_, __VA_ARGS__))
+#define sd_bus_list_names(bus, ...) BUS_WAIT(bus, (sd_bus_list_names)(b_, __VA_ARGS__))
+
 /* main.c */
 void surf_init(Surf *f);
 void surf_plain(Surf *f, int w, int h); /* superficie sin papel (icono que sigue al raton al arrastrar) */
@@ -381,6 +390,7 @@ void lock_resumed(void); /* lock.c: volver al reloj al despertar */
 void lock_init(void);               /* si se reinicio estando bloqueado, vuelve a bloquear */
 void lock_key(uint32_t sym, const char *utf8);
 void lock_tick(void);
+void lock_trim(void); /* 3 s sin dibujar: soltar el fondo */
 void lock_dirty(void);
 const char *bar_layout_name(void); /* bar.c: "US", "LATAM"... (vacio con un solo idioma) */
 void bar_layout_next(void);
