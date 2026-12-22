@@ -277,7 +277,12 @@ def merge_alttab(current, template):
         current = re.sub(pattern, lambda _: keybind.group(0), current, count=1, flags=re.S)
     else:
         current = re.sub(r'(?=<keybind\b(?=[^>]*\bkey="A-S-Tab"))', lambda _: keybind.group(0) + "\n    ", current, count=1)
-    root = re.search(r'<windowSwitcher\b([^>]*)>', current)
+    if not re.search(r'<windowSwitcher\b', current):  # old rc.xml without it: add labwsex's (thumbnails only)
+        block = re.search(r'[ \t]*<windowSwitcher\b.*?</windowSwitcher>\n?', template, re.S)
+        if block and "</labwc_config>" in current:
+            i = current.rindex("</labwc_config>")
+            current = current[:i] + block.group(0) + current[i:]
+    root = re.search(r'<windowSwitcher\b([^>]*?)(/?)>', current)
     if root:
         attrs = root.group(1)
         for key in ("preview", "outlines"):
@@ -286,7 +291,7 @@ def merge_alttab(current, template):
                 attrs = re.sub(rf'\b{key}="[^"]*"', attr, attrs, count=1)
             else:
                 attrs += " " + attr
-        current = current[:root.start()] + "<windowSwitcher" + attrs + ">" + current[root.end():]
+        current = current[:root.start()] + "<windowSwitcher" + attrs + root.group(2) + ">" + current[root.end():]
     return current
 
 
