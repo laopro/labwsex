@@ -233,6 +233,7 @@ void dentry_free(DEntry *e);
 void bar_create(Output *o);
 void bar_destroy(Output *o);
 void bar_tick(void);
+bool bar_meters_running(void);
 bool bar_needs_seconds(void);
 void bar_layout_changed(void);
 void tick_now(void);

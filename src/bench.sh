@@ -17,6 +17,7 @@ chmod 700 "$T/rt"
 # copia de la configuracion; la sesion de prueba no escribe en la tuya
 for f in "$cfg"/*; do case ${f##*/} in bin|src|state) ;; *) cp -r "$f" "$T/home/.config/labwc/" ;; esac; done
 cp "$bin" "$T/home/.config/labwc/bin/labwc-shell"
+msg=${bin%/*}/labwc-msg; [ -x "$msg" ] && cp "$msg" "$T/home/.config/labwc/bin/" # el vigilante
 sed -i "s|$cfg|$T/home/.config/labwc|g; s|^XDG_CONFIG_HOME=.*|XDG_CONFIG_HOME=$T/home/.config|" \
   "$T/home/.config/labwc/rc.xml" "$T/home/.config/labwc/environment" 2>/dev/null
 printf '%s\n' "$T/home/.config/labwc/bin/labwc-shell >/dev/null 2>&1 &" > "$T/home/.config/labwc/autostart"
@@ -48,7 +49,7 @@ command -v wlr-randr >/dev/null && wlr-randr --output HEADLESS-1 --custom-mode 1
 sleep 3
 # el proceso que trabaja (el otro es el vigilante)
 W=; V=
-for p in $(pgrep -f "^$T/home/.config/labwc/bin/labwc-shell"); do
+for p in $(pgrep -f "^(labwc-msg --watch )?$T/home/.config/labwc/bin/labwc-shell"); do
   if pgrep -P "$p" -f labwc-shell >/dev/null; then V=$p; else W=$p; fi
 done
 [ -n "$W" ] || { echo "labwc-shell no arranco"; exit 1; }

@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <jpeglib.h>
 #include <dlfcn.h>
+#include <fontconfig/fontconfig.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #define NANOSVG_IMPLEMENTATION
@@ -52,19 +53,15 @@ void fill_round(Ctx *c, int x, int y, int w, int h, int r, uint32_t argb) {
 
 /* ---------- texto ---------- */
 static struct fcft_font *fonts[4]; /* una sola fuente por escala */
-void draw_init(void) { fcft_init(FCFT_LOG_COLORIZE_NEVER, false, FCFT_LOG_CLASS_ERROR); }
+#define NBIG 10
+static struct { struct fcft_font *f; int px; bool light; } big[NBIG]; /* letra de cualquier tamano (pantalla de bloqueo) */
+static int big_next;
+void text_px_reset(void) {
+  for (int i = 0; i < NBIG; i++) if (big[i].f) { fcft_destroy(big[i].f); big[i].f = NULL; }
+  big_next = 0;
+}
 void fonts_reset(void) {
   for (int i = 0; i < 4; i++) if (fonts[i]) { fcft_destroy(fonts[i]); fonts[i] = NULL; }
-}
-static struct fcft_font *font(FontKind k, int s) {
-  s = CLAMP(s, 1, 4);
-  if (!fonts[s - 1]) {
-    char name[96];
-    snprintf(name, sizeof name, "Noto Sans:pixelsize=%d", (S.font_px ? S.font_px : 13) * s);
-    const char *names[] = {name};
-    fonts[s - 1] = fcft_from_name(1, names, NULL);
-  }
-  return fonts[s - 1];
 }
 static uint32_t utf8_next(const char **p) {
   const unsigned char *s = (const unsigned char *)*p;
@@ -74,6 +71,147 @@ static uint32_t utf8_next(const char **p) {
   for (; n && (*s & 0xc0) == 0x80; n--) c = c << 6 | (*s++ & 0x3f);
   *p = (const char *)s;
   return c;
+}
+/* Fontconfig guarda ~1.5 MB (sus reglas y un patron por cada fuente de respaldo del sistema) aunque se use una sola.
+ * Aqui se consulta completo solo un momento y se queda una configuracion minima con las fuentes que hacen falta: Noto Sans
+ * y, cuando un texto trae letras que no tiene (emoji, chino, arabe...), la que elegiria el sistema para ellas. */
+#define NFACE 24
+static FcConfig *mini;
+static FcPattern *face[NFACE]; /* en el orden en que las prefiere el sistema */
+static int face_rank[NFACE], nface;
+static char *font_name;        /* familias + suavizado: lo que se le pide a fcft */
+static FcCharSet *known;       /* letras fuera de Noto Sans ya resueltas: las que gana cada fuente cargada, y las que nadie tiene */
+static bool mini_off;          /* algo fallo: fontconfig normal */
+static bool cp_missing(uint32_t cp) {
+  FcCharSet *cs;
+  if (nface && FcPatternGetCharSet(face[0], FC_CHARSET, 0, &cs) == FcResultMatch && FcCharSetHasChar(cs, cp)) return false;
+  return !known || !FcCharSetHasChar(known, cp);
+}
+/* la fuente i del sistema queda cargada: apuntar las letras que le tocan (las que no tiene ninguna mas preferida). Asi un
+ * emoji no sale en blanco y negro solo porque una fuente de simbolos ya cargada tambien lo trae */
+static bool is_color(FcPattern *p) { FcBool b; return FcPatternGetBool(p, FC_COLOR, 0, &b) == FcResultMatch && b; }
+static void known_add(FcFontSet *all, int i) {
+  FcCharSet *cs, *t, *w;
+  if (FcPatternGetCharSet(all->fonts[i], FC_CHARSET, 0, &cs) != FcResultMatch) return;
+  w = FcCharSetCopy(cs);
+  for (int j = 0; j < all->nfont && w; j++) /* fcft prefiere la fuente a color para los emoji, aunque vaya despues */
+    if ((j < i || (j > i && is_color(all->fonts[j]))) && FcPatternGetCharSet(all->fonts[j], FC_CHARSET, 0, &cs) == FcResultMatch && FcCharSetIntersectCount(w, cs)) {
+      t = FcCharSetSubtract(w, cs);
+      FcCharSetDestroy(w);
+      w = t;
+    }
+  if (!w) return;
+  FcCharSetMerge(known, w, NULL);
+  FcCharSetDestroy(w);
+}
+static bool face_add(FcPattern *p, int rank) {
+  for (int i = 0; i < nface; i++) if (face_rank[i] == rank) return true;
+  if (nface == NFACE) return false;
+  int i = nface++;
+  for (; i > 0 && face_rank[i - 1] > rank; i--) { face[i] = face[i - 1]; face_rank[i] = face_rank[i - 1]; }
+  face[i] = FcPatternDuplicate(p);
+  face_rank[i] = rank;
+  return true;
+}
+static FcPattern *font_query(FcConfig *full, const char *q) {
+  FcPattern *p = FcNameParse((const FcChar8 *)q);
+  FcConfigSubstitute(full, p, FcMatchPattern);
+  FcDefaultSubstitute(p);
+  return p;
+}
+static bool mini_apply(FcPattern *look) { /* mini nueva con las fuentes de face[]; look: suavizado que dicta el sistema */
+  FcConfig *c = FcConfigCreate();
+  if (!c) return false;
+  FcConfigAppFontAddDir(c, (const FcChar8 *)"/nonexistent/labwc-shell"); /* crea la lista de fuentes, vacia */
+  FcFontSet *set = FcConfigGetFonts(c, FcSetApplication);
+  if (!set) { FcConfigDestroy(c); return false; }
+  FcPattern *n = FcPatternCreate();
+  for (int i = 0; i < nface; i++) {
+    FcChar8 *fam;
+    FcPatternReference(face[i]);
+    FcFontSetAdd(set, face[i]);
+    if (FcPatternGetString(face[i], FC_FAMILY, 0, &fam) == FcResultMatch) FcPatternAddString(n, FC_FAMILY, fam);
+  }
+  static const char *const keep[] = {FC_ANTIALIAS, FC_HINTING, FC_HINT_STYLE, FC_AUTOHINT, FC_RGBA, FC_LCD_FILTER, FC_EMBEDDED_BITMAP};
+  for (int i = 0; i < 7; i++) { FcValue v; if (FcPatternGet(look, keep[i], 0, &v) == FcResultMatch) FcPatternAdd(n, keep[i], v, FcTrue); }
+  char *nm = (char *)FcNameUnparse(n);
+  FcPatternDestroy(n);
+  if (!nm || !FcConfigSetCurrent(c)) { free(nm); FcConfigDestroy(c); return false; }
+  FcConfigDestroy(c); /* SetCurrent ya tomo la suya */
+  mini = c;
+  free(font_name);
+  font_name = nm;
+  return true;
+}
+static void fonts_load(const char *s) { /* busca en el sistema las letras de s que falten */
+  FcConfig *full = FcInitLoadConfigAndFonts();
+  if (!full) { mini_off = !mini; return; }
+  FcResult r;
+  FcPattern *q = font_query(full, "Noto Sans");
+  FcFontSet *all = FcFontSort(full, q, FcTrue, NULL, &r);
+  if (!known) known = FcCharSetCreate();
+  bool ok = known && all && all->nfont > 0;
+  if (ok && !nface) {
+    face_add(all->fonts[0], 0);
+    FcPattern *lq = font_query(full, "Noto Sans:weight=light"), *l = FcFontMatch(full, lq, &r); /* reloj del bloqueo */
+    FcChar8 *a, *b;
+    if (l && FcPatternGetString(l, FC_FILE, 0, &a) == FcResultMatch && FcPatternGetString(all->fonts[0], FC_FILE, 0, &b) == FcResultMatch && strcmp((char *)a, (char *)b)) {
+      FcFontSet *sys = FcConfigGetFonts(full, FcSetSystem);
+      for (int i = 0; sys && i < sys->nfont; i++) /* el patron original: el de FcFontMatch ya viene mezclado con la busqueda */
+        if (FcPatternGetString(sys->fonts[i], FC_FILE, 0, &b) == FcResultMatch && !strcmp((char *)a, (char *)b)) { face_add(sys->fonts[i], 1); break; }
+    }
+    if (l) FcPatternDestroy(l);
+    FcPatternDestroy(lq);
+  }
+  for (const char *p = s; ok && *p;) {
+    uint32_t cp = utf8_next(&p);
+    if (cp < 0x80 || !cp_missing(cp)) continue;
+    FcCharSet *cs;
+    bool any = false;
+    for (int i = 1; i < all->nfont; i++) {
+      bool col = is_color(all->fonts[i]);
+      if ((any && !col) || FcPatternGetCharSet(all->fonts[i], FC_CHARSET, 0, &cs) != FcResultMatch || !FcCharSetHasChar(cs, cp)) continue;
+      any = true;
+      if (face_add(all->fonts[i], i + 2)) known_add(all, i);
+      if (col) break;
+    }
+    FcCharSetAddChar(known, cp); /* con fuente o sin ella, no se vuelve a buscar */
+  }
+  if (ok) {
+    FcPattern *look = FcFontRenderPrepare(full, q, all->fonts[0]);
+    ok = look && mini_apply(look);
+    if (look) FcPatternDestroy(look);
+  }
+  if (!ok && !mini) mini_off = true;
+  if (all) FcFontSetDestroy(all);
+  FcPatternDestroy(q);
+  FcConfigDestroy(full);
+  fonts_reset();
+  text_px_reset();
+  malloc_trim(0);
+}
+static void fonts_need(const char *s) { /* antes de medir o dibujar s */
+  if (mini_off) return;
+  if (!mini) { fonts_load("…"); if (mini_off) return; }
+  for (const char *p = s; p && *p;) {
+    if (!(*p & 0x80)) { p++; continue; }
+    if (cp_missing(utf8_next(&p))) { fonts_load(s); return; }
+  }
+}
+void draw_init(void) {
+  fonts_need("");
+  fcft_init(FCFT_LOG_COLORIZE_NEVER, false, FCFT_LOG_CLASS_ERROR);
+}
+static struct fcft_font *font_open(int px, bool light) {
+  char name[1024];
+  snprintf(name, sizeof name, "%s:pixelsize=%d%s", font_name ? font_name : "Noto Sans", px, light ? ":weight=light" : "");
+  const char *names[] = {name};
+  return fcft_from_name(1, names, NULL);
+}
+static struct fcft_font *font(FontKind k, int s) {
+  s = CLAMP(s, 1, 4);
+  if (!fonts[s - 1]) fonts[s - 1] = font_open((S.font_px ? S.font_px : 13) * s, false);
+  return fonts[s - 1];
 }
 static int width_px(struct fcft_font *f, const char *s, const char *end) {
   int w = 0;
@@ -91,6 +229,7 @@ static int width_px(struct fcft_font *f, const char *s, const char *end) {
   return w;
 }
 int text_width(Ctx *c, FontKind k, const char *s) {
+  fonts_need(s);
   struct fcft_font *f = font(k, c->s);
   return f ? (width_px(f, s, NULL) + c->s - 1) / c->s + (k == F_BOLD) : 0;
 }
@@ -117,6 +256,7 @@ static void glyphs(pixman_image_t *img, struct fcft_font *f, int x, int base, co
 }
 /* texto centrado verticalmente en [y, y+h); se corta con "…" si pasa de maxw */
 int text_draw(Ctx *c, FontKind k, int x, int y, int h, int maxw, uint32_t argb, const char *s) {
+  fonts_need(s);
   struct fcft_font *f = font(k, c->s);
   if (!f || !s || !*s) return 0;
   int S = c->s, max = maxw * S, w = width_px(f, s, NULL);
@@ -127,13 +267,17 @@ int text_draw(Ctx *c, FontKind k, int x, int y, int h, int maxw, uint32_t argb, 
   bool dots = false;
   if (maxw > 0 && w > max) {
     int ell = width_px(f, "…", NULL);
-    const char *p = s, *last = s;
-    while (*p) {
-      const char *q = p;
-      utf8_next(&q);
-      if (width_px(f, s, q) + ell > max) break;
+    const char *last = s;
+    uint32_t prev = 0;
+    for (int run = 0; *last;) { /* una sola pasada: antes se volvia a medir desde el principio por cada letra */
+      const char *q = last;
+      uint32_t cp = utf8_next(&q);
+      if (cp == '\n' || cp == '\t') cp = ' ';
+      const struct fcft_glyph *g = fcft_rasterize_char_utf32(f, cp, FCFT_SUBPIXEL_NONE);
+      long kx = 0;
+      if (g) { if (prev && fcft_kerning(f, prev, cp, &kx, NULL)) run += kx; run += g->advance.x; prev = cp; }
+      if (run + ell > max) break;
       last = q;
-      p = q;
     }
     end = last;
     dots = true;
@@ -147,29 +291,21 @@ int text_draw(Ctx *c, FontKind k, int x, int y, int h, int maxw, uint32_t argb, 
   return (w + S - 1) / S;
 }
 /* letra de cualquier tamano (reloj de la pantalla de bloqueo): pocas, y se sueltan al desbloquear */
-#define NBIG 10
-static struct { struct fcft_font *f; int px; bool light; } big[NBIG];
-static int big_next;
 static struct fcft_font *font_px(int px, bool light) {
   for (int i = 0; i < NBIG; i++) if (big[i].f && big[i].px == px && big[i].light == light) return big[i].f;
   int i = big_next++ % NBIG; /* lleno: se suelta la mas vieja */
   if (big[i].f) fcft_destroy(big[i].f);
-  char name[96];
-  snprintf(name, sizeof name, "Noto Sans:pixelsize=%d%s", px, light ? ":weight=light" : "");
-  const char *names[] = {name};
-  big[i].f = fcft_from_name(1, names, NULL);
+  big[i].f = font_open(px, light);
   big[i].px = px; big[i].light = light;
   return big[i].f;
 }
-void text_px_reset(void) {
-  for (int i = 0; i < NBIG; i++) if (big[i].f) { fcft_destroy(big[i].f); big[i].f = NULL; }
-  big_next = 0;
-}
 int text_px_width(Ctx *c, int px, bool light, const char *s) {
+  fonts_need(s);
   struct fcft_font *f = font_px(px * c->s, light);
   return f ? (width_px(f, s, NULL) + c->s - 1) / c->s : 0;
 }
 int text_px(Ctx *c, int px, bool light, int x, int y, int h, uint32_t argb, const char *s) {
+  fonts_need(s);
   struct fcft_font *f = font_px(px * c->s, light);
   if (!f || !s || !*s) return 0;
   int S = c->s, base = y * S + (h * S - (f->ascent + f->descent)) / 2 + f->ascent;
@@ -181,6 +317,7 @@ int text_px(Ctx *c, int px, bool light, int x, int y, int h, uint32_t argb, cons
 }
 /* reparte el texto en lineas de ancho maxw; la ultima se queda con el resto */
 int text_wrap(Ctx *c, FontKind k, const char *s, int maxw, char **lines, int max) {
+  fonts_need(s);
   struct fcft_font *f = font(k, c->s);
   int n = 0, M = maxw * c->s;
   while (f && *s && n < max) {

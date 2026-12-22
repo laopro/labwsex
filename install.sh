@@ -134,7 +134,7 @@ if [ $PKGS = 1 ]; then
 fi
 for p in labwc foot; do command -v $p >/dev/null || die "Missing required program: $p."; done
 for p in cc make pkg-config wayland-scanner; do command -v $p >/dev/null || die "Missing build tool: $p."; done
-pkg-config --exists gtk+-3.0 json-glib-1.0 wayland-client pixman-1 libsystemd xkbcommon zlib || die "Missing development libraries (gtk3, json-glib, wayland, pixman, libsystemd)."
+pkg-config --exists gtk+-3.0 json-glib-1.0 wayland-client pixman-1 libsystemd xkbcommon zlib fontconfig || die "Missing development libraries (gtk3, json-glib, wayland, pixman, libsystemd)."
 [ -f /usr/include/fcft/fcft.h ] || die "Install fcft and its development headers."
 [ -f /usr/include/security/pam_appl.h ] || die "Install PAM development headers for the lock screen."
 [ -f /usr/include/jpeglib.h ] || die "Install libjpeg development headers for JPEG wallpapers."

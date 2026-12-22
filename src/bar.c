@@ -1594,6 +1594,18 @@ static long read_long(int fd) {
   ssize_t n = pread(fd, b, sizeof b - 1, 0);
   return n > 0 ? (b[n] = 0, atol(b)) : -1;
 }
+static void meters_dirty(void) { /* solo el pedazo de la barra donde estan los medidores (su ancho no cambia) */
+  Output *o;
+  wl_list_for_each(o, &G.outputs, link) {
+    BarData *b = o->bar.data;
+    bool any = false;
+    for (int i = 0; b && i < b->n; i++) {
+      Hit *t = &b->hit[i];
+      if (t->kind == K_SYS || t->kind == K_TEMP || t->kind == K_FREQ) { surf_dirty_rect(&o->bar, t->x, 0, t->w, BAR_H); any = true; }
+    }
+    if (!any) surf_dirty(&o->bar);
+  }
+}
 static void meter_sample(void) {
   char buf[8192];
   int v[NM] = {0};
@@ -1669,7 +1681,7 @@ static void meter_sample(void) {
     if (i >= 3) { meter_v[i] = v[i]; continue; } /* sin barrita: solo se repinta si cambia el numero */
     if (abs(v[i] - meter_v[i]) >= 3 || (!v[i]) != (!meter_v[i])) { meter_v[i] = v[i]; dirty = true; } /* cambios de 1-2 % no se notan */
   }
-  if (dirty) bar_dirty_all();
+  if (dirty) meters_dirty();
   tip_update();
 }
 static bool meters_on(void) { for (int i = 0; i < NM; i++) if (S.meter[i]) return true; return false; }
@@ -1686,6 +1698,7 @@ static int meter_fire(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_set_time_accuracy(meter_t, 500000); /* puede llegar 0.5 s tarde: se junta con otros despertares */
   return 0;
 }
+bool bar_meters_running(void) { return meter_t != NULL; }
 void bar_meters_changed(void) {
   bool on = meters_on() && !screens_off();
   if (on && !meter_t) { cpu_all = 0; net_ms = 0; meter_sample(); meter_t = timer_after(2000, meter_fire, NULL); }

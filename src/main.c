@@ -864,6 +864,9 @@ static int on_wayland(sd_event_source *s, int fd, uint32_t ev, void *u) {
  * la barra, los iconos y lo que este abierto no guardan dos copias de si mismos mientras no cambian. */
 static sd_event_source *trim_t;
 static uint64_t last_draw;
+/* con los medidores encendidos la barra se repinta cada pocos segundos: conserva un buffer (asi solo dibuja el pedazo
+ * que cambio) y no cuenta como actividad; si contara, esta limpieza no llegaria nunca */
+static bool live_bar(Surf *f) { return f->out && f == &f->out->bar && bar_meters_running(); }
 static int trim_fire(sd_event_source *s, uint64_t t, void *u) {
   uint64_t now;
   sd_event_now(G.ev, CLOCK_MONOTONIC, &now);
@@ -876,7 +879,7 @@ static int trim_fire(sd_event_source *s, uint64_t t, void *u) {
   trim_t = NULL;
   Surf *f;
   wl_list_for_each(f, &G.surfs, link) if (!f->dirty)
-    for (int i = 0; i < 2; i++) if (f->buf[i].b && !f->buf[i].busy) buf_free(&f->buf[i]);
+    for (int i = live_bar(f); i < 2; i++) if (f->buf[i].b && !f->buf[i].busy) buf_free(&f->buf[i]);
   malloc_trim(0);
   return 0;
 }
@@ -884,7 +887,7 @@ static int on_post(sd_event_source *s, void *u) {
   wl_display_dispatch_pending(G.dpy);
   Surf *f;
   bool drew = false;
-  wl_list_for_each(f, &G.surfs, link) if (f->dirty) { surf_render(f); drew = true; }
+  wl_list_for_each(f, &G.surfs, link) if (f->dirty) { surf_render(f); if (!live_bar(f) || f->buf[1].b) drew = true; }
   if (drew) {
     sd_event_now(G.ev, CLOCK_MONOTONIC, &last_draw);
     if (!trim_t) trim_t = timer_after(3000, trim_fire, NULL);
@@ -975,6 +978,14 @@ static pid_t child;
 static void forward(int sig) { if (child > 0) kill(child, sig); _exit(0); }
 static void supervise(const char *program) {
   if (getenv("LABWC_SHELL_NO_RESTART")) return;
+  if (getenv("LABWC_SHELL_CHILD")) { unsetenv("LABWC_SHELL_CHILD"); return; } /* ya nos vigila labwc-msg --watch */
+  char self[PATH_MAX], msg[PATH_MAX + 16];
+  ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
+  char *sl = n > 0 ? (self[n] = 0, strrchr(self, '/')) : NULL;
+  if (sl) {
+    snprintf(msg, sizeof msg, "%.*s/labwc-msg", (int)(sl - self), self);
+    execl(msg, "labwc-msg", "--watch", self, (char *)NULL); /* no esta: se vigila desde aqui, como antes */
+  }
   signal(SIGTERM, forward); signal(SIGINT, forward); signal(SIGHUP, forward);
   for (int fast = 0;;) {
     time_t t0 = time(NULL);
@@ -1073,5 +1084,7 @@ int main(int argc, char **argv) {
   bar_tick();
   malloc_trim(0);
   int result = sd_event_loop(G.ev);
+  char *ff = path_join(G.rt, "labwc-shell.fifo");
+  unlink(ff); /* al recargar: que nadie vea el de una barra que ya no lee */
   return result == 75 ? 75 : result != 0;
 }

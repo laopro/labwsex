@@ -1,7 +1,7 @@
 # compila los programas propios: make -C ~/.config/labwc/src
 # labwc-shell: barra, ventanas, bandeja, avisos, fondo, automontaje, inactividad y portapapeles (sin GTK)
 PKGS = gtk+-3.0 json-glib-1.0 gio-unix-2.0
-SPKGS = wayland-client pixman-1 libsystemd xkbcommon
+SPKGS = wayland-client pixman-1 libsystemd xkbcommon fontconfig
 FLAGS = -Os -flto -pipe -fno-plt -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections -Wall -Wno-unused-parameter -Wno-deprecated-declarations
 LINK = -s -Wl,-O1,--as-needed,--gc-sections,-z,now,-z,relro,--hash-style=gnu
 PROTOS = wlr-foreign-toplevel:wlr-foreign-toplevel-management-unstable-v1 wlr-layer-shell:wlr-layer-shell-unstable-v1 \
