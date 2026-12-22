@@ -3,6 +3,7 @@
 #include <math.h>
 #include <xkbcommon/xkbcommon.h>
 #include <sys/mman.h>
+#include <sys/time.h>
 #include <sys/stat.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -362,7 +363,11 @@ static void ls_closed(void *d, struct zwlr_layer_surface_v1 *ls) {
 }
 static const struct zwlr_layer_surface_v1_listener LS_EV = {ls_configure, ls_closed};
 
-void surf_init(Surf *f) { memset(f, 0, sizeof *f); wl_list_init(&f->link); }
+void surf_init(Surf *f) { /* f: en ceros o ya usada */
+  if (f->s) surf_destroy(f); /* seguia viva: borrarla sin sacarla de la lista la dejaria dando vueltas sobre si misma */
+  memset(f, 0, sizeof *f);
+  wl_list_init(&f->link);
+}
 
 /* superficies sin pantalla fija (menu Inicio, avisos): usar la escala de la pantalla donde caen */
 static void s_enter(void *d, struct wl_surface *s, struct wl_output *wo) {
@@ -829,6 +834,7 @@ static void global_remove(void *d, struct wl_registry *r, uint32_t name) {
     /* cerrar lo abierto antes de destruir la barra de la que cuelga */
     menu_close();
     pane_close();
+    if (tray_box_open()) tray_box(NULL, 0, 0); /* con ella abierta solo la cierra */
     launcher_close();
     snip_close();
     lock_output_gone(o);
@@ -883,7 +889,22 @@ static int trim_fire(sd_event_source *s, uint64_t t, void *u) {
   malloc_trim(0);
   return 0;
 }
+/* Si una sola vuelta del bucle gasta 3 s de CPU, la barra esta trabada: abortar, y el vigilante la reabre. El reloj solo
+ * avanza con CPU gastada por la barra, asi que en reposo no la despierta. */
+static volatile sig_atomic_t turns;
+static void on_stuck(int sig) {
+  static sig_atomic_t seen = -1;
+  if (turns == seen) { signal(SIGABRT, SIG_DFL); abort(); }
+  seen = turns;
+}
+static void stuck_init(void) {
+  struct sigaction sa = {.sa_handler = on_stuck, .sa_flags = SA_RESTART};
+  struct itimerval it = {{3, 0}, {3, 0}};
+  sigaction(SIGVTALRM, &sa, NULL);
+  setitimer(ITIMER_VIRTUAL, &it, NULL);
+}
 static int on_post(sd_event_source *s, void *u) {
+  turns = (turns + 1) & 0xffffff;
   wl_display_dispatch_pending(G.dpy);
   Surf *f;
   bool drew = false;
@@ -1083,6 +1104,7 @@ int main(int argc, char **argv) {
   sd_event_add_inotify(G.ev, NULL, dotc, IN_CLOSE_WRITE | IN_MOVED_TO, on_dotconfig, dotc);
   bar_tick();
   malloc_trim(0);
+  stuck_init();
   int result = sd_event_loop(G.ev);
   char *ff = path_join(G.rt, "labwc-shell.fifo");
   unlink(ff); /* al recargar: que nadie vea el de una barra que ya no lee */

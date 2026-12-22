@@ -485,7 +485,9 @@ bool tray_box_drop(void) {
   if (vk) bar_stat_set(vk, true);
   return true;
 }
-static void box_closed(Surf *f) { if (F.down >= 0 && F.moved) drag_icon(NULL, NULL); F.open = false; F.down = -1; bar_dirty_all(); }
+/* la cerro el compositor (clic en otra ventana): hay que destruirla igual. Antes solo se apuntaba como cerrada, y al abrirla
+ * otra vez quedaba dos veces en la lista de superficies: la barra se trababa para siempre */
+static void box_closed(Surf *f) { if (F.down >= 0 && F.moved) drag_icon(NULL, NULL); F.down = -1; box_close(); }
 void tray_box(Surf *bar, int x, int w) {
   if (F.open) { box_close(); return; }
   if (!tray_hidden() || !bar->ls) return;
