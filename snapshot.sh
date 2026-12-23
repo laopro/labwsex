@@ -14,7 +14,7 @@ mv "$factory/autostart" config/labwc/
 mv "$factory/labwc-mimeapps.list" config/
 rmdir "$factory"
 # foot-scroll y ram son solo de esta compu: no se publican
-for f in apply wine-foco lock environment files menu.xml project rc.xml shot.sh terminal themerc-override; do tpl "$CFG/labwc/$f" "config/labwc/$f"; done
+for f in apply $(cd "$CFG/labwc" && echo apply.d/*) wine-foco lock environment files menu.xml project rc.xml shot.sh terminal themerc-override; do tpl "$CFG/labwc/$f" "config/labwc/$f"; done
 for f in xdg-desktop-portal/labwc-portals.conf xdg-desktop-portal-wlr/config foot/foot.ini libfm/libfm.conf \
          systemd/user/obex.service.d/no-labwc.conf systemd/user/at-spi-dbus-bus.service.d/no-labwc.conf \
          systemd/user/plasma-xdg-desktop-portal-kde.service.d/no-labwc.conf; do

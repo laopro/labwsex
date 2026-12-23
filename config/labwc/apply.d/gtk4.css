@@ -1,0 +1,7 @@
+/* generado por labwsex (apply): GTK oscuro con el color de acento de Settings */
+@import url("resource:///org/gtk/libgtk/theme/Default/Default-dark.css");
+@import url("../accent.css");
+@define-color accent_bg_color @ACCENT@;
+@define-color accent_color @LIGHT@;
+@define-color accent_fg_color #ffffff;
+:root { --accent-bg-color: @ACCENT@; --accent-color: @LIGHT@; --accent-fg-color: #ffffff; }

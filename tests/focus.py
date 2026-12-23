@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory() as tmp:
     home = Path(tmp)
     cfg = home/'.config/labwc'
     (cfg/'bin').mkdir(parents=True)
-    for f in (here.parent/'config/labwc').iterdir():
+    for f in filter(Path.is_file, (here.parent/'config/labwc').iterdir()):
         (cfg/f.name).write_text(f.read_text().replace('@CFG@', str(cfg)).replace('@HOME@', tmp))
         shutil.copymode(f, cfg/f.name)
     for name in ('labwc-shell', 'labwc-msg'):

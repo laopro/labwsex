@@ -1,0 +1,22 @@
+/* generado por labwsex (apply): Adwaita oscuro con el color de acento de Settings */
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");
+@define-color theme_selected_bg_color @ACCENT@;
+@define-color selected_bg_color @ACCENT@;
+@define-color accent_color @ACCENT@;
+*:selected, selection, row:selected, treeview.view:selected, iconview:selected, flowboxchild:selected,
+calendar:selected
+{ background-color: @ACCENT@; color: #ffffff; }
+button.suggested-action, button.suggested-action:checked, button.suggested-action:active
+{ background-color: @ACCENT@; border-color: @ACCENT@; color: #ffffff; background-image: none; text-shadow: none; box-shadow: none; }
+button.suggested-action:hover { background-color: @HOVER@; background-image: none; }
+notebook > header > tabs > tab:checked { box-shadow: inset 0 -3px @ACCENT@; }
+@WIN10@
+/* Adwaita tiene reglas aparte, en azul, para el raton encima y la ventana sin foco: :not(#x) les gana a todas */
+switch:checked:not(:disabled):not(#x), check:checked:not(:disabled):not(#x), check:indeterminate:not(:disabled):not(#x),
+scale:not(:disabled) highlight:not(#x), progressbar:not(:disabled) progress:not(#x), levelbar block.filled:not(#x)
+{ background: @ACCENT@; border-color: @ACCENT@; }
+radio:checked:not(:disabled):not(#x) { background: transparent; border-color: @ACCENT@; color: @ACCENT@; }
+spinbutton:focus:not(#x), spinbutton:focus > entry:not(#x) { border-color: @ACCENT@; box-shadow: none; }
+*:link:not(:disabled):not(#x), button.link:not(:disabled) > label:not(#x) { color: @LIGHT@; }
+notebook > header > tabs > tab:checked:not(#x) { box-shadow: inset 0 -3px @ACCENT@; }
+menu menuitem:hover, .menu menuitem:hover, .context-menu menuitem:hover { background: #414141; color: #ffffff; } /* gris, no el azul de Adwaita */

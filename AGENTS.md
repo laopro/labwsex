@@ -19,7 +19,7 @@ el codigo sea corto y claro. Todo el escritorio es **un solo proceso en C sin GT
 | `src/shell.h` | tipos comunes (`Surf`, `Output`, `Ctx`), colores `C_*`, y **todas** las funciones publicas ordenadas por archivo |
 | `src/CARPETA/CARPETA.h` | tipos y funciones que solo usa esa carpeta, tambien por archivo |
 | `src/core/settings.def` | todos los ajustes de la barra |
-| `config/labwc/` | `rc.xml` (atajos y ventanas), `menu.xml`, `autostart` y `apply` (sh: pasa settings.ini a labwc y GTK) |
+| `config/labwc/` | `rc.xml` (atajos y ventanas), `menu.xml`, `autostart` y `apply` (sh: pasa settings.ini a labwc y GTK; un tema por archivo en `apply.d/`) |
 | `system/deploy.py` | instalar, actualizar, deshacer y quitar. `install.sh` instala paquetes y lo llama |
 | `tests/` | sesiones sin pantalla; `structure.py` comprueba esta guia |
 
@@ -34,7 +34,8 @@ Un `.c` nuevo se compila solo con crearlo en su carpeta. Las cabeceras comunes d
 
 **Ajuste nuevo.** 1) Una linea en `core/settings.def` crea `S.campo` y lo lee; el ultimo dato (`FX_*`) dice que rehacer al cambiar.
 2) La fila en `settings/pg_*.c` con `ui_switch`, `ui_spin` o `ui_combo`, misma seccion, clave y valor de fabrica. El ultimo argumento en
-TRUE corre `apply`: solo si cambia algo de labwc o GTK, y entonces se lee en `config/labwc/apply`.
+TRUE corre `apply`: solo si cambia algo de labwc o GTK, y entonces se lee con `val` en el archivo de su tema de `config/labwc/apply.d/`:
+`input.sh` teclado y raton, `windows.sh` Alt+Tab y barra de titulo, `bar.sh` espacio de la barra, `gtk.sh` y las plantillas `.css` apps GTK, `old.sh` arreglos a `rc.xml` viejos.
 
 **Orden o atajo.** Una linea en `COMMANDS` (`core/commands.c`); el atajo en `config/labwc/rc.xml` con `labwc-msg ORDEN`. Para quien ya tiene
 su `rc.xml`, `merge_rc` en `system/deploy.py` agrega lo nuevo y quita lo retirado.

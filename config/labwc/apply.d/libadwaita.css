@@ -1,0 +1,23 @@
+/* generado por labwsex (apply): el color de acento para las apps con libadwaita */
+:root { --accent-bg-color: @ACCENT@; --accent-color: @LIGHT@; --accent-fg-color: #ffffff; }
+@define-color accent_bg_color @ACCENT@;
+@define-color accent_color @LIGHT@;
+@define-color accent_fg_color #ffffff;
+@WIN10@
+/* dialogos (libadwaita): titulo y texto normales, abajo una franja mas oscura con botones chicos a la derecha */
+dialog.alert .heading, window.messagedialog .title-2, window.messagedialog .title-4, dialog.alert .title-2 { font-size: 12pt; font-weight: normal; margin-top: 0; }
+dialog.alert .body, window.messagedialog .body { font-size: 10pt; margin: 0 4px; }
+dialog.alert .message-area, window.messagedialog .message-area { padding: 16px 20px 18px 20px; }
+dialog.alert .response-area, window.messagedialog .response-area { background: #2b2b2b; padding: 4px 14px 14px 120px; border-spacing: 8px; margin: 0; }
+dialog.alert .response-area button, window.messagedialog .response-area button { min-height: 21px; padding: 0 12px; margin: 0 0 0 10px; }
+dialog.alert .response-area.compact, window.messagedialog .response-area.compact { padding-left: 120px; } /* igual que el ancho: si no, salta entre los dos acomodos */
+window.messagedialog, dialog.alert floating-sheet { min-width: 380px; }
+dialog.alert > box, dialog.alert floating-sheet, dialog.alert > .dialog-contents { border-radius: 0; }
+dialog.alert separator, window.messagedialog separator { min-height: 0; background: none; }
+/* el popover lleva las clases menu y background: el marco y el fondo son solo de su contenido */
+popover, popover.menu, popover.background { background: transparent; border: none; box-shadow: none; padding: 0; }
+popover.menu > contents, popover.menu > contents.menu { background: #2b2b2b; padding: 2px 0; }
+popover.menu > contents scrolledwindow, popover.menu > contents viewport, popover.menu > contents stack, popover.menu > contents box { background: transparent; }
+popover.menu modelbutton { padding: 3px 24px 3px 32px; min-height: 18px; border-radius: 0; }
+popover.menu modelbutton:hover, popover.menu modelbutton:selected, popover.menu modelbutton:focus { background: #414141; }
+popover.menu modelbutton accelerator, popover.menu modelbutton:disabled { color: #8a8a8a; }

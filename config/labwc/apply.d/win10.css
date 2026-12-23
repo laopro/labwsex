@@ -1,0 +1,67 @@
+/* como Windows 10 en modo oscuro: esquinas rectas, grises planos, sin animaciones */
+* { border-radius: 0; transition: none; animation: none; }
+window, .background { background-color: #191919; color: #ffffff; } /* ventanas: negro como el Explorador */
+dialog, dialog.background, .dialog-vbox, messagedialog, .message-dialog, window.messagedialog, window.dialog { background-color: #2b2b2b; } /* dialogos: gris */
+button { background: #333333; background-image: none; border: 1px solid #9b9b9b; color: #ffffff; box-shadow: none; text-shadow: none;
+         min-height: 21px; padding: 0 16px; font-weight: normal; }
+button:hover { border-color: #c8c8c8; background: #454545; }
+button:active, button:checked { background: #666666; border-color: #c8c8c8; }
+button:disabled { color: #7a7a7a; border-color: #555555; }
+button.suggested-action, button.default, button:focus-visible { border-color: @ACCENT@; box-shadow: inset 0 0 0 1px @ACCENT@; }
+button.flat, button.image-button.flat, headerbar button, .titlebar button, button.titlebutton { background: transparent; border-color: transparent; padding: 2px 8px; }
+button.flat:hover, headerbar button:hover, .titlebar button:hover { background: #414141; border-color: transparent; }
+button.destructive-action { background: #333333; color: #ff99a4; }
+entry, spinbutton, text, textview { border-radius: 0; }
+entry, spinbutton { background: #1f1f1f; border: 2px solid #999999; box-shadow: none; color: #ffffff; }
+entry:hover, spinbutton:hover { border-color: #cccccc; }
+entry:focus, entry:focus-within, spinbutton:focus, spinbutton:focus-within { border-color: @ACCENT@; box-shadow: none; outline: none; }
+check { border-radius: 0; border: 2px solid #ffffff; background: transparent; background-image: none; box-shadow: none; }
+check:checked, check:indeterminate { background: @ACCENT@; border-color: @ACCENT@; color: #ffffff; }
+radio { border: 2px solid #ffffff; background: transparent; background-image: none; box-shadow: none; }
+radio:checked { border-color: @ACCENT@; color: @ACCENT@; background: transparent; }
+popover > contents, popover.menu > contents, menu, .menu, .context-menu, .csd menu, .csd .menu {
+  background: #2b2b2b; border: 1px solid #5a5a5a; border-radius: 0; box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.4); padding: 2px 0; }
+popover > arrow { background: none; border: none; }
+popover modelbutton, menuitem { border-radius: 0; padding: 3px 24px 3px 32px; min-height: 18px; color: #ffffff; }
+popover separator, menu separator, .menu separator { margin: 4px 1px; background: #5a5a5a; }
+popover modelbutton:hover, popover modelbutton:selected, menuitem:hover { background: #414141; color: #ffffff; }
+menubar { background: #191919; box-shadow: none; padding: 0; border: none; }
+menubar > menuitem, menubar > item { padding: 4px 8px; }
+menubar > menuitem:hover, menubar > item:hover, menubar > item:selected { background: #414141; box-shadow: none; }
+separator { background: #555555; min-height: 1px; min-width: 1px; }
+dialog.alert .heading, .message-dialog .titlebar label, messagedialog .title, dialog .title-2, .title-2 { font-weight: normal; }
+tooltip, tooltip.background { background: #2b2b2b; border: 1px solid #5a5a5a; border-radius: 0; color: #ffffff; box-shadow: none; }
+scrollbar slider { border-radius: 0; }
+switch { border-radius: 14px; }
+switch slider { border-radius: 50%; }
+/* todo lo que lleva el color de acento (libadwaita trae el suyo en varias partes) */
+switch:checked, scale highlight, scale trough highlight, progressbar progress, progressbar > trough > progress, levelbar block.filled
+{ background-color: @ACCENT@; border-color: @ACCENT@; background-image: none; }
+calendar > grid > label.day-number:selected, calendar:selected, calendar .day-number:checked { background-color: @ACCENT@; color: #ffffff; }
+selection, text selection, label > selection, entry > text > selection { background-color: alpha(@ACCENT@, 0.6); color: #ffffff; }
+spinner, link, *:link, button.link > label { color: @LIGHT@; }
+checkbutton > check:checked, checkbutton > radio:checked, row check:checked { background-color: @ACCENT@; border-color: @ACCENT@; }
+radio:checked { color: @ACCENT@; }
+placessidebar row:selected, .navigation-sidebar > row:selected, stacksidebar row:selected { background-color: alpha(@ACCENT@, 0.45); color: #ffffff; }
+/* listas y tablas: cabecera gris como el Explorador, fila elegida con el acento apagado */
+columnview > header > row > button, treeview.view header button { background: #2b2b2b; border: none; border-right: 1px solid #3f3f3f; color: #d0d0d0; font-weight: normal; padding: 2px 8px; }
+columnview, columnview > listview, treeview.view, iconview, list, listview, gridview, placessidebar, placessidebar list, .sidebar { background: #191919; }
+statusbar, .statusbar { background: #191919; color: #d0d0d0; }
+.view, iconview, treeview.view, .thunar .view, scrolledwindow > viewport { background-color: #191919; }
+toolbar, .toolbar, .primary-toolbar, .inline-toolbar { background: #191919; border: none; box-shadow: none; padding: 2px; }
+toolbar button, .toolbar button { background: transparent; border-color: transparent; padding: 2px 6px; }
+toolbar button:hover, .toolbar button:hover { background: #333333; border-color: transparent; }
+toolbar entry, .toolbar entry, .location-bar entry, .path-bar entry, headerbar entry, searchbar entry
+{ background: #191919; border: 1px solid #3c3c3c; min-height: 22px; }
+toolbar entry:hover, .toolbar entry:hover, .location-bar entry:hover { border-color: #5a5a5a; }
+toolbar entry:focus, .toolbar entry:focus, .location-bar entry:focus { border-color: @ACCENT@; }
+placessidebar .sidebar-label, placessidebar label.sidebar-heading, .sidebar-heading { color: #9a9a9a; font-weight: normal; }
+placessidebar row, .sidebar row { min-height: 24px; padding: 0 8px; }
+placessidebar row:hover, .sidebar row:hover { background: #2d2d2d; }
+scrollbar { background: #171717; border: none; }
+scrollbar slider { background: #4d4d4d; min-width: 8px; min-height: 8px; border: 2px solid transparent; border-radius: 0; }
+scrollbar slider:hover { background: #7a7a7a; }
+scrollbar slider:active { background: #a6a6a6; }
+paned > separator, pane > separator { background: #2b2b2b; min-width: 1px; }
+columnview > listview > row:selected, listview > row:selected, list > row:selected, treeview.view:selected { background: alpha(@ACCENT@, 0.45); color: #ffffff; }
+columnview > listview > row:hover, listview > row:hover, list > row:hover { background: #2d2d2d; }

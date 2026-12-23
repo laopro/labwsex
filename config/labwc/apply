@@ -1,362 +1,43 @@
 #!/bin/sh
-# Aplica settings.ini a labwc (teclado, touchpad, cursor) y GTK. Lo llama labwc-settings.
+# Pasa settings.ini a labwc (teclado, touchpad, cursor, ventanas) y GTK. Lo llama labwc-settings. Cada tema esta en apply.d/.
 # La barra (labwc-shell) lee settings.ini por su cuenta en cuanto cambia.
-d=${0%/*} ini=${0%/*}/settings.ini
+d=${0%/*} ini=${0%/*}/settings.ini env=${0%/*}/environment
 get() { awk -v s="[$1]" -v k="$2" '$0==s{f=1;next} /^\[/{f=0} f{i=index($0,"="); if(i && substr($0,1,i-1)==k){print substr($0,i+1); exit}}' "$ini" 2>/dev/null; }
 val() { v=$(get "$1" "$2"); [ -n "$v" ] && echo "$v" || echo "$3"; }
 yn() { [ "$1" = true ] && echo yes || echo no; }
-env=$d/environment
 cur() { sed -n "s/^$1=//p" "$env" | head -n 1; }   # lo que no se ha tocado en Settings se queda como esta
-# lo de GTK que vive en la sesion y no en archivos
-gtk_session() {
-  if command -v gsettings >/dev/null; then
-    gsettings set org.gnome.desktop.interface color-scheme prefer-dark 2>/dev/null
-    # quitar y poner: si el tema ya era este pero sus archivos cambiaron, las apps abiertas tambien lo recargan
-    [ "$1" = reload ] && gsettings set org.gnome.desktop.interface gtk-theme Adwaita 2>/dev/null
-    gsettings set org.gnome.desktop.interface gtk-theme labwsex 2>/dev/null
-  fi
-}
+reload() { [ -n "${LABWC_PID:-}" ] && labwc --reconfigure 2>/dev/null; }
+
+# lo que usan varias partes
 accent=$(val appearance accent '#0078d4'); accent=${accent#\#}
+case $accent in [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) ;; *) accent=0078d4 ;; esac
 icons=$(val appearance icon_theme Papirus-Dark)
 cursor=$(val appearance cursor_theme "$(cur XCURSOR_THEME)")
 csize=$(val appearance cursor_size "$(cur XCURSOR_SIZE)"); csize=${csize:-24}
-layouts=$(val keyboard layouts "$(cur XKB_DEFAULT_LAYOUT)"); layouts=${layouts:-us}
-variants=$(val keyboard variants "$(cur XKB_DEFAULT_VARIANT)")
-o=$(cur XKB_DEFAULT_OPTIONS); o=${o%%,*}
-switch=$(val keyboard switch "${o:-grp:win_space_toggle}")
-tap=$(val touchpad tap true); nat=$(val touchpad natural_scroll true); speed=$(val touchpad speed 0)
-dwt=$(val touchpad disable_while_typing false)
-tscroll=$(val touchpad scroll 1.0); mspeed=$(val mouse speed "$speed")   # el raton tenia la misma velocidad que el touchpad
-[ "$(val mouse acceleration false)" = true ] && accel=adaptive || accel=flat   # sin aceleracion: mejor para jugar
+for f in input windows old bar gtk; do . "$d/apply.d/$f.sh"; done
 
-# icono de cada ventana en la barra de titulo, un poco mas chico (labwc no deja elegirlo: ver title_icons en settings/title_icons.c).
-# "Win" es el nombre del tema de ventanas; labwc busca sus iconos en el tema de iconos del mismo nombre. Solo se rehace
-# si cambio el tema de iconos, se instalo o quito alguna app, o se actualizo labwsex.
-title_icons() {
-  D=${XDG_DATA_HOME:-$HOME/.local/share} ti=$D/icons/Win/index.theme
-  if [ -f "$ti" ] && grep -qx "Comment=$icons" "$ti"; then
-    old=
-    [ "$d/bin/labwc-settings" -nt "$ti" ] && old=1
-    for a in "$D/applications" /usr/share/applications /usr/local/share/applications "$D/flatpak/exports/share/applications" /var/lib/flatpak/exports/share/applications; do
-      [ "$a" -nt "$ti" ] && old=1
-    done
-    [ -n "$old" ] || return 1
-  elif [ -e "$ti" ] && ! grep -q '^Name=labwsex title bar' "$ti"; then return 1   # un tema ajeno con ese nombre: no tocarlo
-  fi
-  "$d/bin/labwc-settings" --title-icons "$D/icons/Win" "$icons" 2>/dev/null
-}
-gtk_theme() {
-# ---- apps GTK y Qt en modo oscuro (color-scheme por el portal; QT_QPA_PLATFORMTHEME=xdgdesktopportal en environment) ----
-
-# ---- GTK con el color de acento (Settings > Personalization) ----
-# tema propio "labwsex" en ~/.local/share/themes: el Adwaita oscuro de GTK con el acento encima (GTK3, por gsettings).
-# No se tocan los archivos de GTK que escriben otros escritorios.
-# Las apps con libadwaita (GTK4 de GNOME) no leen temas: para ellas va un @import en ~/.config/gtk-4.0/gtk.css,
-# solo si ese archivo no existe o ya es nuestro (si lo escribio KDE u otro, se deja).
-case $accent in [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) ;; *) accent=0078d4 ;; esac
-mix() { # el acento mezclado con blanco: $1 = cuanto blanco (0-100)
-  r=$(printf %d "0x$(echo "$accent" | cut -c1-2)"); g=$(printf %d "0x$(echo "$accent" | cut -c3-4)"); b=$(printf %d "0x$(echo "$accent" | cut -c5-6)")
-  printf '#%02x%02x%02x' $((r+(255-r)*$1/100)) $((g+(255-g)*$1/100)) $((b+(255-b)*$1/100))
-}
-A="#$accent" AL=$(mix 35) AH=$(mix 12)
-T=${XDG_DATA_HOME:-$HOME/.local/share}/themes/labwsex
-mkdir -p "$T/gtk-3.0" "$T/gtk-4.0"
-put() { if cmp -s "$1.t" "$1"; then rm -f -- "${1:?}.t"; else mv -- "$1.t" "$1"; fi; } # solo se reescribe si cambio
-win10() { # lo que comparten GTK3 y las apps libadwaita
-cat <<EOF
-/* como Windows 10 en modo oscuro: esquinas rectas, grises planos, sin animaciones */
-* { border-radius: 0; transition: none; animation: none; }
-window, .background { background-color: #191919; color: #ffffff; } /* ventanas: negro como el Explorador */
-dialog, dialog.background, .dialog-vbox, messagedialog, .message-dialog, window.messagedialog, window.dialog { background-color: #2b2b2b; } /* dialogos: gris */
-button { background: #333333; background-image: none; border: 1px solid #9b9b9b; color: #ffffff; box-shadow: none; text-shadow: none;
-         min-height: 21px; padding: 0 16px; font-weight: normal; }
-button:hover { border-color: #c8c8c8; background: #454545; }
-button:active, button:checked { background: #666666; border-color: #c8c8c8; }
-button:disabled { color: #7a7a7a; border-color: #555555; }
-button.suggested-action, button.default, button:focus-visible { border-color: $A; box-shadow: inset 0 0 0 1px $A; }
-button.flat, button.image-button.flat, headerbar button, .titlebar button, button.titlebutton { background: transparent; border-color: transparent; padding: 2px 8px; }
-button.flat:hover, headerbar button:hover, .titlebar button:hover { background: #414141; border-color: transparent; }
-button.destructive-action { background: #333333; color: #ff99a4; }
-entry, spinbutton, text, textview { border-radius: 0; }
-entry, spinbutton { background: #1f1f1f; border: 2px solid #999999; box-shadow: none; color: #ffffff; }
-entry:hover, spinbutton:hover { border-color: #cccccc; }
-entry:focus, entry:focus-within, spinbutton:focus, spinbutton:focus-within { border-color: $A; box-shadow: none; outline: none; }
-check { border-radius: 0; border: 2px solid #ffffff; background: transparent; background-image: none; box-shadow: none; }
-check:checked, check:indeterminate { background: $A; border-color: $A; color: #ffffff; }
-radio { border: 2px solid #ffffff; background: transparent; background-image: none; box-shadow: none; }
-radio:checked { border-color: $A; color: $A; background: transparent; }
-popover > contents, popover.menu > contents, menu, .menu, .context-menu, .csd menu, .csd .menu {
-  background: #2b2b2b; border: 1px solid #5a5a5a; border-radius: 0; box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.4); padding: 2px 0; }
-popover > arrow { background: none; border: none; }
-popover modelbutton, menuitem { border-radius: 0; padding: 3px 24px 3px 32px; min-height: 18px; color: #ffffff; }
-popover separator, menu separator, .menu separator { margin: 4px 1px; background: #5a5a5a; }
-popover modelbutton:hover, popover modelbutton:selected, menuitem:hover { background: #414141; color: #ffffff; }
-menubar { background: #191919; box-shadow: none; padding: 0; border: none; }
-menubar > menuitem, menubar > item { padding: 4px 8px; }
-menubar > menuitem:hover, menubar > item:hover, menubar > item:selected { background: #414141; box-shadow: none; }
-separator { background: #555555; min-height: 1px; min-width: 1px; }
-dialog.alert .heading, .message-dialog .titlebar label, messagedialog .title, dialog .title-2, .title-2 { font-weight: normal; }
-tooltip, tooltip.background { background: #2b2b2b; border: 1px solid #5a5a5a; border-radius: 0; color: #ffffff; box-shadow: none; }
-scrollbar slider { border-radius: 0; }
-switch { border-radius: 14px; }
-switch slider { border-radius: 50%; }
-/* todo lo que lleva el color de acento (libadwaita trae el suyo en varias partes) */
-switch:checked, scale highlight, scale trough highlight, progressbar progress, progressbar > trough > progress, levelbar block.filled
-{ background-color: $A; border-color: $A; background-image: none; }
-calendar > grid > label.day-number:selected, calendar:selected, calendar .day-number:checked { background-color: $A; color: #ffffff; }
-selection, text selection, label > selection, entry > text > selection { background-color: alpha($A, 0.6); color: #ffffff; }
-spinner, link, *:link, button.link > label { color: $AL; }
-checkbutton > check:checked, checkbutton > radio:checked, row check:checked { background-color: $A; border-color: $A; }
-radio:checked { color: $A; }
-placessidebar row:selected, .navigation-sidebar > row:selected, stacksidebar row:selected { background-color: alpha($A, 0.45); color: #ffffff; }
-/* listas y tablas: cabecera gris como el Explorador, fila elegida con el acento apagado */
-columnview > header > row > button, treeview.view header button { background: #2b2b2b; border: none; border-right: 1px solid #3f3f3f; color: #d0d0d0; font-weight: normal; padding: 2px 8px; }
-columnview, columnview > listview, treeview.view, iconview, list, listview, gridview, placessidebar, placessidebar list, .sidebar { background: #191919; }
-statusbar, .statusbar { background: #191919; color: #d0d0d0; }
-.view, iconview, treeview.view, .thunar .view, scrolledwindow > viewport { background-color: #191919; }
-toolbar, .toolbar, .primary-toolbar, .inline-toolbar { background: #191919; border: none; box-shadow: none; padding: 2px; }
-toolbar button, .toolbar button { background: transparent; border-color: transparent; padding: 2px 6px; }
-toolbar button:hover, .toolbar button:hover { background: #333333; border-color: transparent; }
-toolbar entry, .toolbar entry, .location-bar entry, .path-bar entry, headerbar entry, searchbar entry
-{ background: #191919; border: 1px solid #3c3c3c; min-height: 22px; }
-toolbar entry:hover, .toolbar entry:hover, .location-bar entry:hover { border-color: #5a5a5a; }
-toolbar entry:focus, .toolbar entry:focus, .location-bar entry:focus { border-color: $A; }
-placessidebar .sidebar-label, placessidebar label.sidebar-heading, .sidebar-heading { color: #9a9a9a; font-weight: normal; }
-placessidebar row, .sidebar row { min-height: 24px; padding: 0 8px; }
-placessidebar row:hover, .sidebar row:hover { background: #2d2d2d; }
-scrollbar { background: #171717; border: none; }
-scrollbar slider { background: #4d4d4d; min-width: 8px; min-height: 8px; border: 2px solid transparent; border-radius: 0; }
-scrollbar slider:hover { background: #7a7a7a; }
-scrollbar slider:active { background: #a6a6a6; }
-paned > separator, pane > separator { background: #2b2b2b; min-width: 1px; }
-columnview > listview > row:selected, listview > row:selected, list > row:selected, treeview.view:selected { background: alpha($A, 0.45); color: #ffffff; }
-columnview > listview > row:hover, listview > row:hover, list > row:hover { background: #2d2d2d; }
-EOF
-}
-{ cat <<EOF
-/* generado por labwsex (apply): Adwaita oscuro con el color de acento de Settings */
-@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");
-@define-color theme_selected_bg_color $A;
-@define-color selected_bg_color $A;
-@define-color accent_color $A;
-*:selected, selection, row:selected, treeview.view:selected, iconview:selected, flowboxchild:selected,
-calendar:selected
-{ background-color: $A; color: #ffffff; }
-button.suggested-action, button.suggested-action:checked, button.suggested-action:active
-{ background-color: $A; border-color: $A; color: #ffffff; background-image: none; text-shadow: none; box-shadow: none; }
-button.suggested-action:hover { background-color: $AH; background-image: none; }
-notebook > header > tabs > tab:checked { box-shadow: inset 0 -3px $A; }
-EOF
-win10
-cat <<EOF
-/* Adwaita tiene reglas aparte, en azul, para el raton encima y la ventana sin foco: :not(#x) les gana a todas */
-switch:checked:not(:disabled):not(#x), check:checked:not(:disabled):not(#x), check:indeterminate:not(:disabled):not(#x),
-scale:not(:disabled) highlight:not(#x), progressbar:not(:disabled) progress:not(#x), levelbar block.filled:not(#x)
-{ background: $A; border-color: $A; }
-radio:checked:not(:disabled):not(#x) { background: transparent; border-color: $A; color: $A; }
-spinbutton:focus:not(#x), spinbutton:focus > entry:not(#x) { border-color: $A; box-shadow: none; }
-*:link:not(:disabled):not(#x), button.link:not(:disabled) > label:not(#x) { color: $AL; }
-notebook > header > tabs > tab:checked:not(#x) { box-shadow: inset 0 -3px $A; }
-menu menuitem:hover, .menu menuitem:hover, .context-menu menuitem:hover { background: #414141; color: #ffffff; } /* gris, no el azul de Adwaita */
-EOF
-} > "$T/gtk-3.0/gtk.css.t"
-cat > "$T/gtk-4.0/gtk.css.t" <<EOF
-/* generado por labwsex (apply): GTK oscuro con el color de acento de Settings */
-@import url("resource:///org/gtk/libgtk/theme/Default/Default-dark.css");
-@import url("../accent.css");
-@define-color accent_bg_color $A;
-@define-color accent_color $AL;
-@define-color accent_fg_color #ffffff;
-:root { --accent-bg-color: $A; --accent-color: $AL; --accent-fg-color: #ffffff; }
-EOF
-{ cat <<EOF
-/* generado por labwsex (apply): el color de acento para las apps con libadwaita */
-:root { --accent-bg-color: $A; --accent-color: $AL; --accent-fg-color: #ffffff; }
-@define-color accent_bg_color $A;
-@define-color accent_color $AL;
-@define-color accent_fg_color #ffffff;
-EOF
-win10
-cat <<EOF
-/* dialogos (libadwaita): titulo y texto normales, abajo una franja mas oscura con botones chicos a la derecha */
-dialog.alert .heading, window.messagedialog .title-2, window.messagedialog .title-4, dialog.alert .title-2 { font-size: 12pt; font-weight: normal; margin-top: 0; }
-dialog.alert .body, window.messagedialog .body { font-size: 10pt; margin: 0 4px; }
-dialog.alert .message-area, window.messagedialog .message-area { padding: 16px 20px 18px 20px; }
-dialog.alert .response-area, window.messagedialog .response-area { background: #2b2b2b; padding: 4px 14px 14px 120px; border-spacing: 8px; margin: 0; }
-dialog.alert .response-area button, window.messagedialog .response-area button { min-height: 21px; padding: 0 12px; margin: 0 0 0 10px; }
-dialog.alert .response-area.compact, window.messagedialog .response-area.compact { padding-left: 120px; } /* igual que el ancho: si no, salta entre los dos acomodos */
-window.messagedialog, dialog.alert floating-sheet { min-width: 380px; }
-dialog.alert > box, dialog.alert floating-sheet, dialog.alert > .dialog-contents { border-radius: 0; }
-dialog.alert separator, window.messagedialog separator { min-height: 0; background: none; }
-/* el popover lleva las clases menu y background: el marco y el fondo son solo de su contenido */
-popover, popover.menu, popover.background { background: transparent; border: none; box-shadow: none; padding: 0; }
-popover.menu > contents, popover.menu > contents.menu { background: #2b2b2b; padding: 2px 0; }
-popover.menu > contents scrolledwindow, popover.menu > contents viewport, popover.menu > contents stack, popover.menu > contents box { background: transparent; }
-popover.menu modelbutton { padding: 3px 24px 3px 32px; min-height: 18px; border-radius: 0; }
-popover.menu modelbutton:hover, popover.menu modelbutton:selected, popover.menu modelbutton:focus { background: #414141; }
-popover.menu modelbutton accelerator, popover.menu modelbutton:disabled { color: #8a8a8a; }
-EOF
-} > "$T/accent.css.t"
-put "$T/gtk-3.0/gtk.css"; put "$T/gtk-4.0/gtk.css"; put "$T/accent.css"
-[ -f "$T/index.theme" ] || printf '[Desktop Entry]\nType=X-GNOME-Metatheme\nName=labwsex\n\n[X-GNOME-Metatheme]\nGtkTheme=labwsex\n' > "$T/index.theme"
-u=${XDG_CONFIG_HOME:-$HOME/.config}/gtk-4.0/gtk.css
-imp="@import url(\"file://$T/accent.css\"); /* labwsex: acento y aspecto de Windows 10 en apps libadwaita */"
-mkdir -p "${u%/*}"
-if [ ! -s "$u" ]; then echo "$imp" > "$u"
-elif ! grep -q 'labwsex' "$u"; then
-  # @import va antes de cualquier regla: al final si el archivo solo trae @import (asi gana el nuestro), si no al principio
-  if grep -qv '^[[:space:]]*\(@import\|$\)' "$u"; then { echo "$imp"; cat "$u"; } > "$u.t"; else { cat "$u"; echo; echo "$imp"; } > "$u.t"; fi
-  mv -- "$u.t" "$u"
-fi
-# GTK3 toma el tema de gsettings (asi lo ve en Wayland); sin GTK_THEME, que a las apps con libadwaita les quita su estilo
-sed -i '/^GTK_THEME=\(Adwaita:dark\|labwsex\)$/d' "$env" 2>/dev/null
-}
 # modos parciales, para el instalador y autostart
 stage=
 case $1 in
   --stage) stage=1 ;;   # el instalador, en una carpeta temporal: solo la configuracion de labwc
   --files) gtk_theme; title_icons; exit 0 ;;   # el instalador, ya instalado: lo que va fuera de ella
-  --session) gtk_theme; gtk_session reload; title_icons && [ -n "${LABWC_PID:-}" ] && labwc --reconfigure 2>/dev/null; exit 0 ;;   # lo mismo, con la sesion abierta
-  --title-icons) title_icons && [ -n "${LABWC_PID:-}" ] && labwc --reconfigure 2>/dev/null; exit 0 ;;   # al entrar: apps nuevas
+  --session) gtk_theme; gtk_session reload; title_icons && reload; exit 0 ;;   # lo mismo, con la sesion abierta
+  --title-icons) title_icons && reload; exit 0 ;;   # al entrar: apps nuevas
 esac
 
-# ---- environment (teclado y cursor) ----
-setenv() { if grep -q "^$1=" "$env"; then sed -i "s|^$1=.*|$1=$2|" "$env"; else echo "$1=$2" >> "$env"; fi; }
-setenv XKB_DEFAULT_LAYOUT "$layouts"
-setenv XKB_DEFAULT_VARIANT "$variants"
-case $layouts in *,*) setenv XKB_DEFAULT_OPTIONS "$switch,grp_led:scroll" ;; *) setenv XKB_DEFAULT_OPTIONS "" ;; esac
-[ -n "$cursor" ] && setenv XCURSOR_THEME "$cursor"
-setenv XCURSOR_SIZE "$csize"
-
-# ---- rc.xml: touchpad y raton ----
-sed -i '/<libinput>/,/<\/libinput>/c\
-  <libinput>\
-    <device category="touchpad"><tap>'"$(yn "$tap")"'</tap><naturalScroll>'"$(yn "$nat")"'</naturalScroll><pointerSpeed>'"$speed"'</pointerSpeed><disableWhileTyping>'"$(yn "$dwt")"'</disableWhileTyping><scrollFactor>'"$tscroll"'</scrollFactor></device>\
-    <device category="non-touch"><accelProfile>'"$accel"'</accelProfile><pointerSpeed>'"$mspeed"'</pointerSpeed></device>\
-    <device category="default"><pointerSpeed>'"$mspeed"'</pointerSpeed><disableWhileTyping>'"$(yn "$dwt")"'</disableWhileTyping></device>\
-  </libinput>' "$d/rc.xml"
-
-# ---- atajos propios (Settings > Shortcuts, archivo "shortcuts") ----
-"$d/bin/labwc-settings" keys "$d" 2>/dev/null
-
-# ---- Alt+Tab: cuadros con icono y nombre de la app (thumbnail) o lista ----
-ats=$(val alttab style thumbnail); case $ats in classic|thumbnail) ;; *) ats=thumbnail ;; esac
-ato=$(val alttab output focused); case $ato in all|focused|cursor) ;; *) ato=focused ;; esac
-# rc.xml de versiones anteriores: las teclas que usa la barra (labwc_do en system/labwc_actions.c) y las ordenes que pasaban por scripts
-for k in 'XF86Launch9"><action name="Unfocus"/>' 'XF86Launch7"><action name="ToggleAlwaysOnTop"/>' "XF86PowerOff\"><action name=\"Execute\" command=\"$d/bin/labwc-msg powerkey\"/>"; do
-  grep -q "key=\"${k%%\"*}\"" "$d/rc.xml" || sed -i "s|^\( *\)<keyboard>|&\n    <keybind key=\"$k</keybind>|" "$d/rc.xml"
-done
-sed -i -E 's#/panel ([a-z])#/bin/labwc-msg \1#g; s#/osd ([a-z])#/bin/labwc-msg osd \1#g; s#key="W-C-A-Up"#key="XF86Launch8"#
-  /XF86Launch6/!s#^( *)<keybind (key="[^"]*"[^>]*>)(<action name="ForEach"><query focused="yes"/><then><action name="Close"/></then><none><action name="Execute" command="([^"]*/bin/labwc-msg) shutdown"/>.*)#\1<keybind \2<action name="Execute" command="\4 close-window"/></keybind>\n\1<keybind key="XF86Launch6">\3#
-  s#(key="(A-S-Tab|W-Tab)"[^>]*>)(<action name="(Previous|Next)Window"/>)#\1<action name="Execute" command="'"$d"'/bin/labwc-msg alttab"/>\3#' "$d/rc.xml"
-[ -f "$d/menu.xml" ] && sed -i -E 's#/panel ([a-z])#/bin/labwc-msg \1#g' "$d/menu.xml"
-grep -q '<windowSwitcher' "$d/rc.xml" || sed -i 's|</labwc_config>|  <windowSwitcher>\n    <osd show="yes" />\n  </windowSwitcher>\n</labwc_config>|' "$d/rc.xml"
-sed -i "s|<osd show=\"yes\"[^/]*/>|<osd show=\"yes\" style=\"$ats\" output=\"$ato\" thumbnailLabelFormat=\"%T\" />|" "$d/rc.xml"
-t=$d/themerc-override
-[ -f "$t" ] || : > "$t"
-keys=
-setk() { keys="$keys$1: $2
-"; }   # se escriben todas juntas abajo
-setk osd.window-switcher.style-thumbnail.width.max 90%
-setk osd.window-switcher.style-thumbnail.padding 14
-setk osd.window-switcher.style-thumbnail.item.width 230
-setk osd.window-switcher.style-thumbnail.item.height 170
-setk osd.window-switcher.style-thumbnail.item.padding 10
-setk osd.window-switcher.style-thumbnail.item.icon.size 30   # con el margen de title_icons se ve de 20
-setk osd.window-switcher.style-thumbnail.item.active.bg.color "#3a3a3a"
-setk osd.window-switcher.style-thumbnail.item.active.border.color "#$accent"
-setk osd.window-switcher.style-thumbnail.item.active.border.width 2
-setk osd.window-switcher.style-classic.item.active.bg.color "#3a3a3a"
-setk osd.window-switcher.style-classic.item.active.border.color "#$accent"
-setk menu.items.active.bg.color "#414141"   # Windows 10: gris al pasar
-
-[ -n "$stage" ] || { gtk_theme; gtk_session; }
-
-# ---- GTK: solo si no hay KDE (KDE comparte estos archivos y se deja como esta) ----
-if [ -z "$stage" ] && ! command -v plasmashell >/dev/null; then
-  for v in 3.0 4.0; do
-    g=${XDG_CONFIG_HOME:-$HOME/.config}/gtk-$v/settings.ini
-    mkdir -p "${g%/*}"; [ -f "$g" ] || echo '[Settings]' > "$g"
-    setgtk() { if grep -q "^$1=" "$g"; then sed -i "s|^$1=.*|$1=$2|" "$g"; else sed -i "/^\[Settings\]/a $1=$2" "$g"; fi; }
-    setgtk gtk-icon-theme-name "$icons"
-    [ -n "$cursor" ] && setgtk gtk-cursor-theme-name "$cursor"
-    setgtk gtk-cursor-theme-size "$csize"
-  done
-  if command -v gsettings >/dev/null; then
-    gsettings set org.gnome.desktop.interface icon-theme "$icons" 2>/dev/null
-    [ -n "$cursor" ] && gsettings set org.gnome.desktop.interface cursor-theme "$cursor" 2>/dev/null
-    gsettings set org.gnome.desktop.interface cursor-size "$csize" 2>/dev/null
-  fi
-fi
-
-# ---- barra de titulo de las ventanas: alto, botones, iconos y texto a juego (Settings > Personalization) ----
-th=$(val appearance title_h 30); case $th in ''|*[!0-9]*) th=30 ;; esac
-[ "$th" -lt 20 ] && th=20; [ "$th" -gt 48 ] && th=48
-tw=$((th*19/12)); is=$((th/3)); [ "$is" -lt 8 ] && is=8; tpt=$(((th*10+15)/30)); [ "$tpt" -lt 8 ] && tpt=8
-setk window.button.height "$th"; setk window.button.width "$tw"
-printf %s "$keys" | awk 'NR==FNR { k=$1; v[k]=$0; o[++n]=k; next } $1 in v { print v[$1]; delete v[$1]; next } { print } END { for (i=1; i<=n; i++) if (o[i] in v) print v[o[i]] }' - "$t" > "$t.t" && mv "$t.t" "$t"
-sed -i '/<font place=/d' "$d/rc.xml"
-sed -i "s|^\( *<font><name>\([^<]*\)</name>.*</font>\)\$|\1\n    <font place=\"ActiveWindow\"><name>\2</name><size>$tpt</size></font>\n    <font place=\"InactiveWindow\"><name>\2</name><size>$tpt</size></font>|" "$d/rc.xml"
-od=$HOME/.themes/Win/openbox-3
-if [ -d "$od" ]; then
-  # iconos xbm (1 bit) al tamano que toca: minimizar, maximizar, restaurar y cerrar
-  awk -v s="$is" -v dir="$od" '
-    function px(x,y){ if(x>=0&&x<s&&y>=0&&y<s) g[x,y]=1 }
-    function rect(x0,y0,x1,y1,  x,y){ for(x=x0;x<=x1;x++){px(x,y0);px(x,y1)} for(y=y0;y<=y1;y++){px(x0,y);px(x1,y)} }
-    function out(n,  x,y,b,v,bytes,w){ w=int((s+7)/8); f=dir "/" n ".xbm"
-      printf "#define %s_width %d\n#define %s_height %d\nstatic unsigned char %s_bits[] = {\n  ", n,s,n,s,n > f
-      for(y=0;y<s;y++) for(b=0;b<w;b++){ v=0; for(x=0;x<8;x++) if(g[b*8+x,y]) v+=2^x
-        printf "0x%02x%s", v, (y==s-1&&b==w-1)?" };\n":", " > f }
-      close(f); delete g }
-    BEGIN{
-      for(x=0;x<s;x++) px(x,int(s/2)); out("iconify")
-      rect(0,0,s-1,s-1); out("max")
-      q=s-3; rect(0,2,q,s-1); for(x=2;x<s;x++) px(x,0); for(y=0;y<=q;y++) px(s-1,y); for(x=q;x<s;x++) px(x,q); px(2,1); out("max_toggled")
-      for(i=0;i<s;i++){ px(i,i); px(s-1-i,i) } out("close") }'
-  # cerrar en rojo al pasar el raton (activa e inactiva)
-  m=$((th/2)); a=$((tw/2-is/2)); z=$((tw/2+is/2)); y0=$((th/2-is/2)); y1=$((th/2+is/2))
-  for n in active inactive; do
-    printf '<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %s %s"><rect width="%s" height="%s" fill="#e81123"/><path d="M%s %sL%s %sM%s %sL%s %s" stroke="#fff" stroke-width="1.1" fill="none"/></svg>' \
-      "$tw" "$th" "$tw" "$th" "$tw" "$th" "$a" "$y0" "$z" "$y1" "$z" "$y0" "$a" "$y1" > "$od/close_hover-$n.svg"
-  done
-fi
-
-# ---- mover/cambiar tamano con Alt + arrastrar (Settings > Personalization; apagado por defecto) ----
-if [ "$(val windows alt_drag false)" = true ]; then
-  ap='<action name="Focus"/><action name="Raise"/>'; ad='<action name="Move"/>'; adc='<action name="ToggleMaximize"/>'; ar='<action name="Resize"/>'
-else
-  ap='<action name="None"/>'; ad=$ap; adc=$ap; ar=$ap
-fi
-e=
-for b in "Left Press $ap" "Left Drag $ad" "Left DoubleClick $adc" "Right Press $ap" "Right Drag $ar"; do
-  k=${b%% <*} m="<mousebind button=\"A-${k% *}\" action=\"${k#* }\">"
-  e="${e}s|$m.*|$m<${b#* <}</mousebind>|;"
-done
-sed -i "$e" "$d/rc.xml"
-
-# ---- espacio de la barra: fijo en labwc, para que reiniciar la barra no mueva las ventanas (ver margin_fixed en bar/bar.c) ----
-bh=$(val bar height 40); case $bh in ''|*[!0-9]*) bh=40 ;; esac
-[ "$bh" -lt 28 ] && bh=28; [ "$bh" -gt 64 ] && bh=64
-[ "$(val bar position bottom)" = top ] && side=top || side=bottom
-m="<margin $side=\"$bh\"/>"
-if [ "$(val bar all_displays true)" = false ]; then   # solo en la de la laptop; si no hay, lo aparta la barra
-  m=
-  for s in /sys/class/drm/card*-eDP-*/status /sys/class/drm/card*-LVDS-*/status /sys/class/drm/card*-DSI-*/status; do
-    [ -f "$s" ] && [ "$(cat "$s")" = connected ] || continue
-    o=${s%/status}; o=${o##*/}; m="<margin output=\"${o#card*-}\" $side=\"$bh\"/>"; break
-  done
-fi
-old=$(grep '<!-- labwsex bar -->' "$d/rc.xml") new=${m:+  $m<!-- labwsex bar -->}
-space=
-if [ "$old" != "$new" ]; then
-  space=1
-  sed -i '/<!-- labwsex bar -->/d' "$d/rc.xml"
-  [ -n "$new" ] && sed -i "s|^</labwc_config>|$new\n&|" "$d/rc.xml"
-fi
-
+env_input
+rc_input
+rc_old
+title_size
+rc_windows
+rc_bar
+theme_keys
+title_buttons
 [ -n "$stage" ] && exit 0
+gtk_theme
+gtk_session
+gtk_look
 title_icons
-# ---- recargar labwc (teclado, touchpad, cursor) ----
-[ -n "${LABWC_PID:-}" ] && labwc --reconfigure 2>/dev/null
+reload
 [ -n "$space" ] && { sleep 0.3; "$d/bin/labwc-msg" bar-space; }   # labwc ya leyo el margen: la barra deja de apartarlo ella
 exit 0
