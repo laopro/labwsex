@@ -73,6 +73,14 @@ for f in [p for d in ("config/labwc", "applications", "bin") for p in Path(d).rg
             bad.append(f"{f}: la orden {cmd} no esta en core/commands.c")
 assert used > 25 and len(names) > 20
 
+# 5. todo archivo de @CFG@ que se menciona viene en el paquete (o se compila)
+built = {"labwc-shell", "labwc-settings", "labwc-msg", "labwsex-thunar.so"}
+for f in [p for d in ("config", "applications") for p in Path(d).rglob("*") if p.is_file()]:
+    for ref in re.findall(r"@CFG@/([\w./-]*\w)", f.read_text(errors="replace")):
+        ok = ref[4:] in built if ref.startswith("bin/") else (Path("config/labwc")/ref).exists() or ref in ("settings.ini", "lockscreen")
+        if not ok:
+            bad.append(f"{f}: @CFG@/{ref} no existe")
+
 if bad:
     sys.exit("\n".join(bad))
 print(f"{len(files)} archivos, {len(table)} ajustes y {len(names)} ordenes en regla")
