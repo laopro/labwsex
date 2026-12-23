@@ -72,6 +72,7 @@ int main(int argc, char **argv) {
   idle_init();
   clip_init();
   screens_init();
+  bluetooth_init();
   desk_init();
   lock_init();
   wl_display_roundtrip(G.dpy); /* pantallas: crea barra y fondo en cada una */

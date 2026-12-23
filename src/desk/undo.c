@@ -5,7 +5,7 @@
 
 #define MAX_OPS 30
 #define MAX_FM 10 /* los que recuerda Thunar (misc-undo-redo-history-size) */
-typedef struct {
+typedef struct UndoOp {
   int kind;    /* U_MOVE: a -> b; U_COPY: b es nuevo; U_TRASH: b es el id del archivo a; 0 = solo lo sabe Thunar */
   bool fm;     /* lo hizo Thunar */
   int n;
@@ -34,9 +34,8 @@ static void op_push(Op *o) {
   for (int i = nops - 1; i >= 0; i--)
     if (ops[i]->fm && ++fm > MAX_FM) { if (ops[i]->kind) ops[i]->fm = false; else op_drop(i); }
 }
-UndoOp *undo_new(int kind) { Op *o = calloc(1, sizeof *o); o->kind = kind; return (UndoOp *)o; }
-void undo_pair(UndoOp *u, const char *a, const char *b) {
-  Op *o = (Op *)u;
+Op *undo_new(int kind) { Op *o = calloc(1, sizeof *o); o->kind = kind; return o; }
+void undo_pair(Op *o, const char *a, const char *b) {
   o->a = realloc(o->a, (o->n + 1) * sizeof *o->a);
   o->b = realloc(o->b, (o->n + 1) * sizeof *o->b);
   o->cell = realloc(o->cell, (o->n + 1) * sizeof *o->cell);
@@ -45,8 +44,7 @@ void undo_pair(UndoOp *u, const char *a, const char *b) {
 }
 static bool there(const char *p) { struct stat st; return !lstat(p, &st); }
 /* termino: solo cuenta lo que de verdad se hizo */
-void undo_done(UndoOp *u) {
-  Op *o = (Op *)u;
+void undo_done(Op *o) {
   int k = 0;
   for (int i = 0; i < o->n; i++) {
     bool ok = o->kind == U_TRASH ? !there(o->a[i]) : there(o->b[i]) && (o->kind == U_COPY || !there(o->a[i]));
@@ -91,7 +89,7 @@ static void run_own(Op *o, bool redo, CaptureFn fn) {
   capture(v, fn, o);
   free(v); free(bin);
 }
-void undo_do(UndoOp *u) { Op *o = (Op *)u; run_own(o, true, o->kind == U_MOVE ? moved : copied); }
+void undo_do(Op *o) { run_own(o, true, o->kind == U_MOVE ? moved : copied); }
 static void moved_pos(Op *o, bool redo) {
   pos += redo ? 1 : -1;
   if (!redo && (o->kind == U_MOVE || o->kind == U_TRASH)) /* vuelve a la casilla donde estaba */
@@ -138,13 +136,13 @@ static void watch_end(void) {
 }
 void undo_drag_begin(char *const *paths, int n) {
   settle(); watch_end();
-  W.op = (Op *)undo_new(U_MOVE);
+  W.op = undo_new(U_MOVE);
   W.fd = calloc(n + 1, sizeof *W.fd);
   for (int i = 0; i < n; i++) {
     int fd = open(paths[i], O_PATH | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0) continue;
     W.fd[W.op->n] = fd;
-    undo_pair((UndoOp *)W.op, paths[i], NULL);
+    undo_pair(W.op, paths[i], NULL);
   }
 }
 static bool all_moved(void) { /* de paso apunta a donde fue cada uno */
@@ -164,9 +162,8 @@ static bool all_moved(void) { /* de paso apunta a donde fue cada uno */
 static void settle(void) {
   if (!W.op || !W.dropped) return;
   all_moved();
-  UndoOp *u = undo_new(U_MOVE);
-  for (int i = 0; i < W.op->n; i++) if (*W.op->b[i]) undo_pair(u, W.op->a[i], W.op->b[i]);
-  Op *o = (Op *)u;
+  Op *o = undo_new(U_MOVE);
+  for (int i = 0; i < W.op->n; i++) if (*W.op->b[i]) undo_pair(o, W.op->a[i], W.op->b[i]);
   for (int i = 0, k = 0; i < W.op->n; i++) if (*W.op->b[i]) o->cell[k++] = W.op->cell[i]; /* la de antes de arrastrar */
   o->fm = W.fm;
   if (!o->n) o->kind = 0;

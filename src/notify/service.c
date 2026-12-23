@@ -2,15 +2,15 @@
 #include "notify/notify.h"
 
 static void read_hints(sd_bus_message *m, Note *n, int *urgency) {
-  sd_bus_message_enter_container(m, 'a', "{sv}");
-  while (sd_bus_message_enter_container(m, 'e', "sv") > 0) {
-    const char *k, *sig;
-    char t;
-    sd_bus_message_read(m, "s", &k);
-    sd_bus_message_peek_type(m, &t, &sig);
-    if (!sig) sig = "";
-    if ((!strcmp(k, "image-data") || !strcmp(k, "image_data") || !strcmp(k, "icon_data")) && !strcmp(sig, "(iiibiiay)")) {
-      sd_bus_message_enter_container(m, 'v', sig);
+  for (const char *k = NULL; bus_next(m, "sv", &k);) {
+    char **s = !strcmp(k, "image-path") || !strcmp(k, "image_path") ? &n->icon : !strcmp(k, "desktop-entry") ? &n->entry
+               : !strcmp(k, "x-canonical-private-synchronous") ? &n->sync : NULL;
+    if (s) {
+      char *v = bus_str(m);
+      if (v && (*v || s != &n->icon)) { free(*s); *s = v; } else free(v);
+    } else if (!strcmp(k, "value")) n->value = bus_int(m, "i", bus_int(m, "u", n->value));
+    else if (!strcmp(k, "urgency")) *urgency = bus_int(m, "y", *urgency);
+    else if ((!strcmp(k, "image-data") || !strcmp(k, "image_data") || !strcmp(k, "icon_data")) && sd_bus_message_enter_container(m, 'v', "(iiibiiay)") > 0) {
       sd_bus_message_enter_container(m, 'r', "iiibiiay");
       int32_t w, h, stride, bits, ch;
       int alpha;
@@ -28,26 +28,8 @@ static void read_hints(sd_bus_message *m, Note *n, int *urgency) {
       }
       sd_bus_message_exit_container(m);
       sd_bus_message_exit_container(m);
-    } else if ((!strcmp(k, "image-path") || !strcmp(k, "image_path")) && !strcmp(sig, "s")) {
-      char *icon = bus_str(m, "s");
-      if (icon && *icon) { free(n->icon); n->icon = icon; } else free(icon);
-    } else if (!strcmp(k, "desktop-entry") && !strcmp(sig, "s")) {
-      free(n->entry); n->entry = bus_str(m, "s");
-    } else if (!strcmp(k, "x-canonical-private-synchronous") && !strcmp(sig, "s")) {
-      free(n->sync); n->sync = bus_str(m, "s");
-    } else if (!strcmp(k, "value") && (!strcmp(sig, "i") || !strcmp(sig, "u"))) {
-      int32_t v;
-      sd_bus_message_enter_container(m, 'v', sig);
-      sd_bus_message_read_basic(m, sig[0], &v);
-      n->value = v;
-      sd_bus_message_exit_container(m);
-    } else if (!strcmp(k, "urgency") && !strcmp(sig, "y")) {
-      uint8_t u;
-      if (sd_bus_message_read(m, "v", "y", &u) > 0) *urgency = u;
-    } else sd_bus_message_skip(m, "v");
-    sd_bus_message_exit_container(m);
+    }
   }
-  sd_bus_message_exit_container(m);
 }
 static int m_notify(sd_bus_message *m, void *u, sd_bus_error *e) {
   const char *app, *icon, *sum, *body;

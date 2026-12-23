@@ -93,7 +93,7 @@ if [ $PKGS = 1 ]; then
     LIST="$CORE cliphist wtype brightnessctl playerctl libnotify btop Thunar tumbler ffmpegthumbnailer python3
       NetworkManager-tui bluez pipewire-pulseaudio wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
       udisks2 gvfs polkit upower power-profiles-daemon papirus-icon-theme google-noto-sans-fonts google-noto-color-emoji-fonts xdg-user-dirs
-      gcc make pkgconf-pkg-config gtk3-devel pulseaudio-utils json-glib-devel wayland-devel fcft-devel pixman-devel systemd-devel libxkbcommon-devel zlib-devel pam-devel libjpeg-turbo-devel
+      gcc make pkgconf-pkg-config gtk3-devel pulseaudio-utils json-glib-devel wayland-devel fcft-devel pixman-devel systemd-devel libxkbcommon-devel pam-devel libjpeg-turbo-devel
       fontconfig-devel libpng-devel wayland-protocols-devel"
     got() { rpm -q --whatprovides "$1" >/dev/null 2>&1; }
     have() { dnf -q list "$1" >/dev/null 2>&1; }
@@ -103,7 +103,7 @@ if [ $PKGS = 1 ]; then
     LIST="labwc foot swaylock grim slurp wl-clipboard wlr-randr cliphist wtype brightnessctl playerctl libnotify-bin btop
       thunar tumbler ffmpegthumbnailer python3 network-manager bluez pipewire-pulse wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr
       xdg-desktop-portal-gtk udisks2 gvfs polkitd upower power-profiles-daemon papirus-icon-theme fonts-noto-core fonts-noto-color-emoji xdg-user-dirs
-      build-essential pkg-config libgtk-3-dev qt6-gtk-platformtheme pulseaudio-utils libjson-glib-dev libwayland-dev libfcft-dev libpixman-1-dev libsystemd-dev libxkbcommon-dev zlib1g-dev libpam0g-dev libjpeg-dev libgtk-3-bin
+      build-essential pkg-config libgtk-3-dev qt6-gtk-platformtheme pulseaudio-utils libjson-glib-dev libwayland-dev libfcft-dev libpixman-1-dev libsystemd-dev libxkbcommon-dev libpam0g-dev libjpeg-dev libgtk-3-bin
       libfontconfig-dev libpng-dev wayland-protocols"
     got() { dpkg -s "$1" >/dev/null 2>&1; }
     [ $UPD = 1 ] || root apt-get update >/dev/null || die "Could not update the package index."
@@ -133,7 +133,7 @@ if [ $PKGS = 1 ]; then
 fi
 for p in labwc foot; do command -v $p >/dev/null || die "Missing required program: $p."; done
 for p in cc make pkg-config wayland-scanner; do command -v $p >/dev/null || die "Missing build tool: $p."; done
-pkg-config --exists gtk+-3.0 json-glib-1.0 wayland-client pixman-1 libsystemd xkbcommon zlib fontconfig libpng wayland-protocols || die "Missing development libraries (gtk3, json-glib, wayland, wayland-protocols, pixman, libpng, libsystemd)."
+pkg-config --exists gtk+-3.0 json-glib-1.0 wayland-client pixman-1 libsystemd xkbcommon fontconfig libpng wayland-protocols || die "Missing development libraries (gtk3, json-glib, wayland, wayland-protocols, pixman, libpng, libsystemd)."
 [ -f /usr/include/fcft/fcft.h ] || die "Install fcft and its development headers."
 [ -f /usr/include/security/pam_appl.h ] || die "Install PAM development headers for the lock screen."
 [ -f /usr/include/jpeglib.h ] || die "Install libjpeg development headers for JPEG wallpapers."

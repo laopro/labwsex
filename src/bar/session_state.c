@@ -28,15 +28,10 @@ void session_put(const char *k, const char *v) {
 }
 int wifi_changed(sd_bus_message *m, void *u, sd_bus_error *e) {
   const char *ifc;
-  if (sd_bus_message_read(m, "s", &ifc) < 0 || strcmp(ifc, NMS) || sd_bus_message_enter_container(m, 'a', "{sv}") < 0) return 0;
-  while (sd_bus_message_enter_container(m, 'e', "sv") > 0) {
-    const char *k;
-    int b;
-    if (sd_bus_message_read(m, "s", &k) >= 0 && !strcmp(k, "WirelessEnabled") && sd_bus_message_read(m, "v", "b", &b) >= 0) {
-      if (session_ready) session_put("wifi", b ? "on" : "off");
-    } else sd_bus_message_skip(m, "v");
-    sd_bus_message_exit_container(m);
-  }
+  if (sd_bus_message_read(m, "s", &ifc) < 0 || strcmp(ifc, NMS)) return 0;
+  int on = -1;
+  for (const char *k = NULL; bus_next(m, "sv", &k);) if (!strcmp(k, "WirelessEnabled")) on = bus_int(m, "b", -1);
+  if (on >= 0 && session_ready) session_put("wifi", on ? "on" : "off");
   return 0;
 }
 int session_restore(sd_event_source *src, uint64_t t, void *u) {

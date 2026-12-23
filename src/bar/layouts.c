@@ -53,13 +53,6 @@ static void xkb_env(void) {
   }
   free(s);
 }
-void bt_watch(void) {
-  if (!G.sys) return;
-  sd_bus_match_signal(G.sys, NULL, "org.bluez", NULL, "org.freedesktop.DBus.Properties", "PropertiesChanged", bt_changed, NULL);
-  sd_bus_add_match(G.sys, NULL, "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.bluez'", bt_owner, NULL);
-  sd_bus_add_match(G.sys, NULL, "type='signal',sender='org.bluez',interface='org.freedesktop.DBus.ObjectManager'", bt_owner, NULL); /* adaptador conectado o quitado */
-  bt_query();
-}
 /* elegir teclado desde la barra: el elegido pasa al primer lugar del environment y labwc --reconfigure
  * lo carga (labwc vuelve al primero al recargar); Win+Espacio sigue alternando */
 static void swap_field(char *list, int i, char *out, size_t n) { /* "a,b,c": el campo i pasa a ser el primero */
@@ -71,9 +64,14 @@ static void swap_field(char *list, int i, char *out, size_t n) { /* "a,b,c": el 
   for (int j = 0; j < k; j++) { if (j) strncat(out, ",", n - strlen(out) - 1); strncat(out, f[j], n - strlen(out) - 1); }
   free(c);
 }
+static void layout_reload(void) {
+  const char *v[] = {"labwc", "--reconfigure", NULL};
+  spawn(v, -1);
+  bar_layout_changed();
+}
 void layout_pick(int i) {
   if (i <= 0 || i >= nlayouts || !strcmp(layout_text, layouts[i])) {
-    if (i == 0 && strcmp(layout_text, layouts[0])) { const char *v[] = {"labwc", "--reconfigure", NULL}; spawn(v, -1); bar_layout_changed(); }
+    if (i == 0 && strcmp(layout_text, layouts[0])) layout_reload();
     return;
   }
   char *src = read_in(G.cfg, "environment");
@@ -97,9 +95,7 @@ void layout_pick(int i) {
   save_cfg("environment", o);
   free(src); free(o);
   char *t = layouts[0]; layouts[0] = layouts[i]; layouts[i] = t;
-  const char *v[] = {"labwc", "--reconfigure", NULL};
-  spawn(v, -1);
-  bar_layout_changed();
+  layout_reload();
 }
 /* pantalla de bloqueo: el idioma actual y pasar al siguiente con un clic */
 const char *bar_layout_name(void) { return nlayouts > 1 ? layout_text : ""; }

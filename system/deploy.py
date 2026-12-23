@@ -6,9 +6,11 @@ import os
 import re
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 HOME = Path.home()
 CFG = Path(os.getenv("XDG_CONFIG_HOME") or HOME / ".config")
@@ -240,38 +242,31 @@ def prepare(stage, updating, pixman, tty):
     return files
 
 
-def shell_outdated():
-    """True if a running labwc-shell of this user is not the installed binary (e.g. an earlier update did not reload it)."""
+def outdated_shells():
+    """Pids of this user's running labwc-shell that are not the installed binary (e.g. an earlier update did not reload it)."""
     installed = ROOT / "bin/labwc-shell"
-    for pid in Path("/proc").iterdir():
+    for pid in Path("/proc").glob("[0-9]*"):
         try:
-            if not pid.name.isdigit() or pid.stat().st_uid != os.getuid() or (pid / "comm").read_text().strip() != "labwc-shell":
+            if pid.stat().st_uid != os.getuid() or (pid / "comm").read_text().strip() != "labwc-shell":
                 continue
             exe = os.readlink(pid / "exe")
             if Path(exe.removesuffix(" (deleted)")) != installed:
                 continue  # another session or a test copy: not ours
             if exe.endswith(" (deleted)") or (pid / "exe").read_bytes() != installed.read_bytes():
-                return True
+                yield int(pid.name)
         except OSError:
             continue
-    return False
 
 
 def restart_old_shell():
     """Shells from before "reload-shell" existed ignore it: stop them and start the installed one."""
-    import signal
-    import time
     for _ in range(20):
         time.sleep(0.2)
-        if not shell_outdated():
+        old = list(outdated_shells())
+        if not old:
             return
-    for pid in Path("/proc").iterdir():
-        try:
-            if pid.name.isdigit() and pid.stat().st_uid == os.getuid() and (pid / "comm").read_text().strip() == "labwc-shell" \
-                    and Path(os.readlink(pid / "exe").removesuffix(" (deleted)")) == ROOT / "bin/labwc-shell":
-                os.kill(int(pid.name), signal.SIGTERM)
-        except OSError:
-            continue
+    for pid in old:
+        os.kill(pid, signal.SIGTERM)
     time.sleep(0.5)
     subprocess.Popen([ROOT / "bin/labwc-shell"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
@@ -461,7 +456,7 @@ def install(stage, updating, pixman, tty):
     if updating and os.getenv("WAYLAND_DISPLAY"):
         if str(ROOT / "rc.xml") in changes:
             subprocess.run(["labwc", "--reconfigure"], check=False)
-        if os.getenv("XDG_RUNTIME_DIR") and (str(ROOT / "bin/labwc-shell") in changes or str(ROOT / "rc.xml") in changes or shell_outdated()):
+        if os.getenv("XDG_RUNTIME_DIR") and (str(ROOT / "bin/labwc-shell") in changes or str(ROOT / "rc.xml") in changes or any(outdated_shells())):
             subprocess.run([ROOT / "bin/labwc-msg", "reload-shell"], check=False)
             restart_old_shell()
     session_files()

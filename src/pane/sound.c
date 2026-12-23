@@ -32,12 +32,15 @@ static int pactl_list(const char *text, Dev *d, int max) {
   free(out);
   return n + 1;
 }
-static char *pactl_default(const char *info, const char *key) {
+/* cual de la lista es el predeterminado ("Default Sink: " en "pactl info"), o -1 */
+static int pactl_default(const char *info, const char *key, const Dev *d, int n) {
   const char *p = strstr(info, key);
-  if (!p) return NULL;
-  p += strlen(key);
-  return strndup(p, strcspn(p, "\n"));
+  size_t k = p ? strcspn(p += strlen(key), "\n") : 0;
+  for (int i = 0; p && i < n; i++) if (strlen(d[i].name) == k && !strncmp(d[i].name, p, k)) return i;
+  return -1;
 }
+static const char *dev_label(const Dev *d) { return d->desc[0] ? d->desc : d->name; }
+static bool is_monitor(const Dev *d) { size_t n = strlen(d->name); return n > 8 && !strcmp(d->name + n - 8, ".monitor"); } /* no son microfonos */
 Out *sound_outs; /* 24, se piden al leer las tarjetas y se sueltan al cerrar */
 int sound_nouts;
 /* audifonos Bluetooth: a veces quedan con el perfil apagado (sin salida) y no salian en la lista */
@@ -163,6 +166,13 @@ static void use_output(const Out *o) {
                      "sh", o->card, o->profile, sink, o->port, NULL};
   capture(a, audio_changed, NULL);
 }
+static void level_row(int id, const Dev *d, const char *off, const char *on) { /* audio_level: lo que se acaba de arrastrar */
+  Row *r = row_add(R_SLIDER, id, NULL, NULL);
+  bool set = audio_level[id] >= 0;
+  r->val = set ? audio_level[id] : d ? d->vol : 0;
+  r->muted = !set && d && d->mute;
+  snprintf(r->icon, sizeof r->icon, "%s", r->muted ? off : on);
+}
 /* como Windows 10: el dispositivo arriba (clic: despliega la lista de salidas) y un solo deslizador */
 void sound_rows(void) {
   Dev d[16];
@@ -171,26 +181,23 @@ void sound_rows(void) {
     return;
   }
   int n = pactl_list(audio_data[1], d, 16);
-  char *def = pactl_default(audio_data[0], "Default Sink: ");
+  int di = pactl_default(audio_data[0], "Default Sink: ", d, n);
   /* "pactl list cards" es lo mas pesado: solo con la lista abierta o si el sonido va por HDMI (nombre de la tele) */
   sound_nouts = sound_nbts = 0;
-  if (P.expand || (def && strstr(def, "hdmi"))) {
+  if (P.expand || (di >= 0 && strstr(d[di].name, "hdmi"))) {
     if (!audio_data[3]) {
       audio_data[3] = strdup("");
       audio_request(3);
     } else read_cards(audio_data[3]);
   }
-  int di = -1;
-  for (int i = 0; i < n; i++) if (def && !strcmp(d[i].name, def)) di = i;
-  free(def);
   const char *tv = di >= 0 ? tv_of(&d[di]) : NULL;
-  Row *h = row_add(R_HEAD, 4, di < 0 ? "No output device" : tv ? tv : d[di].desc[0] ? d[di].desc : d[di].name, NULL);
+  Row *h = row_add(R_HEAD, 4, di < 0 ? "No output device" : tv ? tv : dev_label(&d[di]), NULL);
   h->on = P.expand;
   if (P.expand) {
     int shown = 0;
     for (int i = 0; i < n; i++) {
       const char *t = tv_of(&d[i]);
-      Row *r = row_add(R_CHOICE, 200 + i, t ? t : d[i].desc[0] ? d[i].desc : d[i].name, t ? d[i].desc : NULL);
+      Row *r = row_add(R_CHOICE, 200 + i, t ? t : dev_label(&d[i]), t ? d[i].desc : NULL);
       r->on = i == di;
       snprintf(r->data, sizeof r->data, "%s", d[i].name);
       shown++;
@@ -211,27 +218,19 @@ void sound_rows(void) {
     if (!shown) row_add(R_TEXT, 0, "No devices", NULL);
     row_add(R_SEP, 0, NULL, NULL);
   }
-  Row *s = row_add(R_SLIDER, 1, NULL, NULL);
-  s->val = di >= 0 ? d[di].vol : 0;
-  s->muted = di >= 0 && d[di].mute;
-  if (audio_level[1] >= 0) { s->val = audio_level[1]; s->muted = false; }
-  snprintf(s->icon, sizeof s->icon, "%s", s->muted ? "audio-volume-muted-symbolic" : "audio-volume-high-symbolic");
+  level_row(1, di >= 0 ? &d[di] : NULL, "audio-volume-muted-symbolic", "audio-volume-high-symbolic");
   /* microfono: igual, su dispositivo arriba (clic: lista) y su deslizador */
   n = pactl_list(audio_data[2], d, 16);
-  def = pactl_default(audio_data[0], "Default Source: ");
-  di = -1;
-  for (int i = 0; i < n; i++) if (def && !strcmp(d[i].name, def)) di = i;
-  free(def);
-  bool mon = di >= 0 && strlen(d[di].name) > 8 && !strcmp(d[di].name + strlen(d[di].name) - 8, ".monitor");
+  di = pactl_default(audio_data[0], "Default Source: ", d, n);
+  if (di >= 0 && is_monitor(&d[di])) di = -1;
   row_add(R_SEP, 0, NULL, NULL);
-  Row *hm = row_add(R_HEAD, 5, di < 0 || mon ? "No microphone" : d[di].desc[0] ? d[di].desc : d[di].name, NULL);
+  Row *hm = row_add(R_HEAD, 5, di < 0 ? "No microphone" : dev_label(&d[di]), NULL);
   hm->on = P.expand_in;
   if (P.expand_in) {
     int shown = 0;
     for (int i = 0; i < n; i++) {
-      size_t L = strlen(d[i].name);
-      if (L > 8 && !strcmp(d[i].name + L - 8, ".monitor")) continue; /* no son microfonos */
-      Row *r = row_add(R_CHOICE, 300 + i, d[i].desc[0] ? d[i].desc : d[i].name, NULL);
+      if (is_monitor(&d[i])) continue;
+      Row *r = row_add(R_CHOICE, 300 + i, dev_label(&d[i]), NULL);
       r->on = i == di;
       snprintf(r->data, sizeof r->data, "%s", d[i].name);
       shown++;
@@ -239,13 +238,7 @@ void sound_rows(void) {
     if (!shown) row_add(R_TEXT, 0, "No microphones", NULL);
     row_add(R_SEP, 0, NULL, NULL);
   }
-  if (di >= 0 && !mon) {
-    Row *m = row_add(R_SLIDER, 2, NULL, NULL);
-    m->val = d[di].vol;
-    m->muted = d[di].mute;
-    if (audio_level[2] >= 0) { m->val = audio_level[2]; m->muted = false; }
-    snprintf(m->icon, sizeof m->icon, "%s", m->muted ? "microphone-sensitivity-muted-symbolic" : "audio-input-microphone-symbolic");
-  }
+  if (di >= 0) level_row(2, &d[di], "microphone-sensitivity-muted-symbolic", "audio-input-microphone-symbolic");
   if (P.status[0]) row_add(R_TEXT, 0, P.status, NULL);
   row_add(R_LINK, 3, "Volume mixer", NULL);
 }

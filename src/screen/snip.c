@@ -3,8 +3,7 @@
  * arriba una barrita con recorte rectangular, de ventana y de pantalla completa.
  * Todo se libera al cerrar. shot.sh copia, guarda y avisa. */
 #include "shell.h"
-#include "ext-toplevel-list.h"
-#include <zlib.h>
+#include <png.h>
 
 #define MAX_SHOTS 8
 #define BTN 46          /* botones de la barrita */
@@ -18,7 +17,6 @@ static int mode = M_RECT; /* el ultimo que se uso, como Windows */
 
 typedef struct Shot Shot;
 typedef struct { Shot *s; int x, y, w, h, vw, vh, tx, ty; float q; uint8_t *vis; } WRect; /* tx, ty: marco y barra de titulo */ /* ventana encontrada (pixeles reales) */
-typedef struct { struct ext_foreign_toplevel_handle_v1 *h; char id[96]; } WHandle;
 struct Shot {
   Surf surf; /* primero: los eventos llegan con el Surf */
   Output *o;
@@ -36,8 +34,7 @@ static struct {
   int x0, y0, x1, y1;
   int hbtn;          /* boton de la barrita bajo el raton, -1 ninguno */
   WRect *wr; int nwr, hwin; /* ventanas y la que esta bajo el raton */
-  WHandle *wh; int nwh, wpend; bool wbusy;
-  struct ext_foreign_toplevel_list_v1 *list;
+  Toplevels all; int wpend; bool wbusy;
 } P = {.hbtn = -1, .hwin = -1};
 static void win_cleanup(void);
 
@@ -66,46 +63,15 @@ void snip_close(void) {
   malloc_trim(0); /* lo que se abrio y se cerro vuelve al sistema */
 }
 
-/* ---------- PNG minimo (zlib) ---------- */
-static void put32(uint8_t *p, uint32_t v) { p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v; }
-static void chunk(FILE *f, const char *type, const uint8_t *d, uint32_t n) {
-  uint8_t b[4];
-  put32(b, n); fwrite(b, 1, 4, f);
-  fwrite(type, 1, 4, f);
-  if (n) fwrite(d, 1, n, f);
-  uint32_t c = crc32(crc32(0, NULL, 0), (const Bytef *)type, 4);
-  if (n) c = crc32(c, d, n);
-  put32(b, c); fwrite(b, 1, 4, f);
-}
 static bool png_write(const char *path, const Shot *s, int x, int y, int w, int h) {
-  size_t line = (size_t)w * 3 + 1, raw_n = line * h;
-  uint8_t *raw = malloc(raw_n);
-  uLongf zn = compressBound(raw_n);
-  uint8_t *z = malloc(zn);
-  bool ok = raw && z;
-  for (int j = 0; ok && j < h; j++) {
-    uint8_t *d = raw + j * line, prev[3] = {0};
-    *d++ = 1; /* filtro "sub": comprime bien las capturas */
+  uint8_t *rgb = malloc((size_t)w * h * 3), *d = rgb;
+  for (int j = 0; rgb && j < h; j++) {
     const uint32_t *p = s->px + (size_t)(y + j) * s->w + x;
-    for (int i = 0; i < w; i++) {
-      uint8_t c[3] = {p[i] >> 16, p[i] >> 8, p[i]};
-      for (int k = 0; k < 3; k++) { *d++ = c[k] - prev[k]; prev[k] = c[k]; }
-    }
+    for (int i = 0; i < w; i++) { *d++ = p[i] >> 16; *d++ = p[i] >> 8; *d++ = p[i]; }
   }
-  ok = ok && compress2(z, &zn, raw, raw_n, 4) == Z_OK;
-  FILE *f = ok ? fopen(path, "we") : NULL;
-  if (f) {
-    uint8_t ih[13] = {0};
-    put32(ih, w); put32(ih + 4, h);
-    ih[8] = 8; ih[9] = 2; /* 8 bits, RGB */
-    fwrite("\x89PNG\r\n\x1a\n", 1, 8, f);
-    chunk(f, "IHDR", ih, 13);
-    chunk(f, "IDAT", z, zn);
-    chunk(f, "IEND", NULL, 0);
-    ok = !ferror(f);
-    ok = !fclose(f) && ok;
-  } else ok = false;
-  free(raw); free(z);
+  png_image png = {.version = PNG_IMAGE_VERSION, .width = w, .height = h, .format = PNG_FORMAT_RGB};
+  bool ok = rgb && png_image_write_to_file(&png, path, 0, rgb, 0, NULL);
+  free(rgb);
   return ok;
 }
 static void save(const Shot *s, int x, int y, int w, int h) {
@@ -162,7 +128,7 @@ static void glyph(Ctx *c, int k, int x, int y) { /* 20x20 */
 static int btn_x(int i) { return i * BTN + (i == M_CLOSE ? SEP : 0); }
 static int tb_hit(Surf *f, int x, int y) {
   int tx = (f->w - TB_W) / 2;
-  if (y < TB_Y || y >= TB_Y + TB_H || x < tx || x >= tx + TB_W) return y >= TB_Y && y < TB_Y + TB_H && x >= tx && x < tx + TB_W ? -2 : -1;
+  if (y < TB_Y || y >= TB_Y + TB_H || x < tx || x >= tx + TB_W) return -1;
   for (int i = 0; i <= M_CLOSE; i++) if (x >= tx + btn_x(i) && x < tx + btn_x(i) + BTN) return i;
   return -2; /* dentro de la barrita pero en el hueco */
 }
@@ -224,9 +190,7 @@ static void image_fit(Shot *s) { /* la imagen en pixeles reales -> el buffer de 
 /* ---------- ventana: cada ventana se captura aparte (grim -T) y se busca en la imagen congelada ---------- */
 static uint32_t *ppm_read(const char *path, int *pw, int *ph);
 static void win_cleanup(void) {
-  for (int i = 0; i < P.nwh; i++) if (P.wh[i].h) ext_foreign_toplevel_handle_v1_destroy(P.wh[i].h);
-  free(P.wh); P.wh = NULL; P.nwh = 0;
-  if (P.list) { ext_foreign_toplevel_list_v1_destroy(P.list); P.list = NULL; }
+  toplevels_free(&P.all);
   P.wbusy = false; P.wpend = 0;
 }
 /* donde esta la ventana en la pantalla: se buscan "bordes" de la ventana (pixeles distintos al de al lado:
@@ -303,54 +267,34 @@ static void win_grabbed(int status, void *data) {
   free(img);
   if (--P.wpend <= 0) { win_cleanup(); dirty_all(); }
 }
-static void tl_closed(void *d, struct ext_foreign_toplevel_handle_v1 *h) {}
-static void tl_done(void *d, struct ext_foreign_toplevel_handle_v1 *h) {}
-static void tl_str(void *d, struct ext_foreign_toplevel_handle_v1 *h, const char *v) {}
-static void tl_id(void *d, struct ext_foreign_toplevel_handle_v1 *h, const char *id) {
-  WHandle *w = &P.wh[(intptr_t)d];
-  snprintf(w->id, sizeof w->id, "%s", id);
-}
-static const struct ext_foreign_toplevel_handle_v1_listener TL_EV = {tl_closed, tl_done, tl_str, tl_str, tl_id};
-static void l_toplevel(void *d, struct ext_foreign_toplevel_list_v1 *l, struct ext_foreign_toplevel_handle_v1 *h) {
-  P.wh = realloc(P.wh, (P.nwh + 1) * sizeof *P.wh);
-  P.wh[P.nwh] = (WHandle){h, ""};
-  ext_foreign_toplevel_handle_v1_add_listener(h, &TL_EV, (void *)(intptr_t)P.nwh);
-  P.nwh++;
-}
-static void l_finished(void *d, struct ext_foreign_toplevel_list_v1 *l) {}
-static const struct ext_foreign_toplevel_list_v1_listener LIST_EV = {l_toplevel, l_finished};
-static void listed(void *d, struct wl_callback *cb, uint32_t t) { /* ya llegaron todas: capturar cada una */
-  wl_callback_destroy(cb);
-  if ((int)(intptr_t)d != P.gen || !P.open) return;
-  for (int i = 0; i < P.nwh; i++) {
-    if (!P.wh[i].id[0]) continue;
+static void listed(void) { /* ya llegaron todas: capturar cada una */
+  for (int i = 0; i < P.all.n; i++) {
+    if (!P.all.v[i]->id[0]) continue;
     char path[300];
     snprintf(path, sizeof path, "%s/labwc-snip-win-%d.ppm", G.rt, i);
-    const char *v[] = {"grim", "-t", "ppm", "-T", P.wh[i].id, path, NULL};
+    const char *v[] = {"grim", "-t", "ppm", "-T", P.all.v[i]->id, path, NULL};
     pid_t pid = spawn(v, -1);
     if (pid > 0) { P.wpend++; wait_child(pid, win_grabbed, (void *)(intptr_t)(i << 8 | (P.gen & 0xff))); }
   }
   if (!P.wpend) win_cleanup();
   dirty_all();
 }
-static const struct wl_callback_listener SYNC_EV = {listed};
 static void win_find(void) {
   if (P.wr || P.wbusy || !G.extl_name) return;
   P.wbusy = true;
-  P.list = wl_registry_bind(G.reg, G.extl_name, &ext_foreign_toplevel_list_v1_interface, 1);
-  ext_foreign_toplevel_list_v1_add_listener(P.list, &LIST_EV, NULL);
-  wl_callback_add_listener(wl_display_sync(G.dpy), &SYNC_EV, (void *)(intptr_t)P.gen);
+  toplevels_get(&P.all, listed);
 }
 static int win_at(Surf *f, int x, int y) { /* la ventana que se ve en ese punto */
   Shot *s = f->data;
   int px = x * s->w / f->w, py = y * s->h / f->h;
   int pick = -1;
-  for (int i = 0; i < P.nwr; i++) {
+  for (int k = 0; k < 2 * P.nwr && (k < P.nwr || pick < 0); k++) { /* 2a vuelta: aunque no se vea ahi (la tapa el puntero congelado) */
+    int i = k % P.nwr;
     WRect *r = &P.wr[i];
     if (r->s != s || px < r->x - r->tx || py < r->y - r->ty || px >= r->x + r->w + r->tx || py >= r->y + r->h + r->tx) continue;
     int cx = CLAMP(px - r->x, 0, r->w - 1) / CELL, cy = CLAMP(py - r->y, 0, r->h - 1) / CELL;
     /* en el marco o la barra lo decide la celda de contenido mas cercana; si dos se ven ahi (fondos iguales), la mas completa */
-    if (r->vis[cy * r->vw + cx] && (pick < 0 || r->q > P.wr[pick].q)) pick = i;
+    if ((k >= P.nwr || r->vis[cy * r->vw + cx]) && (pick < 0 || r->q > P.wr[pick].q)) pick = i;
   }
   return pick;
 }

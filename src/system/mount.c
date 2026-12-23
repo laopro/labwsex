@@ -39,47 +39,29 @@ static void read_props(sd_bus_message *m, const char *iface, Info *in, bool *dri
   bool blk = !strcmp(iface, UD ".Block"), fs = !strcmp(iface, UD ".Filesystem"), drv = !strcmp(iface, UD ".Drive");
   in->blk |= blk;
   in->fs |= fs;
-  sd_bus_message_enter_container(m, 'a', "{sv}");
-  while (sd_bus_message_enter_container(m, 'e', "sv") > 0) {
-    const char *k, *sig;
-    char t;
-    sd_bus_message_read(m, "s", &k);
-    sd_bus_message_peek_type(m, &t, &sig);
-    if (!sig) sig = "";
-    bool *flag = !blk || strcmp(sig, "b") ? NULL : !strcmp(k, "HintIgnore") ? &in->ignore : !strcmp(k, "HintSystem") ? &in->system
-                 : !strcmp(k, "HintAuto") ? &in->manual : NULL;
-    if (flag) *flag = bus_int(m, "b") != (flag == &in->manual); /* HintAuto: al reves */
-    else if (blk && !strcmp(k, "Size") && !strcmp(sig, "t")) sd_bus_message_read(m, "v", "t", &in->size);
-    else if (blk && !strcmp(k, "Drive") && !strcmp(sig, "o")) in->drive = bus_str(m, "o");
-    else if (blk && !strcmp(k, "IdLabel") && !strcmp(sig, "s")) in->label = bus_str(m, "s");
-    else if (blk && !strcmp(k, "IdUsage") && !strcmp(sig, "s")) in->usage = bus_str(m, "s");
-    else if (blk && !strcmp(k, "IdType") && !strcmp(sig, "s")) in->type = bus_str(m, "s");
-    else if (blk && !strcmp(k, "Configuration") && !strcmp(sig, "a(sa{sv})")) {
-      sd_bus_message_enter_container(m, 'v', sig);
+  for (const char *k = NULL; bus_next(m, "sv", &k);) {
+    char **s = !blk ? NULL : !strcmp(k, "Drive") ? &in->drive : !strcmp(k, "IdLabel") ? &in->label : !strcmp(k, "IdUsage") ? &in->usage
+               : !strcmp(k, "IdType") ? &in->type : NULL;
+    if (s) { free(*s); *s = bus_str(m); }
+    else if (blk && !strcmp(k, "HintIgnore")) in->ignore = bus_int(m, "b", 0);
+    else if (blk && !strcmp(k, "HintSystem")) in->system = bus_int(m, "b", 0);
+    else if (blk && !strcmp(k, "HintAuto")) in->manual = !bus_int(m, "b", 1);
+    else if (blk && !strcmp(k, "Size")) sd_bus_message_read(m, "v", "t", &in->size);
+    else if (drv && (!strcmp(k, "Removable") || !strcmp(k, "MediaRemovable"))) *drive_rm |= bus_int(m, "b", 0);
+    else if (blk && !strcmp(k, "Configuration") && sd_bus_message_enter_container(m, 'v', "a(sa{sv})") > 0) {
       sd_bus_message_enter_container(m, 'a', "(sa{sv})");
       while (!sd_bus_message_at_end(m, false)) { in->fstab = true; sd_bus_message_skip(m, "(sa{sv})"); }
       sd_bus_message_exit_container(m);
       sd_bus_message_exit_container(m);
-    } else if (fs && !strcmp(k, "MountPoints") && !strcmp(sig, "aay")) {
-      sd_bus_message_enter_container(m, 'v', sig);
+    } else if (fs && !strcmp(k, "MountPoints") && sd_bus_message_enter_container(m, 'v', "aay") > 0) {
       sd_bus_message_enter_container(m, 'a', "ay");
-      bool first = true;
-      while (!sd_bus_message_at_end(m, false)) {
-        const void *p;
-        size_t n;
-        if (sd_bus_message_read_array(m, 'y', &p, &n) < 0) break;
-        if (first && n) { free(in->mount); in->mount = strndup(p, n); first = false; }
-      }
+      const void *p;
+      size_t n;
+      while (sd_bus_message_read_array(m, 'y', &p, &n) > 0) if (n && !in->mount) in->mount = strndup(p, n); /* basta la primera */
       sd_bus_message_exit_container(m);
       sd_bus_message_exit_container(m);
-    } else if (drv && (!strcmp(k, "Removable") || !strcmp(k, "MediaRemovable")) && !strcmp(sig, "b")) {
-      int v = 0;
-      sd_bus_message_read(m, "v", "b", &v);
-      *drive_rm |= v;
-    } else sd_bus_message_skip(m, "v");
-    sd_bus_message_exit_container(m);
+    }
   }
-  sd_bus_message_exit_container(m);
 }
 
 /* ---------- montar ---------- */
@@ -134,23 +116,14 @@ static int got_objects(sd_bus_message *m, void *u, sd_bus_error *e) {
       while (mounted) { Dev *d = mounted; mounted = d->next; dev_free(d); }
       nmounted = 0;
     }
-    sd_bus_message_enter_container(m, 'a', "{oa{sa{sv}}}");
-    while (sd_bus_message_enter_container(m, 'e', "oa{sa{sv}}") > 0) {
-      const char *obj;
-      sd_bus_message_read(m, "o", &obj);
+    for (const char *obj = NULL; bus_next(m, "oa{sa{sv}}", &obj);) {
       Info in = {0};
       bool rm = false, is_drive = false;
-      sd_bus_message_enter_container(m, 'a', "{sa{sv}}");
-      while (sd_bus_message_enter_container(m, 'e', "sa{sv}") > 0) {
-        const char *iface;
-        sd_bus_message_read(m, "s", &iface);
-        is_drive |= !strcmp(iface, UD ".Drive");
-        if (pass == 0 && strcmp(iface, UD ".Drive")) sd_bus_message_skip(m, "a{sv}");
-        else read_props(m, iface, &in, &rm);
-        sd_bus_message_exit_container(m);
+      for (const char *iface = NULL; bus_next(m, "sa{sv}", &iface);) {
+        bool drv = !strcmp(iface, UD ".Drive");
+        is_drive |= drv;
+        if (pass || drv) read_props(m, iface, &in, &rm);
       }
-      sd_bus_message_exit_container(m);
-      sd_bus_message_exit_container(m);
       if (pass == 0 && is_drive) {
         drives = realloc(drives, sizeof *drives * (nd + 1));
         drives[nd++] = (DriveRm){strdup(obj), rm};
@@ -178,7 +151,6 @@ static int got_objects(sd_bus_message *m, void *u, sd_bus_error *e) {
       }
       free(in.drive); free(in.label); free(in.usage); free(in.type); free(in.mount);
     }
-    sd_bus_message_exit_container(m);
   }
   for (int i = 0; i < nd; i++) free(drives[i].obj);
   free(drives);

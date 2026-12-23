@@ -39,11 +39,14 @@ void bar_refresh_volume(void) {
   const char *a[] = {"wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@", NULL};
   capture(a, vol_got, NULL);
 }
-static void vol_changed(const char *out, int st, void *u) { bar_refresh_volume(); }
-void volume_step(int dir) {
-  const char *a[] = {"wpctl", "set-volume", "-l", "1", "@DEFAULT_AUDIO_SINK@", dir > 0 ? "5%+" : "5%-", NULL};
-  capture(a, vol_changed, NULL);
+/* wpctl ORDEN sobre la salida (o el microfono) y luego fn; op: "5%+", "5%-", "toggle"... */
+static void wpctl(bool mic, const char *op, CaptureFn fn) {
+  const char *dev = mic ? "@DEFAULT_AUDIO_SOURCE@" : "@DEFAULT_AUDIO_SINK@";
+  const char *vol[] = {"wpctl", "set-volume", "-l", "1", dev, op, NULL}, *mute[] = {"wpctl", "set-mute", dev, op, NULL};
+  capture(strchr(op, '%') ? vol : mute, fn, (void *)(intptr_t)mic);
 }
+static void vol_changed(const char *out, int st, void *u) { bar_refresh_volume(); }
+void volume_step(int dir) { wpctl(false, dir > 0 ? "5%+" : "5%-", vol_changed); }
 /* teclas de volumen, microfono y brillo ("osd vol up"...): antes un script abria sh, wpctl (2-3 veces), awk y
  * notify-send en cada tecla; ahora solo wpctl para cambiar y leer, y el indicador lo dibuja la barra */
 static void osd_got(const char *out, int st, void *mic) {
@@ -67,11 +70,10 @@ void bar_osd(const char *w) {
     if (p >= 0) { char t[32]; snprintf(t, sizeof t, "Brightness %d%%", p); notify_osd("display-brightness", t, p); }
     return;
   }
-  if (!strcmp(w, "mic")) { const char *a[] = {"wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle", NULL}; capture(a, osd_set, (void *)1); return; }
-  if (!strcmp(w, "vol mute")) { const char *a[] = {"wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle", NULL}; capture(a, osd_set, NULL); return; }
+  if (!strcmp(w, "mic")) { wpctl(true, "toggle", osd_set); return; }
+  if (!strcmp(w, "vol mute")) { wpctl(false, "toggle", osd_set); return; }
   bool up = !strcmp(w, "vol up");
   if (!up && strcmp(w, "vol down")) return;
   if (up && !strcmp(vol_text, "Muted")) { const char *a[] = {"wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0", NULL}; spawn(a, -1); }
-  const char *a[] = {"wpctl", "set-volume", "-l", "1", "@DEFAULT_AUDIO_SINK@", up ? "5%+" : "5%-", NULL};
-  capture(a, osd_set, NULL);
+  wpctl(false, up ? "5%+" : "5%-", osd_set);
 }

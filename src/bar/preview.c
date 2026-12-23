@@ -3,13 +3,11 @@
  * La imagen se pide al compositor una vez al abrir (sin procesos ni archivos), se achica y se suelta la grande.
  * Al cerrar, las miniaturas chicas se guardan unos segundos por si vuelve el raton; despues se libera todo. */
 #include "shell.h"
-#include "ext-toplevel-list.h"
 #include "ext-capture-source.h"
 #include "ext-copy-capture.h"
 
 enum { TW = 200, TH = 112, HEAD = 30, PAD = 8, XB = 26, MINW = 120 };
 typedef struct { void *key; char *title, *app_id, *icon; bool min; pixman_image_t *th; int slot; } It;
-typedef struct { struct ext_foreign_toplevel_handle_v1 *h; char *title, *app_id, id[128]; bool used; } EH;
 static struct {
   Surf s;
   bool open;
@@ -18,9 +16,7 @@ static struct {
   Surf *bar;
   int ax, aw;
   void (*pick)(void *), (*close)(void *), (*inout)(bool);
-  struct ext_foreign_toplevel_list_v1 *list;
-  EH *eh;
-  int neh;
+  Toplevels all;
   struct ext_foreign_toplevel_image_capture_source_manager_v1 *tcap;
   struct ext_image_copy_capture_manager_v1 *ccap;
 } P = {.hover = -1, .press = -1};
@@ -52,12 +48,7 @@ static void list_free(void) {
   caps_free();
   if (P.tcap) { ext_foreign_toplevel_image_capture_source_manager_v1_destroy(P.tcap); P.tcap = NULL; }
   if (P.ccap) { ext_image_copy_capture_manager_v1_destroy(P.ccap); P.ccap = NULL; }
-  for (int i = 0; i < P.neh; i++) {
-    if (P.eh[i].h) ext_foreign_toplevel_handle_v1_destroy(P.eh[i].h);
-    free(P.eh[i].title); free(P.eh[i].app_id);
-  }
-  free(P.eh); P.eh = NULL; P.neh = 0;
-  if (P.list) { ext_foreign_toplevel_list_v1_destroy(P.list); P.list = NULL; }
+  toplevels_free(&P.all);
 }
 static void it_free(It *t) {
   free(t->title); free(t->app_id); free(t->icon);
@@ -260,7 +251,7 @@ static void cap_free(Cap *c) {
   bool busy = false;
   for (int i = 0; i < ncaps; i++) busy |= caps[i]->data != NULL;
   if (P.open && !busy) for (int i = 0; i < ncaps; i++) if (caps[i]->wait) { caps[i]->wait = false; cap_shoot(caps[i]); break; } /* la siguiente en fila */
-  if (!ncaps && (P.eh || P.list)) { list_free(); malloc_trim(0); } /* ya no hace falta la lista de ventanas ni los gestores */
+  if (!ncaps && P.all.list) { list_free(); malloc_trim(0); } /* ya no hace falta la lista de ventanas ni los gestores */
 }
 static void fr_transform(void *d, struct ext_image_copy_capture_frame_v1 *f, uint32_t t) {}
 static void fr_damage(void *d, struct ext_image_copy_capture_frame_v1 *f, int32_t x, int32_t y, int32_t w, int32_t h) {}
@@ -302,43 +293,19 @@ static void cap_shoot(Cap *c) {
 }
 static void se_stopped(void *d, struct ext_image_copy_capture_session_v1 *s) { cap_free(d); }
 static const struct ext_image_copy_capture_session_v1_listener SE_EV = {se_size, se_shm, se_dmadev, se_dmafmt, se_done, se_stopped};
-static void tl_closed(void *d, struct ext_foreign_toplevel_handle_v1 *h) {}
-static void tl_done(void *d, struct ext_foreign_toplevel_handle_v1 *h) {}
-static void tl_title(void *d, struct ext_foreign_toplevel_handle_v1 *h, const char *v) {
-  EH *e = &P.eh[(intptr_t)d];
-  free(e->title); e->title = strdup(v);
-}
-static void tl_app(void *d, struct ext_foreign_toplevel_handle_v1 *h, const char *v) {
-  EH *e = &P.eh[(intptr_t)d];
-  free(e->app_id); e->app_id = strdup(v);
-}
-static void tl_id(void *d, struct ext_foreign_toplevel_handle_v1 *h, const char *id) {
-  snprintf(P.eh[(intptr_t)d].id, sizeof P.eh[0].id, "%s", id);
-}
-static const struct ext_foreign_toplevel_handle_v1_listener TL_EV = {tl_closed, tl_done, tl_title, tl_app, tl_id};
-static void l_toplevel(void *d, struct ext_foreign_toplevel_list_v1 *l, struct ext_foreign_toplevel_handle_v1 *h) {
-  EH *n = realloc(P.eh, (P.neh + 1) * sizeof *P.eh);
-  if (!n) { ext_foreign_toplevel_handle_v1_destroy(h); return; }
-  P.eh = n;
-  P.eh[P.neh] = (EH){h};
-  ext_foreign_toplevel_handle_v1_add_listener(h, &TL_EV, (void *)(intptr_t)P.neh);
-  P.neh++;
-}
-static void l_finished(void *d, struct ext_foreign_toplevel_list_v1 *l) {}
-static const struct ext_foreign_toplevel_list_v1_listener LIST_EV = {l_toplevel, l_finished};
 static bool eq(const char *a, const char *b) { return !strcmp(a ? a : "", b ? b : ""); }
-static void listed(void *d, struct wl_callback *cb, uint32_t t) { /* ya llegaron todas: capturar las del grupo */
-  wl_callback_destroy(cb);
-  if ((int)(intptr_t)d != P.gen || !P.open) return;
+static void listed(void) { /* ya llegaron todas: capturar las del grupo */
+  Toplevel **all = P.all.v;
+  int n = P.all.n;
   for (int k = 0; k < P.n; k++) /* las que ya tienen imagen apartan su ventana (no la toma otra del mismo nombre) */
-    for (int j = 0; P.it[k].th && j < P.neh; j++)
-      if (!P.eh[j].used && eq(P.eh[j].app_id, P.it[k].app_id) && eq(P.eh[j].title, P.it[k].title)) { P.eh[j].used = true; break; }
+    for (int j = 0; P.it[k].th && j < n; j++)
+      if (!all[j]->used && eq(all[j]->app_id, P.it[k].app_id) && eq(all[j]->title, P.it[k].title)) { all[j]->used = true; break; }
   for (int k = 0; k < P.n; k++) {
     if (P.it[k].th) continue; /* ya vista hace poco: la guardada (las minimizadas tambien se capturan, como Windows) */
-    EH *e = NULL;
+    Toplevel *e = NULL;
     for (int pass = 0; pass < 2 && !e; pass++) /* mismo nombre y app; si no, la siguiente de la app */
-      for (int j = 0; j < P.neh && !e; j++)
-        if (!P.eh[j].used && P.eh[j].id[0] && eq(P.eh[j].app_id, P.it[k].app_id) && (pass || eq(P.eh[j].title, P.it[k].title))) e = &P.eh[j];
+      for (int j = 0; j < n && !e; j++)
+        if (!all[j]->used && all[j]->id[0] && eq(all[j]->app_id, P.it[k].app_id) && (pass || eq(all[j]->title, P.it[k].title))) e = all[j];
     if (!e) continue;
     e->used = true;
     P.it[k].slot = k;
@@ -353,7 +320,6 @@ static void listed(void *d, struct wl_callback *cb, uint32_t t) { /* ya llegaron
   }
   if (!ncaps) list_free();
 }
-static const struct wl_callback_listener SYNC_EV = {listed};
 
 void preview_open(Surf *bar, int ax, int aw, const PvItem *items, int n, void (*pick)(void *), void (*close)(void *), void (*inout)(bool)) {
   preview_close();
@@ -382,8 +348,6 @@ void preview_open(Surf *bar, int ax, int aw, const PvItem *items, int n, void (*
   if (need && G.extl_name && G.tcap_name && G.ccap_name) {
     P.tcap = wl_registry_bind(G.reg, G.tcap_name, &ext_foreign_toplevel_image_capture_source_manager_v1_interface, 1);
     P.ccap = wl_registry_bind(G.reg, G.ccap_name, &ext_image_copy_capture_manager_v1_interface, 1);
-    P.list = wl_registry_bind(G.reg, G.extl_name, &ext_foreign_toplevel_list_v1_interface, 1);
-    ext_foreign_toplevel_list_v1_add_listener(P.list, &LIST_EV, NULL);
-    wl_callback_add_listener(wl_display_sync(G.dpy), &SYNC_EV, (void *)(intptr_t)P.gen);
+    toplevels_get(&P.all, listed);
   }
 }

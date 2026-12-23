@@ -34,7 +34,7 @@ all: $(BIN)/labwc-shell $(BIN)/labwc-settings $(BIN)/labwc-msg $(BIN)/labwsex-th
 
 # el escritorio entero en un proceso, sin GTK
 $(BIN)/labwc-shell: $(SHELL_OBJ) | $(BIN)
-	$(CC) $(OPT) $(LINK) $^ -o $@ $(shell pkg-config --libs $(SHELL_PKGS)) -lfcft -lpam -lz -lm
+	$(CC) $(OPT) $(LINK) $^ -o $@ $(shell pkg-config --libs $(SHELL_PKGS)) -lfcft -lpam -lm
 # ajustes graficos (GTK, solo mientras esta abierto)
 $(BIN)/labwc-settings: $(SETTINGS_OBJ) | $(BIN)
 	$(CC) $(OPT) $(LINK) $^ -o $@ $(shell pkg-config --libs $(GTK)) -lm

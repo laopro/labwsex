@@ -10,46 +10,23 @@ static int bt_read(BtDev *dv, int max, bool *powered) {
   P.adapter[0] = 0;
   *powered = false;
   if (sd_bus_call_method(G.sys, "org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", NULL, &m, "") < 0) return -1;
-  if (sd_bus_message_enter_container(m, 'a', "{oa{sa{sv}}}") < 0) { sd_bus_message_unref(m); return -1; }
-  while (sd_bus_message_enter_container(m, 'e', "oa{sa{sv}}") > 0) {
-    const char *path;
-    sd_bus_message_read(m, "o", &path);
-    BtDev cur = {0};
+  for (const char *path = NULL; bus_next(m, "oa{sa{sv}}", &path);) {
+    BtDev cur = {.battery = -1};
     bool is_dev = false;
-    cur.battery = -1;
     snprintf(cur.path, sizeof cur.path, "%s", path);
-    sd_bus_message_enter_container(m, 'a', "{sa{sv}}");
-    while (sd_bus_message_enter_container(m, 'e', "sa{sv}") > 0) {
-      const char *iface;
-      sd_bus_message_read(m, "s", &iface);
-      int which = !strcmp(iface, "org.bluez.Adapter1") ? 1 : !strcmp(iface, "org.bluez.Device1") ? 2 : !strcmp(iface, "org.bluez.Battery1") ? 3 : 0;
-      if (which == 1 && !P.adapter[0]) snprintf(P.adapter, sizeof P.adapter, "%s", path);
-      if (which == 2) is_dev = true;
-      sd_bus_message_enter_container(m, 'a', "{sv}");
-      while (sd_bus_message_enter_container(m, 'e', "sv") > 0) {
-        const char *k;
-        sd_bus_message_read(m, "s", &k);
-        const char *sig = NULL;
-        sd_bus_message_peek_type(m, NULL, &sig);
-        if (which == 1 && !strcmp(k, "Powered") && sig && !strcmp(sig, "b")) {
-          int b; sd_bus_message_read(m, "v", "b", &b); *powered = b;
-        } else if (which == 2 && (!strcmp(k, "Alias") || !strcmp(k, "Icon")) && sig && !strcmp(sig, "s")) {
-          const char *s; sd_bus_message_read(m, "v", "s", &s);
-          if (!strcmp(k, "Alias")) snprintf(cur.name, sizeof cur.name, "%s", s);
-          else snprintf(cur.icon, sizeof cur.icon, "%s", s);
-        } else if (which == 2 && (!strcmp(k, "Paired") || !strcmp(k, "Connected")) && sig && !strcmp(sig, "b")) {
-          int b; sd_bus_message_read(m, "v", "b", &b);
-          if (!strcmp(k, "Paired")) cur.paired = b; else cur.connected = b;
-        } else if (which == 3 && !strcmp(k, "Percentage") && sig && !strcmp(sig, "y")) {
-          uint8_t y; sd_bus_message_read(m, "v", "y", &y); cur.battery = y;
-        } else sd_bus_message_skip(m, "v");
-        sd_bus_message_exit_container(m);
+    for (const char *iface = NULL; bus_next(m, "sa{sv}", &iface);) {
+      bool ad = !strcmp(iface, "org.bluez.Adapter1"), dev = !strcmp(iface, "org.bluez.Device1"), bat = !strcmp(iface, "org.bluez.Battery1");
+      if (ad && !P.adapter[0]) snprintf(P.adapter, sizeof P.adapter, "%s", path);
+      is_dev |= dev;
+      for (const char *k = NULL; bus_next(m, "sv", &k);) {
+        if (ad && !strcmp(k, "Powered")) *powered = bus_int(m, "b", 0);
+        else if (dev && !strcmp(k, "Alias")) bus_copy(m, cur.name, sizeof cur.name);
+        else if (dev && !strcmp(k, "Icon")) bus_copy(m, cur.icon, sizeof cur.icon);
+        else if (dev && !strcmp(k, "Paired")) cur.paired = bus_int(m, "b", 0);
+        else if (dev && !strcmp(k, "Connected")) cur.connected = bus_int(m, "b", 0);
+        else if (bat && !strcmp(k, "Percentage")) cur.battery = bus_int(m, "y", -1);
       }
-      sd_bus_message_exit_container(m);
-      sd_bus_message_exit_container(m);
     }
-    sd_bus_message_exit_container(m);
-    sd_bus_message_exit_container(m);
     if (is_dev && n < max && cur.name[0]) dv[n++] = cur;
     else if (!is_dev && cur.battery >= 0) /* Battery1 puede venir en el mismo objeto que Device1 */
       for (int i = 0; i < n; i++) if (!strcmp(dv[i].path, cur.path)) dv[i].battery = cur.battery;
@@ -100,7 +77,7 @@ static void bt_tell(const char *title, const char *body) { notify_local("bluetoo
 static int bt_tries;
 static int bt_retry(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_unref(s);
-  sd_bus_call_method_async(G.sys, NULL, "org.bluez", bt_path, "org.bluez.Device1", "Connect", bt_connected, u, "");
+  bluez(bt_path, "Device1", "Connect", bt_connected, u, "");
   return 0;
 }
 static int bt_connected(sd_bus_message *m, void *u, sd_bus_error *e) {
@@ -118,9 +95,9 @@ static int bt_connected(sd_bus_message *m, void *u, sd_bus_error *e) {
     return 0;
   }
   /* llaves viejas (p. ej. se emparejo en otro sistema o se reinicio el audifono): olvidar y volver a emparejar */
-  if (u && (strstr(err->message ? err->message : "", "key") || sd_bus_error_has_name(err, "org.bluez.Error.AuthenticationFailed") ||
-            sd_bus_error_has_name(err, "org.bluez.Error.AuthenticationRejected") || strstr(err->message ? err->message : "", "Permission"))) {
-    sd_bus_call_method_async(G.sys, NULL, "org.bluez", P.adapter, "org.bluez.Adapter1", "RemoveDevice", NULL, NULL, "o", (const char *)u);
+  if (u && (strstr(msg, "key") || sd_bus_error_has_name(err, "org.bluez.Error.AuthenticationFailed") ||
+            sd_bus_error_has_name(err, "org.bluez.Error.AuthenticationRejected") || strstr(msg, "Permission"))) {
+    bluez(P.adapter, "Adapter1", "RemoveDevice", NULL, NULL, "o", (const char *)u);
     pane_say("It needs pairing again: put it in pairing mode and click Search");
     bt_tell(bt_name, "It needs pairing again: put it in pairing mode, open Bluetooth and click Search");
   } else { pane_say("Couldn't connect. Is it turned on and nearby?"); bt_tell(bt_name, "Couldn't connect. Is it turned on, out of its case and nearby?"); }
@@ -140,7 +117,7 @@ static int bt_paired(sd_bus_message *m, void *u, sd_bus_error *e) {
 }
 static int bt_scan_tick(sd_event_source *s, uint64_t t, void *u) {
   if (++P.scan_ticks >= 15 || !P.open || P.kind != PANE_BT) {
-    sd_bus_call_method_async(G.sys, NULL, "org.bluez", P.adapter, "org.bluez.Adapter1", "StopDiscovery", NULL, NULL, "");
+    bluez(P.adapter, "Adapter1", "StopDiscovery", NULL, NULL, "");
     sd_event_source_unref(P.scan_timer);
     P.scan_timer = NULL;
     if (P.open && P.kind == PANE_BT) pane_rebuild();
@@ -159,34 +136,32 @@ void bt_act(Row *r, int part) {
   if (r->id == 1) {
     bt_power(P.adapter, !r->on, bt_powered);
   } else if (r->id == 2 && !P.scan_timer && P.adapter[0]) {
-    bus_set("org.bluez", P.adapter, "org.bluez.Adapter1", "Pairable", NULL, "b", 1);
-    sd_bus_call_method_async(G.sys, NULL, "org.bluez", P.adapter, "org.bluez.Adapter1", "StartDiscovery", NULL, NULL, "");
+    bluez_set(P.adapter, "Adapter1", "Pairable", true, NULL);
+    bluez(P.adapter, "Adapter1", "StartDiscovery", NULL, NULL, "");
     P.scan_ticks = 0;
     P.scan_timer = timer_after(2000, bt_scan_tick, NULL);
     pane_rebuild();
   } else if (r->id >= 100) {
+    snprintf(bt_path, sizeof bt_path, "%s", r->data);
+    snprintf(bt_name, sizeof bt_name, "%s", r->text);
     if (part == 1 && r->trash) {
-      sd_bus_call_method_async(G.sys, NULL, "org.bluez", P.adapter, "org.bluez.Adapter1", "RemoveDevice", bt_done, "Forgotten", "o", r->data);
+      bluez(P.adapter, "Adapter1", "RemoveDevice", bt_done, "Forgotten", "o", r->data);
       pane_say("Forgetting...");
     } else if (r->val == 2) {
-      sd_bus_call_method_async(G.sys, NULL, "org.bluez", r->data, "org.bluez.Device1", "Disconnect", bt_done, "Disconnected", "");
+      bluez(r->data, "Device1", "Disconnect", bt_done, "Disconnected", "");
       pane_say("Disconnecting...");
     } else if (r->val == 1) {
-      snprintf(bt_path, sizeof bt_path, "%s", r->data);
-      snprintf(bt_name, sizeof bt_name, "%s", r->text);
       bt_tries = 0;
-      sd_bus_call_method_async(G.sys, NULL, "org.bluez", r->data, "org.bluez.Device1", "Connect", bt_connected, bt_path, "");
+      bluez(r->data, "Device1", "Connect", bt_connected, bt_path, "");
       pane_say("Connecting...");
     } else {
       /* la busqueda estorba al emparejar; y sin "Pairable" BlueZ no guarda las llaves y luego no reconecta */
       if (P.scan_timer) { sd_event_source_disable_unref(P.scan_timer); P.scan_timer = NULL; }
-      sd_bus_call_method_async(G.sys, NULL, "org.bluez", P.adapter, "org.bluez.Adapter1", "StopDiscovery", NULL, NULL, "");
-      bus_set("org.bluez", P.adapter, "org.bluez.Adapter1", "Pairable", NULL, "b", 1);
-      snprintf(bt_path, sizeof bt_path, "%s", r->data);
-      snprintf(bt_name, sizeof bt_name, "%s", r->text);
+      bluez(P.adapter, "Adapter1", "StopDiscovery", NULL, NULL, "");
+      bluez_set(P.adapter, "Adapter1", "Pairable", true, NULL);
       /* de confianza ANTES de emparejar: al terminar, el audifono abre el audio por su cuenta y BlueZ lo deja
        * pasar sin preguntar (en KDE es la notificacion "Trust this device"; si nadie contesta, el audio se traba) */
-      bus_set("org.bluez", r->data, "org.bluez.Device1", "Trusted", NULL, "b", 1);
+      bluez_set(r->data, "Device1", "Trusted", true, NULL);
       sd_bus_message *pm = NULL; /* emparejar puede tardar: hasta 40 s */
       if (sd_bus_message_new_method_call(G.sys, &pm, "org.bluez", r->data, "org.bluez.Device1", "Pair") >= 0) {
         sd_bus_call_async(G.sys, NULL, pm, bt_paired, NULL, 40000000);

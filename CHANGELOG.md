@@ -10,7 +10,7 @@ This is the first numbered development build. Existing installations may show a 
 - Ctrl+Z and Ctrl+Y share one history between the desktop and Thunar: moves, copies, renames and deletions are undone in order from either one. Thunar needs a small extension that the installer adds.
 - Maximized windows no longer end up behind the taskbar when it restarts.
 - GTK apps keep the accent color under the pointer and in unfocused windows, where some controls turned blue.
-- Window screenshots include the title bar again. Title bar icons are smaller.
+- Window screenshots also work when the pointer has not moved since the screen froze. They include the title bar again. Title bar icons are smaller.
 - Panels no longer block the other windows: the wheel works behind them, and changing window closes them and moves the keyboard to the window you see. Menus close too. Alt+F4 closes an open panel, menu or Start before any window.
 - Files dragged from Thunar and other apps land on the desktop cell where they were dropped. They are moved within a disk and copied from another one, like in Windows. "Open Terminal Here" in Thunar works without the rest of XFCE.
 - Every menu, panel, tooltip and notification shares one set of colors, taken from the Windows 10 dark context menu. Links are easier to read.

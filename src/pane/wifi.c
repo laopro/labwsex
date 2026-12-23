@@ -10,8 +10,9 @@ int wifi_nnets;
 uintptr_t wifi_epoch;
 static bool wifi_ready, wifi_available, wifi_rescan;
 
+static bool stale(void *token) { return (uintptr_t)token != wifi_epoch || !P.open || P.kind != PANE_NET; } /* respuesta tardia */
 static void wifi_listed(const char *out, int status, void *token) {
-  if ((uintptr_t)token != wifi_epoch || !P.open || P.kind != PANE_NET) return;
+  if (stale(token)) return;
   char *copy = strdup(out), *p = copy, *line;
   Net *next = calloc(40, sizeof *next);
   if (!next || !copy) { free(next); free(copy); return; }
@@ -45,7 +46,7 @@ static void wifi_scan(bool fresh) {
   capture(v, wifi_listed, (void *)wifi_epoch);
 }
 static void wifi_saved(const char *out, int st, void *token) {
-  if ((uintptr_t)token != wifi_epoch || !P.open || P.kind != PANE_NET) return;
+  if (stale(token)) return;
   free(wifi_known);
   wifi_known = strdup(out);
   pane_rebuild();
@@ -56,7 +57,7 @@ static bool is_known(const char *ssid) {
   return wifi_known && strstr(wifi_known, want);
 }
 static void wifi_state(const char *out, int st, void *token) {
-  if ((uintptr_t)token != wifi_epoch || !P.open || P.kind != PANE_NET) return;
+  if (stale(token)) return;
   wifi_ready = true;
   wifi_available = !strncmp(out,"enabled",7) || !strncmp(out,"disabled",8);
   wifi_on = !strncmp(out,"enabled",7);
@@ -75,16 +76,15 @@ void wifi_query(bool fresh) {
   const char *v[] = {"env", "LC_ALL=C", "nmcli", "-t", "radio", "wifi", NULL};
   capture(v, wifi_state, (void *)wifi_epoch);
 }
-void wifi_rows(void) {
+static void net_rows(void) {
   if (!wifi_ready || !wifi_available) {
     row_add(R_TEXT, 0, wifi_ready ? "NetworkManager unavailable" : "Loading Wi-Fi…", NULL);
-    row_add(R_LINK, 900, "Network & Internet settings", NULL);
     return;
   }
   row_add(R_TOGGLE, 1, "Wi-Fi", NULL)->on = wifi_on;
   if (P.status[0]) row_add(R_TEXT, 0, P.status, NULL);
   row_add(R_SEP, 0, NULL, NULL);
-  if (!wifi_on) { row_add(R_TEXT, 0, "Wi-Fi is turned off", NULL); row_add(R_LINK, 900, "Network & Internet settings", NULL); return; }
+  if (!wifi_on) { row_add(R_TEXT, 0, "Wi-Fi is turned off", NULL); return; }
   Net *nets = wifi_nets;
   int n = wifi_nnets;
   for (int i = 0; i < n; i++) {
@@ -109,6 +109,9 @@ void wifi_rows(void) {
     snprintf(b->data, sizeof b->data, "%s", nets[i].ssid);
   }
   if (!n) row_add(R_TEXT, 0, "No networks", NULL);
+}
+void wifi_rows(void) {
+  net_rows();
   row_add(R_LINK, 900, "Network & Internet settings", NULL); /* como Windows 10: al final, la pagina de Configuracion */
 }
 static void wifi_after(const char *out, int st, void *u) {
@@ -145,21 +148,12 @@ void wifi_act(Row *r, int part) {
     if (part == 1) wifi_send();
     else if (part == 2) { P.show_pw = !P.show_pw; pane_rebuild(); }
   } else if (r->id == 6) {
-    int f = r->val;
-    if (part == 2) {
-      const char *a[] = {"nmcli", "connection", "delete", "id", r->data, NULL};
-      wifi_cmd_refresh(a, "Forgetting...", "Network forgotten");
-    } else if (f & 1) {
-      const char *a[] = {"nmcli", "connection", "down", "id", r->data, NULL};
-      wifi_cmd_refresh(a, "Disconnecting...", "Disconnected");
-    } else if (f & 2) {
-      const char *a[] = {"nmcli", "connection", "up", "id", r->data, NULL};
-      wifi_cmd_refresh(a, "Connecting...", "Connected");
-    } else if (f & 4) wifi_ask(r->data);
-    else {
-      const char *a[] = {"nmcli", "device", "wifi", "connect", r->data, NULL};
-      wifi_cmd_refresh(a, "Connecting...", "Connected");
-    }
+    bool forget = part == 2, use = r->val & 1, known = r->val & 2;
+    if (!forget && !use && !known && r->val & 4) { wifi_ask(r->data); return; }
+    const char *saved[] = {"nmcli", "connection", forget ? "delete" : use ? "down" : "up", "id", r->data, NULL};
+    const char *fresh[] = {"nmcli", "device", "wifi", "connect", r->data, NULL};
+    wifi_cmd_refresh(forget || use || known ? saved : fresh, forget ? "Forgetting..." : use ? "Disconnecting..." : "Connecting...",
+                     forget ? "Network forgotten" : use ? "Disconnected" : "Connected");
   } else if (r->id >= 100) { /* clic en una red: se despliega (otro clic la pliega) */
     bool same = P.sel[0] && !strcmp(P.sel, r->data);
     snprintf(P.sel, sizeof P.sel, "%s", same ? "" : r->data);

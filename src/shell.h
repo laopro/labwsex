@@ -39,6 +39,7 @@
 #include "viewporter.h"
 #include "ext-idle-notify.h"
 #include "ext-data-control.h"
+#include "ext-toplevel-list.h"
 #include "cursor-shape.h"
 
 #define BAR_H S.bar_h
@@ -193,9 +194,15 @@ extern struct G G;
 #pragma GCC poison sd_bus_set_property
 #define bus_set(dest, path, iface, prop, done, type, value) \
   sd_bus_call_method_async(G.sys, NULL, dest, path, "org.freedesktop.DBus.Properties", "Set", done, NULL, "ssv", iface, prop, type, value)
+/* BlueZ, sin esperar: metodo o propiedad (si o no) de "Device1" o "Adapter1" */
+#define bluez(path, iface, method, done, u, ...) \
+  sd_bus_call_method_async(G.sys, NULL, "org.bluez", path, "org.bluez." iface, method, done, u, __VA_ARGS__)
+#define bluez_set(path, iface, prop, on, done) bus_set("org.bluez", path, "org.bluez." iface, prop, done, "b", (int)(on))
 #define sd_bus_list_names(bus, ...) BUS_WAIT(bus, (sd_bus_list_names)(b_, __VA_ARGS__))
 
 /* ---------- tipos que usan varias funciones de abajo ---------- */
+typedef struct { struct ext_foreign_toplevel_handle_v1 *h; char *title, *app_id, id[128]; bool used; } Toplevel; /* used: para quien la pidio */
+typedef struct { struct ext_foreign_toplevel_list_v1 *list; struct wl_callback *sync; void (*ready)(void); Toplevel **v; int n; } Toplevels;
 typedef void (*CaptureFn)(const char *out, int status, void *data);
 typedef void (*BinaryFn)(const void *buf, size_t size, void *data);
 typedef enum { F_NORMAL, F_BOLD } FontKind; /* la negrita se simula: una fuente menos en memoria */
@@ -232,6 +239,7 @@ void bar_task_key(int k);
 void bar_pane_key(const char *name);
 
 /* bar/battery.c */
+int battery_minutes(bool charging);
 void bar_refresh_battery(void);
 
 /* bar/bluetooth.c */
@@ -311,8 +319,10 @@ void show_desktop(void);
 bool bar_win_active(void);
 
 /* core/bus.c */
-char *bus_str(sd_bus_message *m, const char *sig);
-int bus_int(sd_bus_message *m, const char *sig);
+bool bus_next(sd_bus_message *m, const char *pair, const char **k); /* recorrer un diccionario */
+char *bus_str(sd_bus_message *m);
+void bus_copy(sd_bus_message *m, char *out, size_t n);
+int bus_int(sd_bus_message *m, const char *sig, int def);
 
 /* core/commands.c */
 void shell_command(const char *what); /* lo mismo que "labwc-msg ..." */
@@ -358,6 +368,10 @@ void surf_dirty_rect(Surf *f, int x, int y, int w, int h); /* solo ese pedazo ca
 void bar_dirty_all(void);
 void surf_lock(Surf *f, Output *o, struct ext_session_lock_v1 *lk);
 struct wl_buffer *shm_buffer(int w, int h, int stride, uint32_t fmt, void **data); /* data: para dibujar; al acabar, munmap de stride * h */
+
+/* core/toplevels.c */
+void toplevels_get(Toplevels *w, void (*ready)(void)); /* llama a ready cuando ya llegaron todas (necesita G.extl_name) */
+void toplevels_free(Toplevels *w);
 
 /* core/util.c */
 bool proc_running(const char *comm);
@@ -527,6 +541,10 @@ void snip_close(void);
 bool snip_open(void);
 void snip_key(uint32_t sym);
 
+/* system/bluetooth.c */
+void bluetooth_init(void);
+void bt_ensure(const char *path); /* dispositivo Bluetooth: confianza + audio funcionando */
+
 /* system/clip_files.c */
 void clip_files(char *const *paths, int n, bool cut);
 bool clip_has_files(void);
@@ -563,7 +581,6 @@ bool can_hibernate(void);
 void power_key(void);               /* lo que diga Settings > Power */
 
 /* system/screens.c */
-void bt_ensure(const char *path); /* dispositivo Bluetooth: confianza + audio funcionando */
 void screens_init(void);
 void screens_changed(void);
 

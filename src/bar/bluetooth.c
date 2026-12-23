@@ -14,11 +14,11 @@ static void bt_set(int on) {
 typedef struct { sd_bus_message_handler_t done; char adapter[]; } PowerOn;
 static void bt_unblocked(int status, void *u) {
   PowerOn *p = u;
-  bus_set("org.bluez", p->adapter, "org.bluez.Adapter1", "Powered", p->done, "b", 1);
+  bluez_set(p->adapter, "Adapter1", "Powered", true, p->done);
   free(p);
 }
 void bt_power(const char *adapter, bool on, sd_bus_message_handler_t done) {
-  if (!on) { bus_set("org.bluez", adapter, "org.bluez.Adapter1", "Powered", done, "b", 0); return; }
+  if (!on) { bluez_set(adapter, "Adapter1", "Powered", false, done); return; }
   const char *v[] = {"rfkill", "unblock", "bluetooth", NULL};
   PowerOn *p = malloc(sizeof *p + strlen(adapter) + 1);
   p->done = done;
@@ -41,45 +41,32 @@ void bt_restore(void) {
 }
 static int bt_props(sd_bus_message *m) { /* a{sv} -> Powered, o -1 si no viene */
   int on = -1;
-  if (sd_bus_message_enter_container(m, 'a', "{sv}") < 0) return -1;
-  while (sd_bus_message_enter_container(m, 'e', "sv") > 0) {
-    const char *k;
-    sd_bus_message_read(m, "s", &k);
-    int b;
-    if (!strcmp(k, "Powered") && sd_bus_message_read(m, "v", "b", &b) >= 0) on = !!b;
-    else sd_bus_message_skip(m, "v");
-    sd_bus_message_exit_container(m);
-  }
-  sd_bus_message_exit_container(m);
+  for (const char *k = NULL; bus_next(m, "sv", &k);) if (!strcmp(k, "Powered")) on = bus_int(m, "b", -1);
   return on;
 }
-int bt_changed(sd_bus_message *m, void *u, sd_bus_error *e) {
+static int bt_changed(sd_bus_message *m, void *u, sd_bus_error *e) {
   const char *ifc;
   if (sd_bus_message_read(m, "s", &ifc) < 0 || strcmp(ifc, "org.bluez.Adapter1")) return 0;
   int on = bt_props(m);
   if (on >= 0) bt_set(on);
   return 0;
 }
-static int bt_got(sd_bus_message *m, void *u, sd_bus_error *e) {
+static int bt_got(sd_bus_message *m, void *u, sd_bus_error *e) { /* el primer adaptador */
   int on = -1;
-  if (sd_bus_message_is_method_error(m, NULL) || sd_bus_message_enter_container(m, 'a', "{oa{sa{sv}}}") < 0) { bt_set(-1); return 0; }
-  while (on < 0 && sd_bus_message_enter_container(m, 'e', "oa{sa{sv}}") > 0) {
-    const char *op = NULL;
-    sd_bus_message_read(m, "o", &op);
-    sd_bus_message_enter_container(m, 'a', "{sa{sv}}");
-    while (sd_bus_message_enter_container(m, 'e', "sa{sv}") > 0) {
-      const char *ifc;
-      sd_bus_message_read(m, "s", &ifc);
-      if (!strcmp(ifc, "org.bluez.Adapter1")) { on = bt_props(m); if (op) snprintf(bt_path, sizeof bt_path, "%s", op); }
-      else sd_bus_message_skip(m, "a{sv}");
-      sd_bus_message_exit_container(m);
-    }
-    sd_bus_message_exit_container(m);
-    sd_bus_message_exit_container(m);
-  }
-  bt_set(on < 0 ? -1 : on);
+  if (!sd_bus_message_is_method_error(m, NULL))
+    for (const char *path = NULL; bus_next(m, "oa{sa{sv}}", &path);)
+      for (const char *ifc = NULL; bus_next(m, "sa{sv}", &ifc);)
+        if (on < 0 && !strcmp(ifc, "org.bluez.Adapter1")) { on = bt_props(m); snprintf(bt_path, sizeof bt_path, "%s", path); }
+  bt_set(on);
   bt_restore();
   return 0;
 }
-void bt_query(void) { if (G.sys) sd_bus_call_method_async(G.sys, NULL, "org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", bt_got, NULL, ""); }
-int bt_owner(sd_bus_message *m, void *u, sd_bus_error *e) { bt_query(); return 0; } /* BlueZ arranco o se fue */
+static void bt_query(void) { if (G.sys) sd_bus_call_method_async(G.sys, NULL, "org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", bt_got, NULL, ""); }
+static int bt_owner(sd_bus_message *m, void *u, sd_bus_error *e) { bt_query(); return 0; } /* BlueZ arranco o se fue */
+void bt_watch(void) {
+  if (!G.sys) return;
+  sd_bus_match_signal(G.sys, NULL, "org.bluez", NULL, "org.freedesktop.DBus.Properties", "PropertiesChanged", bt_changed, NULL);
+  sd_bus_add_match(G.sys, NULL, "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.bluez'", bt_owner, NULL);
+  sd_bus_add_match(G.sys, NULL, "type='signal',sender='org.bluez',interface='org.freedesktop.DBus.ObjectManager'", bt_owner, NULL); /* adaptador conectado o quitado */
+  bt_query();
+}

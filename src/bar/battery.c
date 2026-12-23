@@ -78,6 +78,12 @@ static void battery_warn(int pct, bool chg) {
     notify_urgent("battery-low", "Battery low", b);
   }
 }
+int battery_minutes(bool charging) { /* lo que falta para llenarse o vaciarse, segun UPower (0: no se sabe) */
+  int64_t sec = 0;
+  if (G.sys) sd_bus_get_property_trivial(G.sys, "org.freedesktop.UPower", "/org/freedesktop/UPower/devices/DisplayDevice", "org.freedesktop.UPower.Device",
+                                         charging ? "TimeToFull" : "TimeToEmpty", NULL, 'x', &sec);
+  return (int)(sec / 60);
+}
 void bar_refresh_battery(void) {
   DIR *d = opendir("/sys/class/power_supply");
   struct dirent *e;

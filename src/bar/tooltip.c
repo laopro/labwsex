@@ -4,12 +4,9 @@
 struct TooltipState tooltip = {.i = -1};
 /* como Windows 10: "1 hr 23 min (45%) remaining"; el tiempo lo da UPower (el mismo que el panel), solo al salir el globo */
 static void bat_tip(void) {
-  int64_t sec = 0;
   int c = atoi(bat_pct_text);
   bool chg = !strncmp(bat_text, "Chg", 3);
-  if (G.sys) sd_bus_get_property_trivial(G.sys, "org.freedesktop.UPower", "/org/freedesktop/UPower/devices/DisplayDevice", "org.freedesktop.UPower.Device",
-                                         chg ? "TimeToFull" : "TimeToEmpty", NULL, 'x', &sec);
-  int m = (int)(sec / 60);
+  int m = battery_minutes(chg);
   if (chg && c >= 100) snprintf(tooltip.bat, sizeof tooltip.bat, "Fully charged (%d%%)", c);
   else if (chg) snprintf(tooltip.bat, sizeof tooltip.bat, "%d%% available (plugged in)", c);
   else if (m >= 60) snprintf(tooltip.bat, sizeof tooltip.bat, "%d hr %02d min (%d%%) remaining", m / 60, m % 60, c);

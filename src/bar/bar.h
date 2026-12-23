@@ -149,7 +149,6 @@ extern int nlayouts;
 void refresh_layout(void);
 void layouts_load(void);
 extern bool layout_told; /* Win+Espacio avisa por el fifo ("labwc-msg layout"): no hace falta mirar cada segundo */
-void bt_watch(void);
 void layout_menu(Surf *bar, int x, int w);
 
 /* bar/bar.c */
@@ -159,9 +158,7 @@ int bar_button_pane(int kind); /* K_NET -> PANE_NET...; 0 = no abre panel */
 /* bar/bluetooth.c */
 extern int bt_on; /* -1: sin adaptador / sin BlueZ */
 void bt_restore(void);
-int bt_changed(sd_bus_message *m, void *u, sd_bus_error *e);
-void bt_query(void);
-int bt_owner(sd_bus_message *m, void *u, sd_bus_error *e);
+void bt_watch(void);
 
 /* bar/session_state.c */
 extern bool session_ready; /* ya se restauro lo de la sesion anterior: desde aqui se guardan los cambios */

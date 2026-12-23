@@ -143,26 +143,13 @@ static int got_props(sd_bus_message *m, void *u, sd_bus_error *e) {
   it->get = sd_bus_slot_unref(it->get);
   if (sd_bus_message_is_method_error(m, NULL)) return 0;
   free(it->pix); it->pix = NULL;
-  if (sd_bus_message_enter_container(m, 'a', "{sv}") <= 0) return 0;
-  while (sd_bus_message_enter_container(m, 'e', "sv") > 0) {
-    const char *k, *sig;
-    char t;
-    sd_bus_message_read(m, "s", &k);
-    sd_bus_message_peek_type(m, &t, &sig);
-#define STR(name, field) else if (!strcmp(k, name) && sig && (sig[0] == 's' || sig[0] == 'o')) { free(it->field); it->field = bus_str(m, sig); }
-    if (0) {}
-    STR("IconName", icon)
-    STR("Id", id)
-    STR("AttentionIconName", att_icon)
-    STR("IconThemePath", theme_path)
-    STR("Menu", menu)
-    STR("Status", status)
-    else if (!strcmp(k, "ItemIsMenu") && sig && !strcmp(sig, "b")) it->is_menu = bus_int(m, "b");
-    else if (!strcmp(k, "IconPixmap") && sig && !strcmp(sig, "a(iiay)")) read_pixmap(it, m);
-    else sd_bus_message_skip(m, "v");
-    sd_bus_message_exit_container(m);
+  for (const char *k = NULL; bus_next(m, "sv", &k);) {
+    char **s = !strcmp(k, "IconName") ? &it->icon : !strcmp(k, "Id") ? &it->id : !strcmp(k, "AttentionIconName") ? &it->att_icon
+               : !strcmp(k, "IconThemePath") ? &it->theme_path : !strcmp(k, "Menu") ? &it->menu : !strcmp(k, "Status") ? &it->status : NULL;
+    if (s) { free(*s); *s = bus_str(m); }
+    else if (!strcmp(k, "ItemIsMenu")) it->is_menu = bus_int(m, "b", it->is_menu);
+    else if (!strcmp(k, "IconPixmap")) read_pixmap(it, m);
   }
-  sd_bus_message_exit_container(m);
   bar_dirty_all();
   return 0;
 }
@@ -272,24 +259,13 @@ static void parse_node(sd_bus_message *m, int depth, Vec *v) {
   sd_bus_message_read(m, "i", &id);
   char *label = NULL, *type = NULL, *toggle = NULL, *kids = NULL;
   int enabled = 1, vis = 1, state = -1;
-  sd_bus_message_enter_container(m, 'a', "{sv}");
-  while (sd_bus_message_enter_container(m, 'e', "sv") > 0) {
-    const char *k, *sig;
-    char t;
-    sd_bus_message_read(m, "s", &k);
-    sd_bus_message_peek_type(m, &t, &sig);
-    bool s = sig && !strcmp(sig, "s"), b = sig && !strcmp(sig, "b");
-    if (s && !strcmp(k, "label")) label = bus_str(m, "s");
-    else if (s && !strcmp(k, "type")) type = bus_str(m, "s");
-    else if (s && !strcmp(k, "toggle-type")) toggle = bus_str(m, "s");
-    else if (s && !strcmp(k, "children-display")) kids = bus_str(m, "s");
-    else if (b && !strcmp(k, "enabled")) enabled = bus_int(m, "b");
-    else if (b && !strcmp(k, "visible")) vis = bus_int(m, "b");
-    else if (sig && !strcmp(sig, "i") && !strcmp(k, "toggle-state")) state = bus_int(m, "i");
-    else sd_bus_message_skip(m, "v");
-    sd_bus_message_exit_container(m);
+  for (const char *k = NULL; bus_next(m, "sv", &k);) {
+    char **s = !strcmp(k, "label") ? &label : !strcmp(k, "type") ? &type : !strcmp(k, "toggle-type") ? &toggle : !strcmp(k, "children-display") ? &kids : NULL;
+    if (s) { free(*s); *s = bus_str(m); }
+    else if (!strcmp(k, "enabled")) enabled = bus_int(m, "b", 1);
+    else if (!strcmp(k, "visible")) vis = bus_int(m, "b", 1);
+    else if (!strcmp(k, "toggle-state")) state = bus_int(m, "i", -1);
   }
-  sd_bus_message_exit_container(m);
   if (depth > 0 && vis && v->n < 60) {
     if (v->n == v->cap) v->v = realloc(v->v, sizeof(MItem) * (v->cap = v->cap ? v->cap * 2 : 16));
     bool sep = type && !strcmp(type, "separator");

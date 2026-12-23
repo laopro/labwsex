@@ -293,6 +293,8 @@ static void paint(Surf *f, Ctx *c) {
 }
 
 /* ---------- desbloquear ---------- */
+static void ls_free(LS *l) { surf_destroy(&l->s); bg_free(l); free(l); }
+static void pw_clear(void) { explicit_bzero(K.pw, sizeof K.pw); K.pwn = 0; }
 static void teardown(bool unlock) {
   if (K.lk) {
     if (unlock) ext_session_lock_v1_unlock_and_destroy(K.lk);
@@ -300,14 +302,11 @@ static void teardown(bool unlock) {
   }
   K.lk = NULL;
   for (int i = 0; i < K.n; i++) {
-    surf_destroy(&K.ls[i]->s);
-    bg_free(K.ls[i]);
-    free(K.ls[i]);
+    ls_free(K.ls[i]);
   }
   K.n = 0;
   if (K.back_t) { sd_event_source_disable_unref(K.back_t); K.back_t = NULL; }
-  explicit_bzero(K.pw, sizeof K.pw);
-  K.pwn = 0;
+  pw_clear();
   K.active = K.locked = K.busy = K.menu = K.lang = K.wrong = false;
   char *m = marker();
   unlink(m);
@@ -373,8 +372,7 @@ static void submit(void) {
     explicit_bzero(K.pw, sizeof K.pw);
     _exit(r == PAM_SUCCESS ? 0 : 1);
   }
-  explicit_bzero(K.pw, sizeof K.pw);
-  K.pwn = 0;
+  pw_clear();
   if (p < 0) { K.busy = false; K.wrong = true; }
   else wait_child(p, auth_done, (void *)attempt);
   dirty_box();
@@ -384,8 +382,7 @@ static void submit(void) {
 static void to_clock(void) {
   K.view = V_CLOCK;
   K.menu = K.wrong = false;
-  explicit_bzero(K.pw, sizeof K.pw);
-  K.pwn = 0;
+  pw_clear();
   K.hover = H_NONE;
   dirty_all();
 }
@@ -467,13 +464,13 @@ void lock_key(uint32_t sym, const char *u) {
     dirty_all();
     return;
   } else if (sym == XKB_KEY_Escape && K.lang) { K.lang = false; dirty_all(); return; }
-  else if (sym == XKB_KEY_Escape) { if (K.pwn || K.wrong) { explicit_bzero(K.pw, sizeof K.pw); K.pwn = 0; K.wrong = false; } else to_clock(); }
+  else if (sym == XKB_KEY_Escape) { if (K.pwn || K.wrong) { pw_clear(); K.wrong = false; } else to_clock(); }
   else if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) submit();
   else if (sym == XKB_KEY_BackSpace) {
     if (kb_ctrl()) K.pwn = 0;
     else while (K.pwn > 0 && ((unsigned char)K.pw[--K.pwn] & 0xc0) == 0x80) {}
     explicit_bzero(K.pw + K.pwn, sizeof K.pw - K.pwn);
-  } else if (kb_ctrl() && (sym == XKB_KEY_u || sym == XKB_KEY_U)) { explicit_bzero(K.pw, sizeof K.pw); K.pwn = 0; }
+  } else if (kb_ctrl() && (sym == XKB_KEY_u || sym == XKB_KEY_U)) pw_clear();
   else if (text) { pw_add(u); K.wrong = false; }
   if (K.view == V_LOGIN) dirty_box();
 }
@@ -489,8 +486,7 @@ void lock_resumed(void) { /* al despertar: el reloj otra vez, como Windows, y lo
   if (!K.active || K.busy) return;
   K.since = now_ms();
   if (K.view == V_CLOCK && !K.menu && !K.lang) return;
-  explicit_bzero(K.pw, sizeof K.pw);
-  K.pwn = 0;
+  pw_clear();
   K.menu = K.lang = K.wrong = false;
   K.view = V_CLOCK;
   dirty_all();
@@ -542,9 +538,7 @@ static void add_surfaces(void) {
 void lock_output_gone(Output *o) {
   for (int i = 0; i < K.n; i++)
     if (K.ls[i]->o == o) {
-      surf_destroy(&K.ls[i]->s);
-      bg_free(K.ls[i]);
-      free(K.ls[i]);
+      ls_free(K.ls[i]);
       K.ls[i--] = K.ls[--K.n];
     }
 }
@@ -574,8 +568,7 @@ void lock_now(void) {
   K.hover = H_NONE;
   K.pwn = 0;
   char *m = marker();
-  int fd = open(m, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600);
-  if (fd >= 0) close(fd);
+  save_text(m, "");
   free(m);
   add_surfaces();
   kb_acquire();

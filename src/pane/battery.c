@@ -35,15 +35,12 @@ void battery_rows(void) {
     char *cap = line_of(dir, "capacity"), *st = line_of(dir, "status");
     char t[96], sub[96] = "";
     snprintf(t, sizeof t, "%s%%", cap ? cap : "?");
-    int64_t sec = 0;
     bool chg = st && !strcmp(st, "Charging");
-    sd_bus_get_property_trivial(G.sys, "org.freedesktop.UPower", "/org/freedesktop/UPower/devices/DisplayDevice", "org.freedesktop.UPower.Device",
-                                chg ? "TimeToFull" : "TimeToEmpty", NULL, 'x', &sec);
-    int hh = (int)(sec / 3600), mm = (int)(sec % 3600 / 60);
+    int m = battery_minutes(chg), hh = m / 60, mm = m % 60;
     if (st && !strcmp(st, "Full")) snprintf(sub, sizeof sub, "Fully charged");
-    else if (chg && sec > 0) { if (hh) snprintf(sub, sizeof sub, "Charging · %d h %d min until full", hh, mm); else snprintf(sub, sizeof sub, "Charging · %d min until full", mm); }
+    else if (chg && m > 0) { if (hh) snprintf(sub, sizeof sub, "Charging · %d h %d min until full", hh, mm); else snprintf(sub, sizeof sub, "Charging · %d min until full", mm); }
     else if (chg) snprintf(sub, sizeof sub, "Charging");
-    else if (st && !strcmp(st, "Discharging") && sec > 0) { if (hh) snprintf(sub, sizeof sub, "%d h %d min remaining", hh, mm); else snprintf(sub, sizeof sub, "%d min remaining", mm); }
+    else if (st && !strcmp(st, "Discharging") && m > 0) { if (hh) snprintf(sub, sizeof sub, "%d h %d min remaining", hh, mm); else snprintf(sub, sizeof sub, "%d min remaining", mm); }
     else snprintf(sub, sizeof sub, "%s", st && !strcmp(st, "Discharging") ? "On battery" : "Plugged in");
     Row *r = row_add(R_TITLE, 0, t, NULL);
     snprintf(r->icon, sizeof r->icon, "%s", chg ? "battery-good-charging-symbolic" : "battery-good-symbolic");

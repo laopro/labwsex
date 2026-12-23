@@ -2,7 +2,8 @@
 #include "core/core.h"
 #include "ext-session-lock.h"
 
-static struct xdg_positioner *bar_positioner(int ax, int ay, int aw, int ah, int w, int h, bool up);
+enum { BELOW, ABOVE, BESIDE };
+static struct xdg_positioner *positioner(int ax, int ay, int aw, int ah, int w, int h, int side);
 
 /* ---------- buffers ---------- */
 static void buf_release(void *d, struct wl_buffer *b) { ((Buf *)d)->busy = false; }
@@ -151,6 +152,7 @@ void surf_init(Surf *f) { /* f: en ceros o ya usada */
 static void s_enter(void *d, struct wl_surface *s, struct wl_output *wo) {
   Surf *f = d;
   Output *o;
+  if (f->xp) return; /* un menu sigue a quien lo abrio */
   wl_list_for_each(o, &G.outputs, link) if (o->wl == wo) {
     f->out = o;
     if (f->scale != o->scale) { f->scale = o->scale; surf_dirty(f); f->force = true; }
@@ -166,28 +168,27 @@ static int out_scale(Output *o) {
   wl_list_for_each(x, &G.outputs, link) { s = x->scale; break; }
   return s;
 }
-void surf_plain(Surf *f, int w, int h) {
-  f->scale = out_scale(f->out);
+static void surf_new(Surf *f, Output *o, int scale, int w, int h) {
+  f->out = o;
+  f->scale = scale;
+  f->w = w; f->h = h;
   f->s = wl_compositor_create_surface(G.comp);
   wl_surface_add_listener(f->s, &SURF_EV, f);
-  f->w = w; f->h = h; f->configured = true; surf_dirty(f); f->force = true;
   wl_list_remove(&f->link);
   wl_list_insert(&G.surfs, &f->link);
 }
+void surf_plain(Surf *f, int w, int h) {
+  surf_new(f, f->out, out_scale(f->out), w, h);
+  f->configured = true; surf_dirty(f); f->force = true;
+}
 void surf_layer(Surf *f, Output *o, uint32_t layer, uint32_t anchor, int w, int h, int zone, const char *ns) {
-  f->out = o;
-  f->scale = out_scale(o);
-  f->s = wl_compositor_create_surface(G.comp);
-  wl_surface_add_listener(f->s, &SURF_EV, f);
+  surf_new(f, o, out_scale(o), w, h);
   f->ls = zwlr_layer_shell_v1_get_layer_surface(G.layer, f->s, o ? o->wl : NULL, layer, ns);
   zwlr_layer_surface_v1_set_anchor(f->ls, anchor);
   zwlr_layer_surface_v1_set_size(f->ls, w, h);
   zwlr_layer_surface_v1_set_exclusive_zone(f->ls, zone);
   zwlr_layer_surface_v1_add_listener(f->ls, &LS_EV, f);
-  f->w = w; f->h = h;
   wl_surface_commit(f->s);
-  wl_list_remove(&f->link);
-  wl_list_insert(&G.surfs, &f->link);
 }
 /* No es un popup: esos se quedan con el raton y el teclado de todo el escritorio (ni rueda ni Alt+Tab en lo demas).
  * Esta solo tiene el teclado, y cuando se va a otra ventana se cierra sola. x: desde la izquierda de la barra */
@@ -219,14 +220,9 @@ static void lks_configure(void *d, struct ext_session_lock_surface_v1 *l, uint32
 }
 static const struct ext_session_lock_surface_v1_listener LKS_EV = {lks_configure};
 void surf_lock(Surf *f, Output *o, struct ext_session_lock_v1 *lk) {
-  f->out = o;
-  f->scale = out_scale(o);
-  f->s = wl_compositor_create_surface(G.comp);
-  wl_surface_add_listener(f->s, &SURF_EV, f);
+  surf_new(f, o, out_scale(o), f->w, f->h);
   f->lks = ext_session_lock_v1_get_lock_surface(lk, f->s, o->wl);
   ext_session_lock_surface_v1_add_listener(f->lks, &LKS_EV, f);
-  wl_list_remove(&f->link);
-  wl_list_insert(&G.surfs, &f->link);
 }
 void surf_resize(Surf *f, int w, int h) {
   if (f->ls && (w != f->w || h != f->h)) {
@@ -258,64 +254,47 @@ static void xp_repositioned(void *d, struct xdg_popup *p, uint32_t t) {}
 bool surf_popup_resize(Surf *f, int ax, int ay, int aw, int ah, int w, int h, bool up) {
   if (!f->xp || xdg_popup_get_version(f->xp) < 3) return false;
   if (w == f->w && h == f->h) return true;
-  struct xdg_positioner *p = bar_positioner(ax, ay, aw, ah, w, h, up);
+  struct xdg_positioner *p = positioner(ax, ay, aw, ah, w, h, up ? ABOVE : BELOW);
   xdg_popup_reposition(f->xp, p, 0);
   xdg_positioner_destroy(p);
   return true;
 }
 static const struct xdg_popup_listener XP_EV = {xp_configure, xp_done, xp_repositioned};
 
-static struct xdg_positioner *bar_positioner(int ax, int ay, int aw, int ah, int w, int h, bool up) {
+static struct xdg_positioner *positioner(int ax, int ay, int aw, int ah, int w, int h, int side) {
+  static const uint32_t PLACE[][3] = {
+      [BELOW] = {XDG_POSITIONER_ANCHOR_BOTTOM_LEFT, XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT, XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y},
+      [ABOVE] = {XDG_POSITIONER_ANCHOR_TOP_LEFT, XDG_POSITIONER_GRAVITY_TOP_RIGHT, XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y},
+      [BESIDE] = {XDG_POSITIONER_ANCHOR_TOP_RIGHT, XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT, XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_X},
+  };
   struct xdg_positioner *p = xdg_wm_base_create_positioner(G.wm);
   xdg_positioner_set_size(p, w, h);
   xdg_positioner_set_anchor_rect(p, ax, ay, MAX(aw, 1), MAX(ah, 1));
-  xdg_positioner_set_anchor(p, up ? XDG_POSITIONER_ANCHOR_TOP_LEFT : XDG_POSITIONER_ANCHOR_BOTTOM_LEFT);
-  xdg_positioner_set_gravity(p, up ? XDG_POSITIONER_GRAVITY_TOP_RIGHT : XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT);
-  xdg_positioner_set_constraint_adjustment(p, XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y |
-                                                  XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y);
+  xdg_positioner_set_anchor(p, PLACE[side][0]);
+  xdg_positioner_set_gravity(p, PLACE[side][1]);
+  xdg_positioner_set_constraint_adjustment(p, PLACE[side][2] | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y);
   return p;
 }
-void surf_popup(Surf *f, Surf *parent, int ax, int ay, int aw, int ah, int w, int h, bool up) {
-  f->out = parent->out;
-  f->scale = parent->scale;
-  f->w = w; f->h = h;
-  f->s = wl_compositor_create_surface(G.comp);
-  wl_surface_set_user_data(f->s, f);
+static void popup_new(Surf *f, Surf *parent, struct xdg_positioner *p) {
   f->xs = xdg_wm_base_get_xdg_surface(G.wm, f->s);
   xdg_surface_add_listener(f->xs, &XS_EV, f);
-  struct xdg_positioner *p = bar_positioner(ax, ay, aw, ah, w, h, up);
-  f->xp = xdg_surface_get_popup(f->xs, NULL, p);
+  f->xp = xdg_surface_get_popup(f->xs, parent->xs, p); /* el de una capa no tiene padre aqui: se lo da la capa */
   xdg_positioner_destroy(p);
   xdg_popup_add_listener(f->xp, &XP_EV, f);
+}
+void surf_popup(Surf *f, Surf *parent, int ax, int ay, int aw, int ah, int w, int h, bool up) {
+  surf_new(f, parent->out, parent->scale, w, h);
+  popup_new(f, parent, positioner(ax, ay, aw, ah, w, h, up ? ABOVE : BELOW));
   zwlr_layer_surface_v1_get_popup(parent->ls, f->xp);
   if (!G.popup_nograb) xdg_popup_grab(f->xp, G.seat, G.serial);
   G.popup_nograb = false;
   wl_surface_commit(f->s);
-  wl_list_remove(&f->link);
-  wl_list_insert(&G.surfs, &f->link);
 }
-
 /* submenu: popup hijo de otro popup, a la derecha del renglon (a la izquierda si no cabe) */
 void surf_subpopup(Surf *f, Surf *parent, int ax, int ay, int aw, int ah, int w, int h) {
-  f->out = parent->out;
-  f->scale = parent->scale;
-  f->w = w; f->h = h;
-  f->s = wl_compositor_create_surface(G.comp);
-  wl_surface_set_user_data(f->s, f);
-  f->xs = xdg_wm_base_get_xdg_surface(G.wm, f->s);
-  xdg_surface_add_listener(f->xs, &XS_EV, f);
-  struct xdg_positioner *p = xdg_wm_base_create_positioner(G.wm);
-  xdg_positioner_set_size(p, w, h);
-  xdg_positioner_set_anchor_rect(p, ax, ay, MAX(aw, 1), MAX(ah, 1));
-  xdg_positioner_set_anchor(p, XDG_POSITIONER_ANCHOR_TOP_RIGHT);
-  xdg_positioner_set_gravity(p, XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT);
-  xdg_positioner_set_constraint_adjustment(p, XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_X | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y);
-  f->xp = xdg_surface_get_popup(f->xs, parent->xs, p);
-  xdg_positioner_destroy(p);
-  xdg_popup_add_listener(f->xp, &XP_EV, f);
+  surf_new(f, parent->out, parent->scale, w, h);
+  popup_new(f, parent, positioner(ax, ay, aw, ah, w, h, BESIDE));
   wl_surface_commit(f->s);
-  wl_list_remove(&f->link);
-  wl_list_insert(&G.surfs, &f->link);
 }
 
 void surf_destroy(Surf *f) {

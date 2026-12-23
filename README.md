@@ -15,7 +15,7 @@ the compositor, wallpaper, display resolution and open applications.
 
 | Part of `src` | Lines |
 |---|---|
-| Shell: taskbar, Start, panels, notifications, lock screen, screenshots, desktop icons, clipboard | about 15,600 |
+| Shell: taskbar, Start, panels, notifications, lock screen, screenshots, desktop icons, clipboard | about 15,300 |
 | Settings, which only runs while its window is open | about 3,100 |
 | Third-party: nanosvg and the wlroots protocol descriptions | about 5,900 |
 

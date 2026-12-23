@@ -25,23 +25,20 @@ static int meter_read(int i, char *buf, size_t cap) {
 static int temp_fd = -1;
 static void temp_open(void) {
   static const char *const want[] = {"coretemp", "k10temp", "zenpower", "cpu_thermal", "soc_thermal", "acpitz"};
-  int best = 99;
-  char p[96], nm[32];
+  int best = 6;
   for (int h = 0; h < 32; h++) {
-    snprintf(p, sizeof p, "/sys/class/hwmon/hwmon%d/name", h);
-    int fd = open(p, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) continue;
-    ssize_t n = read(fd, nm, sizeof nm - 1);
-    close(fd);
-    if (n <= 0) continue;
-    nm[n] = 0; nm[strcspn(nm, "\n")] = 0;
-    for (int k = 0; k < best && k < 6; k++)
-      if (!strcmp(nm, want[k])) {
-        snprintf(p, sizeof p, "/sys/class/hwmon/hwmon%d/temp1_input", h);
-        int f = open(p, O_RDONLY | O_CLOEXEC);
-        if (f >= 0) { if (temp_fd >= 0) close(temp_fd); temp_fd = f; best = k; }
-        break;
-      }
+    char dir[48];
+    snprintf(dir, sizeof dir, "/sys/class/hwmon/hwmon%d", h);
+    char *nm = line_of(dir, "name");
+    int k = 0;
+    while (nm && k < best && strcmp(nm, want[k])) k++;
+    if (nm && k < best) {
+      char *p = path_join(dir, "temp1_input");
+      int f = open(p, O_RDONLY | O_CLOEXEC);
+      if (f >= 0) { if (temp_fd >= 0) close(temp_fd); temp_fd = f; best = k; }
+      free(p);
+    }
+    free(nm);
   }
 }
 /* GHz: el nucleo mas rapido ahora (como "Velocidad" en Windows), contra el maximo del procesador */
@@ -51,16 +48,15 @@ static void freq_open(void) {
   long n = sysconf(_SC_NPROCESSORS_CONF);
   freq_fd = calloc(MAX(n, 1), sizeof *freq_fd);
   if (!freq_fd) return;
-  char p[80], b[32];
+  char p[80];
   for (long i = 0; i < n; i++) {
     snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%ld/cpufreq/scaling_cur_freq", i);
     int fd = open(p, O_RDONLY | O_CLOEXEC);
     if (fd >= 0) freq_fd[freq_n++] = fd;
   }
-  int fd = open("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq", O_RDONLY | O_CLOEXEC);
-  ssize_t r = fd >= 0 ? read(fd, b, sizeof b - 1) : -1;
-  if (fd >= 0) close(fd);
-  freq_max = r > 0 ? (b[r] = 0, atol(b)) : 0;
+  char *max = line_of("/sys/devices/system/cpu/cpu0/cpufreq", "cpuinfo_max_freq");
+  freq_max = max ? atol(max) : 0;
+  free(max);
 }
 static void hw_close(void) {
   if (!S.meter[3] && temp_fd >= 0) { close(temp_fd); temp_fd = -1; }
@@ -147,10 +143,9 @@ static void meter_sample(void) {
       double kbs = (double)(sum - net_bytes) / (now - net_ms);
       v[2] = CLAMP((int)(log10(1 + kbs) / log10(1 + 12500.0) * 100), 0, 100);
       double down = srx >= last_rx ? (double)(srx - last_rx) / (now - net_ms) : 0, up = MAX(0, kbs - down); /* KB/s */
-      char a[24], b2[24];
-      snprintf(a, sizeof a, down >= 1000 ? "%.1f MB/s" : "%.0f KB/s", down >= 1000 ? down / 1000 : down);
-      snprintf(b2, sizeof b2, up >= 1000 ? "%.1f MB/s" : "%.0f KB/s", up >= 1000 ? up / 1000 : up);
-      snprintf(meter_tip[2], sizeof meter_tip[2], "Network: down %s, up %s", a, b2);
+      bool d = down >= 1000, m = up >= 1000;
+      snprintf(meter_tip[2], sizeof meter_tip[2], "Network: down %.*f %s, up %.*f %s", d, d ? down / 1000 : down, d ? "MB/s" : "KB/s",
+               m, m ? up / 1000 : up, m ? "MB/s" : "KB/s");
     }
     last_rx = srx;
     net_bytes = sum; net_ms = now;
