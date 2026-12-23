@@ -5,7 +5,7 @@
 static sd_event_source *recheck[2];
 static void idle_act(int which) {
   if (which) power_do("suspend");
-  else lock_with_sleep_hold();
+  else lock_now();
 }
 static int idle_recheck(sd_event_source *s, uint64_t t, void *u) {
   int which = (int)(intptr_t)u;

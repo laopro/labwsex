@@ -30,8 +30,8 @@ int logind_inhibit(const char *what, const char *why, const char *mode);
 void take_power_key(void);
 
 /* system/sleep.c */
-void lock_with_sleep_hold(void);
 void take_inhibitor(void);
+void screens_dark(void); /* ya se apagaron todas las pantallas */
 int prepare_sleep(sd_bus_message *m, void *u, sd_bus_error *e);
 int lock_signal(sd_bus_message *m, void *u, sd_bus_error *e);
 

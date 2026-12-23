@@ -26,5 +26,5 @@ jobs:
             # The packaged compositor requests CAP_SYS_NICE, unavailable in Docker.
             # A fresh unprivileged copy needs no file capabilities for headless tests.
             install -m 755 "$(command -v labwc)" dist/bin/labwc
-            ./dev.sh test session menus stuck focus settings
+            ./dev.sh test session lock menus stuck focus settings
           '

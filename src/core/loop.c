@@ -62,9 +62,7 @@ int main_loop(void) {
   sd_event_get_exit_code(G.ev, &code);
   return code;
 }
-int on_post(sd_event_source *s, void *u) {
-  turns = (turns + 1) & 0xffffff;
-  wl_display_dispatch_pending(G.dpy);
+void surfs_render(void) { /* lo que cambio */
   Surf *f;
   bool drew = false;
   wl_list_for_each(f, &G.surfs, link) if (f->dirty) { surf_render(f); if (!live_bar(f) || f->buf[1].b) drew = true; }
@@ -72,6 +70,11 @@ int on_post(sd_event_source *s, void *u) {
     sd_event_now(G.ev, CLOCK_MONOTONIC, &last_draw);
     if (!trim_t) trim_t = timer_after(3000, trim_fire, NULL);
   }
+}
+int on_post(sd_event_source *s, void *u) {
+  turns = (turns + 1) & 0xffffff;
+  wl_display_dispatch_pending(G.dpy);
+  surfs_render();
   if (wl_display_flush(G.dpy) < 0 && errno != EAGAIN) sd_event_exit(G.ev, 0);
   return 0;
 }

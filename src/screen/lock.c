@@ -24,7 +24,7 @@ static struct {
   int pwn;
   char name[128], user[64];
   uint64_t last; /* ultima tecla o clic (ms) */
-  uint64_t since; /* cuando se bloqueo: las teclas de Win+L que siguen llegando no cuentan */
+  uint64_t keys_at, clicks_at; /* desde cuando cuentan (ms): antes son restos de Win+L o de abrir la tapa. Dormida, nunca */
   sd_event_source *back_t;
 } K;
 
@@ -381,7 +381,7 @@ static void submit(void) {
 /* tras un minuto sin tocar nada vuelve la hora (como Windows) */
 static void to_clock(void) {
   K.view = V_CLOCK;
-  K.menu = K.wrong = false;
+  K.menu = K.lang = K.wrong = false;
   pw_clear();
   K.hover = H_NONE;
   dirty_all();
@@ -418,7 +418,7 @@ static void run(int i) {
 /* ---------- entrada ---------- */
 static void l_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   touched();
-  if (K.view == V_CLOCK) { if (now_ms() - K.since >= 1500) to_login(); return; } /* al abrir la tapa llegan clics sueltos */
+  if (K.view == V_CLOCK) { if (now_ms() >= K.clicks_at) to_login(); return; }
   int h = hit(f, x, y);
   if (K.menu) {
     if (h >= H_ROW0) run(h - H_ROW0);
@@ -449,7 +449,7 @@ void lock_key(uint32_t sym, const char *u) {
   if (sym == XKB_KEY_XF86PowerOff) { power_key(); return; } /* lo que diga Settings > Power */
   if (K.view == V_CLOCK) {
     bool mod = (sym >= XKB_KEY_Shift_L && sym <= XKB_KEY_Hyper_R) || (sym >= 0x1008ff00 && sym <= 0x1008ffff); /* XF86WakeUp, tapa, Fn... */
-    if (mod || now_ms() - K.since < 1500) return; /* Super, Shift... o lo que quedo de Win+L: sigue el reloj */
+    if (mod || now_ms() < K.keys_at) return; /* sigue el reloj */
     to_login();
     if (text) pw_add(u); /* la primera tecla ya cuenta para la contrasena */
     return;
@@ -482,14 +482,9 @@ void lock_power_menu(void) {
   K.hover = H_NONE;
   dirty_all();
 }
-void lock_resumed(void) { /* al despertar: el reloj otra vez, como Windows, y lo que llegue al abrir la tapa no cuenta */
-  if (!K.active || K.busy) return;
-  K.since = now_ms();
-  if (K.view == V_CLOCK && !K.menu && !K.lang) return;
-  pw_clear();
-  K.menu = K.lang = K.wrong = false;
-  K.view = V_CLOCK;
-  dirty_all();
+void lock_resumed(void) {
+  K.keys_at = 0; /* la contrasena se puede escribir de una vez */
+  K.clicks_at = now_ms() + 600;
 }
 void lock_dirty(void) { /* cambio el idioma */
   if (K.lang) { dirty_all(); return; }
@@ -544,7 +539,6 @@ void lock_output_gone(Output *o) {
 }
 void lock_now(void) {
   if (K.active) {
-    if (K.locked) lock_locked();
     add_surfaces();
     return;
   }
@@ -564,7 +558,7 @@ void lock_now(void) {
   K.active = true;
   K.locked = K.busy = K.menu = K.lang = K.wrong = false;
   K.view = V_CLOCK;
-  K.since = now_ms();
+  K.keys_at = K.clicks_at = now_ms() + 1500;
   K.hover = H_NONE;
   K.pwn = 0;
   char *m = marker();
@@ -572,6 +566,13 @@ void lock_now(void) {
   free(m);
   add_surfaces();
   kb_acquire();
+}
+void lock_sleep(void) {
+  lock_now();
+  if (!K.active) return;
+  K.keys_at = K.clicks_at = UINT64_MAX;
+  if (!K.busy) to_clock();
+  if (K.locked) lock_locked();
 }
 void lock_init(void) {
   char *m = marker();

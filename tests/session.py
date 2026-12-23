@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as tmp:
     cfg.mkdir(parents=True)
     (cfg/'autostart').write_text('')
     (cfg/'settings.ini').write_text('[bar]\nheight=garbage\nwindow_thumbnails=false\n')
-    env = dict(HOME=tmp, XDG_RUNTIME_DIR=tmp, XDG_CONFIG_HOME=str(cfg.parent),
+    env = dict({k: v for k, v in os.environ.items() if k.endswith('SAN_OPTIONS')}, HOME=tmp, XDG_RUNTIME_DIR=tmp, XDG_CONFIG_HOME=str(cfg.parent),
                PATH=os.environ['PATH'], DBUS_SESSION_BUS_ADDRESS=os.environ['DBUS_SESSION_BUS_ADDRESS'],
                DBUS_SYSTEM_BUS_ADDRESS='unix:path='+tmp+'/disabled',
                WLR_BACKENDS='headless', WLR_RENDERER='pixman', WLR_HEADLESS_OUTPUTS='2')

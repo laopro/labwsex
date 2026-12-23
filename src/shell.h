@@ -337,6 +337,7 @@ bool text_key(char *s, size_t cap, uint32_t sym, const char *utf8);
 
 /* core/loop.c */
 void tick_now(void);
+void surfs_render(void); /* dibujar ya, sin esperar al final de la vuelta */
 
 /* core/pointer.c */
 void surf_cursor(Surf *f, int shape); /* forma del puntero (0 = normal) */
@@ -527,7 +528,8 @@ void bt_audio_use(const char *addr, CaptureFn done);
 /* screen/lock.c */
 void lock_now(void);
 bool lock_active(void);
-void lock_resumed(void); /* volver al reloj al despertar */
+void lock_sleep(void);   /* va a dormir: bloquear, o volver al reloj */
+void lock_resumed(void); /* desperto: ya se puede escribir */
 void lock_init(void);               /* si se reinicio estando bloqueado, vuelve a bloquear */
 void lock_key(uint32_t sym, const char *utf8);
 void lock_tick(void);
@@ -586,7 +588,7 @@ void screens_init(void);
 void screens_changed(void);
 
 /* system/screens_power.c */
-bool screens_off(void); /* apagadas por inactividad */
+bool screens_off(void); /* apagadas por inactividad o para dormir */
 
 /* system/sleep.c */
 void lock_locked(void);             /* ya se ve bloqueado (suelta la espera de la suspension) */

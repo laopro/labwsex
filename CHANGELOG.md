@@ -5,6 +5,7 @@
 This is the first numbered development build. Existing installations may show a date and commit instead.
 
 ### Desktop
+- After sleep the screen comes back with the right time already on the lock screen, not the time it went to sleep, and typing works at once. The computer also waits to be locked before every sleep.
 - Settings rows line up with their controls. Alt+Tab options moved to Personalization, and compact icons to Taskbar. Win+P is listed as "Project to another screen".
 - App names, and the actions in their right-click menu, follow the system language in the standard order (`LC_ALL`, `LC_MESSAGES`, `LANG`).
 - Icon themes are read in a single pass, so Start opens with much less CPU the first time it meets a new icon.
