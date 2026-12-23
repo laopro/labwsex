@@ -21,7 +21,7 @@ run() { # run CARPETA_BIN CARPETA_BUILD PRUEBA...
       files|startup) set -- python3 "tests/$n.py" "$b/labwc-settings" ;;
       *) set -- python3 "tests/$n.py" ;;
     esac
-    { if PATH="$b:$PATH" timeout 280 "$@" >"$log/$n" 2>&1; then echo "bien  $n"; else echo "FALLA $n"; tail -n 25 "$log/$n"; touch "$log/mal"; fi; } &
+    { if PATH="$b:$PATH" timeout 280 "$@" >"$log/$n" 2>&1; then echo "bien  $n"; else echo "FALLA $n"; tail -n 120 "$log/$n"; touch "$log/mal"; fi; } &
   done
   wait
   [ ! -e "$log/mal" ]

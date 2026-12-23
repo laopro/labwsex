@@ -47,7 +47,7 @@ esac
     (home/'nmcli').chmod(0o755)
     procs = []
     def start(*cmd, **kw):
-        procs.append(subprocess.Popen(cmd, env=env, stderr=subprocess.DEVNULL, **kw))
+        procs.append(subprocess.Popen(cmd, env=env, **{'stderr': subprocess.DEVNULL, **kw}))
         return procs[-1]
     def wait(test, what='desktop'):
         for _ in range(100):
@@ -77,8 +77,8 @@ esac
         time.sleep(.45)
     def screen(area):
         return subprocess.run(['grim', '-g', area, '-t', 'ppm', '-'], env=env, check=True, capture_output=True).stdout
+    labwc = start('labwc', '-d', '-C', cfg, stderr=open(home/'labwc.log', 'w'))
     try:
-        start('labwc', '-C', cfg)
         wait((home/'wayland-0').exists)
         env['WAYLAND_DISPLAY'] = 'wayland-0'
         subprocess.run(['wlr-randr','--output','HEADLESS-1','--custom-mode','1920x1080'],env=env,check=True)
@@ -172,6 +172,11 @@ esac
             keys('-M', 'alt', '-k', 'F4', '-m', 'alt')
             check(windows[1].proc.wait(timeout=3) is not None and windows[0].proc.poll() is None, 'Alt+F4 with nothing open must close the window in front')
         assert not problems, '\n'+'\n'.join(problems)
+    except BaseException:
+        time.sleep(.3)
+        log = (home/'labwc.log').read_text(errors='replace').splitlines()
+        print(f'labwc: {"still running" if labwc.poll() is None else f"ended with {labwc.returncode}"}', *log[-20:], sep='\n', flush=True)
+        raise
     finally:
         for p in reversed(procs):
             if p.poll() is None:

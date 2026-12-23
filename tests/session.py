@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 return
             time.sleep(.05)
         raise AssertionError('Timed out waiting for desktop')
-    labwc = subprocess.Popen(['labwc','-C',cfg], env=env)
+    labwc = subprocess.Popen(['labwc','-d','-C',cfg], env=env, stderr=open(home/'labwc.log','w'))
     shell = None
     def send(cmd):
         # after a reload the old pipe is still there for a moment, with nobody reading it
@@ -54,6 +54,11 @@ with tempfile.TemporaryDirectory() as tmp:
         time.sleep(.6)
         assert child()==second and (home/'labwc-locked').exists()
         print("Hot reload, display modes and lock guard passed")
+    except BaseException:
+        time.sleep(.3)
+        log = (home/'labwc.log').read_text(errors='replace').splitlines()
+        print(f'labwc: {"still running" if labwc.poll() is None else f"ended with {labwc.returncode}"}, bar: {"not started" if not shell else "still running" if shell.poll() is None else f"ended with {shell.returncode}"}', *log[-20:], sep='\n', flush=True)
+        raise
     finally:
         if shell and shell.poll() is None:
             shell.terminate()
