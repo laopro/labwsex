@@ -5,7 +5,9 @@ permissions:
 jobs:
   arch:
     runs-on: ubuntu-latest
-    container: archlinux:base
+    container:
+      image: archlinux:base
+      options: --shm-size=2g # window pictures live there; with the usual 64 MB the compositor dies (SIGBUS)
     steps:
       - name: Install build and headless test dependencies
         run: |

@@ -163,10 +163,14 @@ esac
             wait((home/'connect').exists, 'the Wi-Fi password')
             assert 'connect Home password secret-1' in (home/'connect').read_text(), (home/'connect').read_text()
         if sys.argv[3] == '2':
+            before = screen('0,800 1920x230')[-1920*230*3:] # only next to the bar: the windows change above
             send('pane tray')
-            mouse(1704, 1016, 'down')
-            mouse(1712, 1030, 'move')
-            mouse(1800, 1060, 'up')
+            after = screen('0,800 1920x230')[-1920*230*3:]
+            first = next(i for i in range(len(after)) if before[i] != after[i])//3
+            x, y = first % 1920, 800 + first//1920 # corner of the box: its place depends on the other icons
+            mouse(x+24, y+24, 'down')
+            mouse(x+32, y+40, 'move')
+            mouse(x+60, 1060, 'up')
             wait(lambda: 'show_volume=true' in (cfg/'settings.ini').read_text().replace(' ', ''), 'the icon dragged out of the ^ box')
         if sys.argv[3] == '0':
             keys('-M', 'alt', '-k', 'F4', '-m', 'alt')
