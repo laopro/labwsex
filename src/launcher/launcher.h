@@ -172,6 +172,5 @@ void list_scroll(Surf *f, int x, int y, int dir);
 void launcher_closed(Surf *f);
 
 /* launcher/app_usage.c */
-char *counts_path(void);
 void load_settings(void);
 void save_use(App *a);

@@ -20,14 +20,7 @@ void lock_fallback(void) {
 }
 void lock_locked(void) { release_inhibitor(); }
 void take_inhibitor(void) {
-  if (sleep_fd >= 0 || !G.sys) return;
-  sd_bus_message *r = NULL;
-  int fd;
-  if (sd_bus_call_method(G.sys, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "Inhibit", NULL, &r, "ssss",
-                         "sleep", "labwc", "Lock the screen before sleep", "delay") >= 0 &&
-      sd_bus_message_read(r, "h", &fd) > 0)
-    sleep_fd = fcntl(fd, F_DUPFD_CLOEXEC, 3);
-  sd_bus_message_unref(r);
+  if (sleep_fd < 0) sleep_fd = logind_inhibit("sleep", "Lock the screen before sleep", "delay");
 }
 static void release_inhibitor(void) {
   sleep_timeout = sd_event_source_disable_unref(sleep_timeout);

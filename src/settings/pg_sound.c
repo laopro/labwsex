@@ -113,12 +113,6 @@ void pg_sound(GtkWidget *b) {
   g_object_unref(p);
   ui_section(b, "Related settings");
   g_autofree char *mixer = g_find_program_in_path("pavucontrol");
-  if (mixer) {
-    GtkWidget *more = gtk_button_new_with_label("Open");
-    g_signal_connect_swapped(more, "clicked", G_CALLBACK(run_sh), "pavucontrol");
-    ui_row(b, "More sound options", "Every device and app, profiles and ports", more);
-  }
-  GtkWidget *rf = gtk_button_new_with_label("Refresh");
-  g_signal_connect_swapped(rf, "clicked", G_CALLBACK(page_refresh), b);
-  ui_row(b, "Update this page", "After plugging in headphones or opening an app", rf);
+  if (mixer) ui_action(b, "More sound options", "Every device and app, profiles and ports", "Open", G_CALLBACK(run_sh), "pavucontrol");
+  ui_action(b, "Update this page", "After plugging in headphones or opening an app", "Refresh", G_CALLBACK(page_refresh), b);
 }

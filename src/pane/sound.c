@@ -2,6 +2,13 @@
 #include "pane/pane.h"
 
 static void vol_send(int id);
+/* pactl set-sink-OP o set-source-OP (id 2: el microfono) sobre el dispositivo predeterminado */
+static pid_t pactl_set(int id, const char *op, const char *val) {
+  char cmd[32];
+  snprintf(cmd, sizeof cmd, "set-%s-%s", id == 1 ? "sink" : "source", op);
+  const char *a[] = {"pactl", cmd, id == 1 ? "@DEFAULT_SINK@" : "@DEFAULT_SOURCE@", val, NULL};
+  return spawn(a, -1);
+}
 
 /* ================= sonido ================= */
 typedef struct { char name[128], desc[96], port[64]; int vol; bool mute; } Dev;
@@ -259,11 +266,9 @@ static void vol_send(int id) {
   /* un solo pactl por paso; el silencio se quita aparte y solo si estaba puesto */
   if (vol_unmute[id]) {
     vol_unmute[id] = false;
-    const char *u[] = {"pactl", id == 1 ? "set-sink-mute" : "set-source-mute", id == 1 ? "@DEFAULT_SINK@" : "@DEFAULT_SOURCE@", "0", NULL};
-    spawn(u, -1);
+    pactl_set(id, "mute", "0");
   }
-  const char *a[] = {"pactl", id == 1 ? "set-sink-volume" : "set-source-volume", id == 1 ? "@DEFAULT_SINK@" : "@DEFAULT_SOURCE@", pct, NULL};
-  pid_t p = spawn(a, -1);
+  pid_t p = pactl_set(id, "volume", pct);
   if (p <= 0) return;
   vol_busy[id] = true;
   wait_child(p, vol_sent, (void *)(intptr_t)id);
@@ -273,26 +278,22 @@ void sound_set(int id, int v) {
   vol_want[id] = v;
   if (!vol_busy[id]) vol_send(id);
 }
-static void mixer_closed(int st, void *u) {
-  bar_refresh_volume();
-  if (P.open && P.kind == PANE_VOL) { audio_refresh(); pane_rebuild(); }
-}
+static void audio_done(int st, void *u) { audio_changed("", st, u); }
 static void open_mixer(void) {
   const char *a[] = {"sh", "-c",
                      "for m in pavucontrol pavucontrol-qt pwvucontrol; do command -v $m >/dev/null && exec $m; done\n"
                      "exec notify-send 'Volume mixer' 'Install pavucontrol to use it'",
                      NULL};
-  wait_child(spawn(a, -1), mixer_closed, NULL);
+  wait_child(spawn(a, -1), audio_done, NULL);
   pane_close();
 }
 static void bt_audio_done(const char *out, int st, void *u) {
-  bar_refresh_volume();
-  if (P.open && P.kind == PANE_VOL) { P.status[0] = 0; audio_refresh(); pane_rebuild(); }
+  P.status[0] = 0;
+  audio_changed(out, st, u);
 }
 void sound_act(Row *r, int part) {
   if ((r->id == 1 || r->id == 2) && part == 1) { /* icono: silenciar */
-    const char *a[] = {"pactl", r->id == 1 ? "set-sink-mute" : "set-source-mute", r->id == 1 ? "@DEFAULT_SINK@" : "@DEFAULT_SOURCE@", "toggle", NULL};
-    capture(a, audio_changed, NULL);
+    wait_child(pactl_set(r->id, "mute", "toggle"), audio_done, NULL);
   } else if (r->id == 3) {
     open_mixer();
   } else if (r->id == 4 || r->id == 5) {

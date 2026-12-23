@@ -5,7 +5,6 @@
 This is the first numbered development build. Existing installations may show a date and commit instead.
 
 ### Desktop
-- Emoji panel like the one in Windows 10 (Win+. or Win+;). Drag it by its header. Fonts loaded for it are released when it closes.
 - Icon themes are read in a single pass, so Start opens with much less CPU the first time it meets a new icon.
 - Choose the default terminal in Settings > Default apps. Every "open a terminal" action uses it.
 - Ctrl+Z and Ctrl+Y share one history between the desktop and Thunar: moves, copies, renames and deletions are undone in order from either one. Thunar needs a small extension that the installer adds.
@@ -24,6 +23,8 @@ This is the first numbered development build. Existing installations may show a 
 - Reuse search scores, index cached icons and read small previews of pinned clipboard text.
 
 ### Maintenance
+- The emoji panel is gone, with its Win+. and Win+; shortcuts: a third of the program was its table. Updates remove those shortcuts from an existing `rc.xml`, unless you gave them another use. Emojis still show in titles and notifications.
+- Reading and saving files, D-Bus values, screen brightness, `.desktop` commands and Settings dialogs each have one shared function instead of repeated copies.
 - Reject malformed tray images and oversized notifications. Handle PAM prompts according to their type and clear discarded password bytes.
 - Keep the installer out of the system's disk authorization policy. Previously installed policies are unchanged.
 - About 12,000 fewer lines of copied code: PNG pictures are read with the system libpng and the standard Wayland protocols come from `wayland-protocols` (a new build dependency). Large PNG wallpapers need less memory while loading.

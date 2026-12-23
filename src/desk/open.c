@@ -31,13 +31,7 @@ void item_open(Item *t) {
   if (t->dir) run_files(p);
   else if (t->app && t->url) { const char *v[] = {"xdg-open", t->url, NULL}; spawn(v, -1); }
   else if (t->app) {
-    char *cmd = malloc(strlen(t->exec) + sizeof TERM_SH), *d = cmd;
-    if (t->term) d += sprintf(d, TERM_SH);
-    for (const char *o = t->exec; *o; o++) { /* quitar %f %u %k ... */
-      if (*o == '%' && o[1]) { if (o[1] == '%') *d++ = '%'; o++; continue; }
-      *d++ = *o;
-    }
-    *d = 0;
+    char *cmd = exec_line(t->exec, t->term);
     spawn_sh(cmd);
     free(cmd);
   } else if (!run_exec(p)) { const char *v[] = {"xdg-open", p, NULL}; spawn(v, -1); }

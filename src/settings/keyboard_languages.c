@@ -94,10 +94,10 @@ static void lang_fill(void) {
     const char *lay = f[0] ? f[0] : "us", *var = f[0] && f[1] ? f[1] : "";
     GtkWidget *h = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6), *lc = narrow_combo(), *vc = narrow_combo();
     for (guint j = 0; j < xkb_l->len; j++) { Xkb *x = xkb_l->pdata[j]; gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lc), x->id, x->name); }
-    if (!gtk_combo_box_set_active_id(GTK_COMBO_BOX(lc), lay)) { gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lc), lay, lay); gtk_combo_box_set_active_id(GTK_COMBO_BOX(lc), lay); }
+    combo_show(lc, lay);
     gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(vc), "", "Standard");
     for (guint j = 0; j < xkb_v->len; j++) { Xkb *x = xkb_v->pdata[j]; if (!strcmp(x->layout, lay)) gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(vc), x->id, x->name); }
-    if (!gtk_combo_box_set_active_id(GTK_COMBO_BOX(vc), var)) { gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(vc), var, var); gtk_combo_box_set_active_id(GTK_COMBO_BOX(vc), var); }
+    combo_show(vc, var);
     g_signal_connect(lc, "changed", G_CALLBACK(lang_layout), GUINT_TO_POINTER(i));
     g_signal_connect(vc, "changed", G_CALLBACK(lang_variant), GUINT_TO_POINTER(i));
     gtk_box_pack_start(GTK_BOX(h), lc, FALSE, FALSE, 0);

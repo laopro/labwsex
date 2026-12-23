@@ -36,7 +36,7 @@ static bool hid_read;
 static const char *item_id(Item *it) { return it->id && *it->id ? it->id : it->icon && *it->icon ? it->icon : it->key; }
 static bool on_bar(Item *it) {
   if (S.tray_all) return true;
-  if (!hid_read) { char *p = path_join(G.cfg, "tray-hidden"); hid_txt = read_file(p, NULL); free(p); hid_read = true; }
+  if (!hid_read) { hid_txt = read_in(G.cfg, "tray-hidden"); hid_read = true; }
   const char *id = item_id(it);
   size_t l = strlen(id);
   for (const char *p = hid_txt; p && *p;) {
@@ -60,10 +60,7 @@ static void set_on_bar(Item *it, bool on) {
   *d = 0;
   free(hid_txt);
   hid_txt = n;
-  char *p = path_join(G.cfg, "tray-hidden"), *tmp = path_join(G.cfg, ".tray-hidden.tmp");
-  FILE *f = fopen(tmp, "we");
-  if (f) { fputs(n, f); fclose(f); rename(tmp, p); }
-  free(p); free(tmp);
+  save_cfg("tray-hidden", n);
   bar_dirty_all();
 }
 static Item *nth(int idx, bool bar) { /* el idx-esimo de la barra (bar) o de la cajita */
@@ -113,23 +110,6 @@ void tray_paint(Ctx *c, int x, int h) {
 }
 
 /* ---------- propiedades del elemento ---------- */
-static char *var_str(sd_bus_message *m, const char *sig) {
-  const char *s = NULL;
-  char *r = NULL;
-  if (sd_bus_message_enter_container(m, 'v', sig) > 0) {
-    if (sd_bus_message_read_basic(m, sig[0], &s) > 0 && s) r = strdup(s);
-    sd_bus_message_exit_container(m);
-  }
-  return r;
-}
-static int var_int(sd_bus_message *m, const char *sig) {
-  int v = 0;
-  if (sd_bus_message_enter_container(m, 'v', sig) > 0) {
-    sd_bus_message_read_basic(m, sig[0], &v);
-    sd_bus_message_exit_container(m);
-  }
-  return v;
-}
 static void read_pixmap(Item *it, sd_bus_message *m) {
   if (sd_bus_message_enter_container(m, 'v', "a(iiay)") <= 0) return;
   sd_bus_message_enter_container(m, 'a', "(iiay)");
@@ -169,7 +149,7 @@ static int got_props(sd_bus_message *m, void *u, sd_bus_error *e) {
     char t;
     sd_bus_message_read(m, "s", &k);
     sd_bus_message_peek_type(m, &t, &sig);
-#define STR(name, field) else if (!strcmp(k, name) && sig && (sig[0] == 's' || sig[0] == 'o')) { free(it->field); it->field = var_str(m, sig); }
+#define STR(name, field) else if (!strcmp(k, name) && sig && (sig[0] == 's' || sig[0] == 'o')) { free(it->field); it->field = bus_str(m, sig); }
     if (0) {}
     STR("IconName", icon)
     STR("Id", id)
@@ -177,7 +157,7 @@ static int got_props(sd_bus_message *m, void *u, sd_bus_error *e) {
     STR("IconThemePath", theme_path)
     STR("Menu", menu)
     STR("Status", status)
-    else if (!strcmp(k, "ItemIsMenu") && sig && !strcmp(sig, "b")) it->is_menu = var_int(m, "b");
+    else if (!strcmp(k, "ItemIsMenu") && sig && !strcmp(sig, "b")) it->is_menu = bus_int(m, "b");
     else if (!strcmp(k, "IconPixmap") && sig && !strcmp(sig, "a(iiay)")) read_pixmap(it, m);
     else sd_bus_message_skip(m, "v");
     sd_bus_message_exit_container(m);
@@ -299,13 +279,13 @@ static void parse_node(sd_bus_message *m, int depth, Vec *v) {
     sd_bus_message_read(m, "s", &k);
     sd_bus_message_peek_type(m, &t, &sig);
     bool s = sig && !strcmp(sig, "s"), b = sig && !strcmp(sig, "b");
-    if (s && !strcmp(k, "label")) label = var_str(m, "s");
-    else if (s && !strcmp(k, "type")) type = var_str(m, "s");
-    else if (s && !strcmp(k, "toggle-type")) toggle = var_str(m, "s");
-    else if (s && !strcmp(k, "children-display")) kids = var_str(m, "s");
-    else if (b && !strcmp(k, "enabled")) enabled = var_int(m, "b");
-    else if (b && !strcmp(k, "visible")) vis = var_int(m, "b");
-    else if (sig && !strcmp(sig, "i") && !strcmp(k, "toggle-state")) state = var_int(m, "i");
+    if (s && !strcmp(k, "label")) label = bus_str(m, "s");
+    else if (s && !strcmp(k, "type")) type = bus_str(m, "s");
+    else if (s && !strcmp(k, "toggle-type")) toggle = bus_str(m, "s");
+    else if (s && !strcmp(k, "children-display")) kids = bus_str(m, "s");
+    else if (b && !strcmp(k, "enabled")) enabled = bus_int(m, "b");
+    else if (b && !strcmp(k, "visible")) vis = bus_int(m, "b");
+    else if (sig && !strcmp(sig, "i") && !strcmp(k, "toggle-state")) state = bus_int(m, "i");
     else sd_bus_message_skip(m, "v");
     sd_bus_message_exit_container(m);
   }

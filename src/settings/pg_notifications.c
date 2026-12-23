@@ -10,12 +10,8 @@ static void on_dnd(GObject *o, GParamSpec *p) {
 
 void pg_notifications(GtkWidget *b) {
   ui_spin(b, "History", "Recent notifications to keep (0 disables history)", "notifications", "history", 20, 0, 20, FALSE);
-  GtkWidget *entry = gtk_entry_new();
-  g_autofree char *apps = cfg_str("notifications", "muted", "");
+  GtkWidget *entry = ui_entry("notifications", "muted", "", "Firefox, Discord", -1);
   gtk_entry_set_max_length(GTK_ENTRY(entry), 63);
-  gtk_entry_set_text(GTK_ENTRY(entry), apps);
-  gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "Firefox, Discord");
-  g_signal_connect(entry, "changed", G_CALLBACK(on_entry_text), cfg_key("notifications", "muted", FALSE));
   ui_row(b, "Mute pop-ups", "App names separated by commas", entry);
   GtkWidget *dnd = gtk_switch_new();
   char *df = dnd_path();

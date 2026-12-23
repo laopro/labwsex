@@ -3,7 +3,6 @@
 
 TPin *pins;
 int npins;
-static char *pin_path(void) { return path_join(G.cfg, "taskbar-pins"); }
 static char *pin_key(const char *id) { /* "firefox.desktop" -> "firefox" para desktop_lookup */
   size_t n = strlen(id);
   return n > 8 && !strcmp(id + n - 8, ".desktop") ? strndup(id, n - 8) : strdup(id);
@@ -16,24 +15,16 @@ static void pin_add(const char *id) {
   pins[npins++] = (TPin){strdup(id), icon ? icon : strdup("application-x-executable"), name};
 }
 void pins_load(void) {
-  char *p = pin_path(), *s = read_file(p, NULL);
-  free(p);
-  for (char *l = s, *e; l && *l; l = e) {
-    e = l + strcspn(l, "\n");
-    if (*e) *e++ = 0;
-    if (*l) pin_add(l);
-  }
+  char *s = read_in(G.cfg, "taskbar-pins"), *rest = s, *l;
+  while ((l = strsep(&rest, "\n"))) if (*l) pin_add(l);
   free(s);
 }
 void pins_save(void) {
-  char *p = pin_path(), *tmp = path_join(G.cfg, ".taskbar-pins.tmp");
-  FILE *f = fopen(tmp, "we");
-  if (f) {
-    for (int i = 0; i < npins; i++) fprintf(f, "%s\n", pins[i].id);
-    fclose(f);
-    rename(tmp, p);
-  }
-  free(p); free(tmp);
+  char *p = path_join(G.cfg, "taskbar-pins");
+  FILE *f = save_begin(p);
+  for (int i = 0; f && i < npins; i++) fprintf(f, "%s\n", pins[i].id);
+  save_end(f, p, true);
+  free(p);
 }
 int pin_of(const char *id) {
   for (int i = 0; id && i < npins; i++) if (!strcmp(pins[i].id, id)) return i;

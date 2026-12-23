@@ -1,4 +1,4 @@
-/* launcher/launcher.c: ventana del lanzador (Inicio, energia, Win+V, emojis): abrir, cerrar, tamano y teclado */
+/* launcher/launcher.c: ventana del lanzador (Inicio, energia, Win+V): abrir, cerrar, tamano y teclado */
 #include "launcher/launcher.h"
 
 struct LauncherState L = {.hover = -1};
@@ -27,8 +27,8 @@ int start_rows(void) { /* 14 renglones: lo mismo que mide la busqueda */
   return (h - 2 * PAD) / SROW;
 }
 static int tiles_w(void) { return L.npins ? 2 * PAD + TCOLS * TILE + (TCOLS - 1) * TGAP : 0; }
-int launcher_width(void) { return L.mode == L_EMOJI ? emoji_w() : L.mode == L_SHUTDOWN ? 440 : L.mode == L_APPS ? S.menu_width + tiles_w() : L.mode == L_CLIP ? W_CLIP : W_POWER; }
-int launcher_height(void) { return L.mode == L_EMOJI ? emoji_h() : L.mode == L_SHUTDOWN ? 304 : L.mode == L_APPS ? 2 * PAD + start_rows() * SROW : list_y() + rows_visible() * launcher_row_h() + PAD; }
+int launcher_width(void) { return L.mode == L_SHUTDOWN ? 440 : L.mode == L_APPS ? S.menu_width + tiles_w() : L.mode == L_CLIP ? W_CLIP : W_POWER; }
+int launcher_height(void) { return L.mode == L_SHUTDOWN ? 304 : L.mode == L_APPS ? 2 * PAD + start_rows() * SROW : list_y() + rows_visible() * launcher_row_h() + PAD; }
 
 /* ================= menu de energia ================= */
 const char *const power_items[][3] = {
@@ -97,7 +97,6 @@ void launcher_key(uint32_t sym, const char *utf8) {
   }
   if (!L.open) return;
   if (L.mode == L_APPS) { start_key(sym, utf8); return; }
-  if (L.mode == L_EMOJI && sym != XKB_KEY_Escape) { emoji_key(&L.surf, sym, utf8, L.q, sizeof L.q); return; }
   size_t n = strlen(L.q);
   switch (sym) {
   case XKB_KEY_Escape: launcher_close(); return;
@@ -140,7 +139,6 @@ void launcher_close(void) {
     if (!app_expiry) release_apps();
   }
   clips_free();
-  if (L.mode == L_EMOJI) emoji_free();
   free(L.ent); L.ent = NULL; L.nent = 0;
   free(L.pins); L.pins = NULL; L.npins = 0;
   free(L.idx);
@@ -165,8 +163,8 @@ static void open_mode(int mode) {
   if (mode == L_APPS) { load_apps(); load_pins(); start_build(); }
   else if (mode == L_CLIP) {
     load_clips(); /* como Windows 10: sin buscador ni ayuda; escribir igual filtra */
-  } else if (mode == L_EMOJI) { emoji_open(); L.acc = 0; }
-  if (mode != L_APPS && mode != L_EMOJI) launcher_refilter();
+  }
+  if (mode != L_APPS) launcher_refilter();
   if (mode == L_SHUTDOWN) { power_focus = 2; power_hover = 0; power_list = false; L.sel = L.nidx - 1; L.top = 0; L.off = 0; } /* "Shut down" marcado */
   L.open = true;
   surf_init(&L.surf);
@@ -184,7 +182,7 @@ static void open_mode(int mode) {
                     : mode != L_APPS ? edge | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT
                                       : edge | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT;
   surf_layer(&L.surf, NULL, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, anchor, launcher_width(), launcher_height(), 0, "labwc-launcher");
-  zwlr_layer_surface_v1_set_keyboard_interactivity(L.surf.ls, mode == L_EMOJI ? ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE : ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
+  zwlr_layer_surface_v1_set_keyboard_interactivity(L.surf.ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
   wl_surface_commit(L.surf.s);
   kb_acquire();
   bar_set_layer();

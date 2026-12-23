@@ -84,7 +84,7 @@ void monitor_arrange(Mon *base) {
   for (guint i = 0; i < monitors->len; i++) { Mon *m = monitors->pdata[i]; x0 = MIN(x0, m->x); y0 = MIN(y0, m->y); }
   for (guint i = 0; i < monitors->len; i++) { Mon *m = monitors->pdata[i]; m->x -= x0; m->y -= y0; }
 }
-static gboolean layout_same(const char *line) { /* la linea es de estas mismas pantallas? */
+static gboolean layout_same(const char *line, const char *tag) { /* la linea es de estas mismas pantallas? */
   guint n = 0;
   for (const char *p = line; (p = strstr(p, "--output ")); p += 9) n++;
   if (n != monitors->len) return FALSE;
@@ -104,20 +104,7 @@ void layout_apply(void) {
   }
   int st = -1;
   g_spawn_command_line_sync(c->str, NULL, NULL, &st, NULL);
-  if (st == 0) {
-    char *p = g_build_filename(cfg_dir, "layouts", NULL), *old = NULL;
-    GString *s = g_string_new("# Acomodo de las pantallas (Settings > Display). Una linea por combinacion.\n");
-    if (g_file_get_contents(p, &old, NULL, NULL)) {
-      char **l = g_strsplit(old, "\n", -1);
-      for (char **x = l; *x; x++)
-        if (g_str_has_prefix(*x, "wlr-randr ") && !layout_same(*x)) g_string_append_printf(s, "%s\n", *x);
-      g_strfreev(l);
-    }
-    g_string_append_printf(s, "%s\n", c->str);
-    g_file_set_contents(p, s->str, -1, NULL);
-    g_free(p); g_free(old);
-    g_string_free(s, TRUE);
-  }
+  if (st == 0) monitor_lines("layouts", "# Acomodo de las pantallas (Settings > Display). Una linea por combinacion.\n", layout_same, NULL, c->str);
   g_string_free(c, TRUE);
 }
 static gboolean arr_draw(GtkWidget *a, cairo_t *cr, gpointer u) {

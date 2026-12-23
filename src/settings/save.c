@@ -16,10 +16,7 @@ gboolean cfg_save(gpointer u) {
   g_autofree char *data = g_key_file_to_data(cfg_file, NULL, NULL);
   g_autoptr(GError) error = NULL;
   if (!g_file_set_contents_full(ini_path, data, -1, G_FILE_SET_CONTENTS_CONSISTENT, 0600, &error)) {
-    GtkWidget *msg = gtk_message_dialog_new(NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE,
-                                            "Could not save settings: %s", error->message);
-    gtk_dialog_run(GTK_DIALOG(msg));
-    gtk_widget_destroy(msg);
+    ui_message(GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "Could not save settings", error->message);
     return G_SOURCE_REMOVE;
   }
   if (cfg_need_apply) {

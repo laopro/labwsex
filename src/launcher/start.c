@@ -10,7 +10,6 @@ void pwr_run(int i) {
   launcher_close();
   spawn(v, -1);
 }
-static char *pins_path(void) { return path_join(G.cfg, "start-pins"); }
 int pin_at(int c, int r) { for (int i = 0; i < L.npins; i++) if (L.pins[i].c == c && L.pins[i].r == r) return i; return -1; }
 static void pin_free_cell(int i) { /* primera casilla libre, renglon por renglon */
   for (int r = 0;; r++)
@@ -22,8 +21,8 @@ void load_pins(void) {
   L.pins = NULL;
   L.npins = 0;
   L.tcols = 3; L.rows = 0;
-  char *p = pins_path(), *s = read_file(p, NULL), *sv;
-  for (char *l = s ? strtok_r(s, "\n", &sv) : NULL; l; l = strtok_r(NULL, "\n", &sv)) {
+  char *s = read_in(G.cfg, "start-pins"), *rest = s, *l;
+  while ((l = strsep(&rest, "\n"))) {
     int c = -1, r = -1, n = 0;
     if (sscanf(l, "#size %d %d", &c, &r) == 2) { L.tcols = CLAMP(c, 1, 8); L.rows = r ? CLAMP(r, 8, 24) : 0; continue; }
     if (sscanf(l, "%d %d %n", &c, &r, &n) < 2 || !n) { c = r = -1; n = 0; }
@@ -37,20 +36,14 @@ void load_pins(void) {
       }
   }
   for (int i = 0; i < L.npins; i++) if (L.pins[i].c < 0) pin_free_cell(i);
-  free(s); free(p);
+  free(s);
 }
 void save_pins(void) {
-  char *p = pins_path(), *tmp;
-  if (asprintf(&tmp, "%s.tmp", p) >= 0) {
-    FILE *f = fopen(tmp, "we");
-    if (f) {
-      fprintf(f, "#size %d %d\n", L.tcols, L.rows);
-      for (int i = 0; i < L.npins; i++) fprintf(f, "%d %d %s\n", L.pins[i].c, L.pins[i].r, L.apps[L.pins[i].app].id);
-      fclose(f);
-      rename(tmp, p);
-    }
-    free(tmp);
-  }
+  char *p = path_join(G.cfg, "start-pins");
+  FILE *f = save_begin(p);
+  if (f) fprintf(f, "#size %d %d\n", L.tcols, L.rows);
+  for (int i = 0; f && i < L.npins; i++) fprintf(f, "%d %d %s\n", L.pins[i].c, L.pins[i].r, L.apps[L.pins[i].app].id);
+  save_end(f, p, true);
   free(p);
 }
 int tile_pin_of(int app) { for (int i = 0; i < L.npins; i++) if (L.pins[i].app == app) return i; return -1; }

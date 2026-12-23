@@ -19,10 +19,11 @@ static void on_scale(GtkRange *r, Key *k) {
   g_key_file_set_string(cfg_file, k->group, k->key, b);
   cfg_changed(k->apply);
 }
+char *color_hex(const GdkRGBA *c) { return g_strdup_printf("#%02x%02x%02x", (int)(c->red * 255 + .5), (int)(c->green * 255 + .5), (int)(c->blue * 255 + .5)); }
 void on_color(GtkColorButton *b, Key *k) {
   GdkRGBA c;
   gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(b), &c);
-  char *s = g_strdup_printf("#%02x%02x%02x", (int)(c.red * 255 + .5), (int)(c.green * 255 + .5), (int)(c.blue * 255 + .5));
+  char *s = color_hex(&c);
   g_key_file_set_string(cfg_file, k->group, k->key, s);
   g_free(s);
   cfg_changed(k->apply);
@@ -108,6 +109,20 @@ GtkWidget *ui_switch(GtkWidget *box, const char *title, const char *sub, const c
   ui_row(box, title, sub, h);
   return s;
 }
+static void on_entry(GtkEntry *e, Key *k) {
+  g_key_file_set_string(cfg_file, k->group, k->key, gtk_entry_get_text(e));
+  cfg_changed(k->apply);
+}
+GtkWidget *ui_entry(const char *g, const char *k, const char *def, const char *empty, int width) { /* guardado vacio es vacio, no def */
+  GtkWidget *e = gtk_entry_new();
+  char *v = g_key_file_get_string(cfg_file, g, k, NULL);
+  gtk_entry_set_text(GTK_ENTRY(e), v ? v : def);
+  g_free(v);
+  gtk_entry_set_placeholder_text(GTK_ENTRY(e), empty);
+  gtk_entry_set_width_chars(GTK_ENTRY(e), width);
+  g_signal_connect(e, "changed", G_CALLBACK(on_entry), cfg_key(g, k, FALSE));
+  return e;
+}
 GtkWidget *ui_spin(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, int def, int lo, int hi, gboolean apply) {
   GtkWidget *s = gtk_spin_button_new_with_range(lo, hi, 1);
   gtk_spin_button_set_value(GTK_SPIN_BUTTON(s), cfg_int(g, k, def));
@@ -115,19 +130,25 @@ GtkWidget *ui_spin(GtkWidget *box, const char *title, const char *sub, const cha
   ui_row(box, title, sub, s);
   return s;
 }
-/* opciones: "id", "texto", ..., NULL */
+/* deja elegido id; si no es una de las opciones (valor propio) se agrega */
+void combo_show(GtkWidget *c, const char *id) {
+  if (gtk_combo_box_set_active_id(GTK_COMBO_BOX(c), id)) return;
+  gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c), id, id);
+  gtk_combo_box_set_active_id(GTK_COMBO_BOX(c), id);
+}
+/* opciones: "id", "texto", ..., NULL (con id "" no sale) */
 GtkWidget *ui_combo(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, const char *def, gboolean apply, ...) {
   GtkWidget *c = gtk_combo_box_text_new();
   va_list ap;
   va_start(ap, apply);
-  const char *id;
-  while ((id = va_arg(ap, const char *))) gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c), id, va_arg(ap, const char *));
+  const char *id, *text;
+  while ((id = va_arg(ap, const char *))) {
+    text = va_arg(ap, const char *);
+    if (*id) gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c), id, text);
+  }
   va_end(ap);
   char *cur = cfg_str(g, k, def);
-  if (!gtk_combo_box_set_active_id(GTK_COMBO_BOX(c), cur)) { /* valor propio: mostrarlo igual */
-    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c), cur, cur);
-    gtk_combo_box_set_active_id(GTK_COMBO_BOX(c), cur);
-  }
+  combo_show(c, cur);
   g_free(cur);
   g_signal_connect(c, "changed", G_CALLBACK(on_combo), cfg_key(g, k, apply));
   ui_row(box, title, sub, c);
@@ -162,7 +183,7 @@ GtkWidget *ui_theme_combo(GtkWidget *box, const char *title, const char *g, cons
   g_list_free_full(names, g_free);
   g_hash_table_unref(seen);
   char *v = cfg_str(g, k, def);
-  if (!gtk_combo_box_set_active_id(GTK_COMBO_BOX(c), v)) { gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c), v, v); gtk_combo_box_set_active_id(GTK_COMBO_BOX(c), v); }
+  combo_show(c, v);
   g_free(v);
   g_signal_connect(c, "changed", G_CALLBACK(on_combo), cfg_key(g, k, TRUE));
   ui_row(box, title, NULL, c);
@@ -180,13 +201,23 @@ GtkWidget *ui_button(GtkWidget *box, const char *title, const char *sub, const c
   ui_row(box, title, sub, b);
   return b;
 }
+/* igual, pero cb recibe solo data (page_refresh, run_sh...) */
+void ui_action(GtkWidget *box, const char *title, const char *sub, const char *label, GCallback cb, gpointer data) {
+  GtkWidget *b = gtk_button_new_with_label(label);
+  g_signal_connect_swapped(b, "clicked", cb, data);
+  ui_row(box, title, sub, b);
+}
+int ui_message(GtkMessageType type, GtkButtonsType buttons, const char *text, const char *sub) { /* aviso o pregunta; devuelve lo elegido */
+  GtkWidget *d = gtk_message_dialog_new(main_win ? GTK_WINDOW(main_win) : NULL, GTK_DIALOG_MODAL, type, buttons, "%s", text);
+  if (sub) gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d), "%s", sub);
+  int r = gtk_dialog_run(GTK_DIALOG(d));
+  gtk_widget_destroy(d);
+  return r;
+}
 void open_uri(GtkWidget *button, gpointer uri) {
   g_autoptr(GError) error = NULL;
   if (gtk_show_uri_on_window(GTK_WINDOW(main_win), uri, GDK_CURRENT_TIME, &error)) return;
-  GtkWidget *msg = gtk_message_dialog_new(GTK_WINDOW(main_win), GTK_DIALOG_MODAL, GTK_MESSAGE_ERROR,
-                                          GTK_BUTTONS_CLOSE, "%s", error->message);
-  gtk_dialog_run(GTK_DIALOG(msg));
-  gtk_widget_destroy(msg);
+  ui_message(GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, error->message, NULL);
 }
 GtkWidget *ui_hbox(GtkWidget *a, GtkWidget *b) {
   GtkWidget *h = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);

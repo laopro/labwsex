@@ -1,4 +1,4 @@
-/* core/util.c: rutas, leer archivos, reloj y temporizadores */
+/* core/util.c: rutas, leer y guardar archivos, reloj y temporizadores */
 #include "core/core.h"
 
 char *term_path;
@@ -43,23 +43,61 @@ char *read_file(const char *path, size_t *len) {
   if (len) *len = n;
   return s;
 }
+char *read_in(const char *dir, const char *name) {
+  char *p = path_join(dir, name), *s = read_file(p, NULL);
+  free(p);
+  return s;
+}
+char *line_of(const char *dir, const char *name) {
+  char *s = read_in(dir, name);
+  if (s) s[strcspn(s, "\r\n")] = 0;
+  return s;
+}
+/* guardar sin dejar nunca un archivo a medias: se escribe RUTA.tmp y al final toma el lugar del bueno */
+FILE *save_begin(const char *path) {
+  char t[PATH_MAX];
+  snprintf(t, sizeof t, "%s.tmp", path);
+  int fd = open(t, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
+  return fd < 0 ? NULL : fdopen(fd, "w");
+}
+bool save_end(FILE *f, const char *path, bool ok) {
+  char t[PATH_MAX];
+  snprintf(t, sizeof t, "%s.tmp", path);
+  if (!f) return false;
+  ok &= !ferror(f);
+  ok &= !fclose(f);
+  ok = ok && !rename(t, path);
+  if (!ok) unlink(t);
+  return ok;
+}
+bool save_text(const char *path, const char *text) {
+  FILE *f = save_begin(path);
+  if (f) fputs(text, f);
+  return save_end(f, path, true);
+}
+bool save_cfg(const char *name, const char *text) {
+  char *p = path_join(G.cfg, name);
+  bool ok = save_text(p, text);
+  free(p);
+  return ok;
+}
+char xml_entity(const char **s) { /* "&amp;..." -> '&' y avanza; 0 si ahi no hay una */
+  static const char *const E[][2] = {{"&amp;", "&"}, {"&lt;", "<"}, {"&gt;", ">"}, {"&quot;", "\""}, {"&apos;", "'"}, {"&#39;", "'"}, {"&nbsp;", " "}};
+  for (size_t i = 0; i < sizeof E / sizeof *E; i++)
+    if (!strncmp(*s, E[i][0], strlen(E[i][0]))) { *s += strlen(E[i][0]); return E[i][1][0]; }
+  return 0;
+}
 bool proc_running(const char *comm) {
   DIR *d = opendir("/proc");
   struct dirent *e;
   bool found = false;
-  char p[64], buf[32];
   while (d && !found && (e = readdir(d))) {
     if (e->d_name[0] < '1' || e->d_name[0] > '9') continue;
-    snprintf(p, sizeof p, "/proc/%s/comm", e->d_name);
-    int fd = open(p, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) continue;
-    ssize_t n = read(fd, buf, sizeof buf - 1);
-    close(fd);
-    if (n > 0) {
-      buf[n] = 0;
-      buf[strcspn(buf, "\n")] = 0;
-      found = !strcmp(buf, comm);
-    }
+    char p[64];
+    snprintf(p, sizeof p, "/proc/%s", e->d_name);
+    char *s = line_of(p, "comm");
+    found = s && !strcmp(s, comm);
+    free(s);
   }
   if (d) closedir(d);
   return found;

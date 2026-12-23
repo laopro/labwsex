@@ -8,9 +8,7 @@ static uint32_t parse_color(const char *s) {
 }
 static void wall_draw(Surf *f) {
   if (!f->configured || !f->w || !f->h) return;
-  char *p = path_join(G.cfg, "wallpaper"), *s = read_file(p, NULL);
-  free(p);
-  if (s) { char *e = s + strlen(s); while (e > s && (e[-1] == '\n' || e[-1] == ' ' || e[-1] == '\r')) *--e = 0; }
+  char *s = line_of(G.cfg, "wallpaper");
   int sc = f->out ? f->out->scale : 1, W = f->w * sc, H = f->h * sc;
   uint32_t *px;
   struct wl_buffer *b = NULL;

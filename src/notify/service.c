@@ -4,7 +4,7 @@
 static void read_hints(sd_bus_message *m, Note *n, int *urgency) {
   sd_bus_message_enter_container(m, 'a', "{sv}");
   while (sd_bus_message_enter_container(m, 'e', "sv") > 0) {
-    const char *k, *sig, *s;
+    const char *k, *sig;
     char t;
     sd_bus_message_read(m, "s", &k);
     sd_bus_message_peek_type(m, &t, &sig);
@@ -29,20 +29,12 @@ static void read_hints(sd_bus_message *m, Note *n, int *urgency) {
       sd_bus_message_exit_container(m);
       sd_bus_message_exit_container(m);
     } else if ((!strcmp(k, "image-path") || !strcmp(k, "image_path")) && !strcmp(sig, "s")) {
-      sd_bus_message_enter_container(m, 'v', "s");
-      sd_bus_message_read(m, "s", &s);
-      if (s && *s) { free(n->icon); n->icon = strdup(s); }
-      sd_bus_message_exit_container(m);
+      char *icon = bus_str(m, "s");
+      if (icon && *icon) { free(n->icon); n->icon = icon; } else free(icon);
     } else if (!strcmp(k, "desktop-entry") && !strcmp(sig, "s")) {
-      sd_bus_message_enter_container(m, 'v', "s");
-      sd_bus_message_read(m, "s", &s);
-      free(n->entry); n->entry = strdup(s);
-      sd_bus_message_exit_container(m);
+      free(n->entry); n->entry = bus_str(m, "s");
     } else if (!strcmp(k, "x-canonical-private-synchronous") && !strcmp(sig, "s")) {
-      sd_bus_message_enter_container(m, 'v', "s");
-      sd_bus_message_read(m, "s", &s);
-      free(n->sync); n->sync = strdup(s);
-      sd_bus_message_exit_container(m);
+      free(n->sync); n->sync = bus_str(m, "s");
     } else if (!strcmp(k, "value") && (!strcmp(sig, "i") || !strcmp(sig, "u"))) {
       int32_t v;
       sd_bus_message_enter_container(m, 'v', sig);
@@ -51,10 +43,7 @@ static void read_hints(sd_bus_message *m, Note *n, int *urgency) {
       sd_bus_message_exit_container(m);
     } else if (!strcmp(k, "urgency") && !strcmp(sig, "y")) {
       uint8_t u;
-      sd_bus_message_enter_container(m, 'v', "y");
-      sd_bus_message_read(m, "y", &u);
-      *urgency = u;
-      sd_bus_message_exit_container(m);
+      if (sd_bus_message_read(m, "v", "y", &u) > 0) *urgency = u;
     } else sd_bus_message_skip(m, "v");
     sd_bus_message_exit_container(m);
   }

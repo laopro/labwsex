@@ -36,8 +36,6 @@
     <keybind key="XF86AudioNext"><action name="Execute" command="playerctl next"/></keybind>
     <keybind key="XF86AudioPrev"><action name="Execute" command="playerctl previous"/></keybind>
     <keybind key="W-v"><action name="Execute" command="@CFG@/bin/labwc-msg clip"/></keybind>
-    <keybind key="W-period"><action name="Execute" command="@CFG@/bin/labwc-msg emoji"/></keybind>
-    <keybind key="W-semicolon"><action name="Execute" command="@CFG@/bin/labwc-msg emoji"/></keybind>
     <!-- Win+Espacio cambia el idioma del teclado (xkb); esto solo avisa a la barra -->
     <keybind key="W-space"><action name="Execute" command="@CFG@/bin/labwc-msg layout"/></keybind>
     <keybind key="W-d"><action name="Execute" command="@CFG@/bin/labwc-msg showdesk"/></keybind>

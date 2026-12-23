@@ -10,15 +10,11 @@ bool status_drag_gap(int kind) { return status_drag.kind == kind && status_drag.
 void status_order_load(void) {
   if (status_order_read) return;
   status_order_read = true;
-  char *p = path_join(G.cfg, "status-order"), *t = read_file(p, NULL);
-  free(p);
+  char *t = read_in(G.cfg, "status-order"), *rest = t, *l;
   int o[NSTAT], n = 0;
-  for (char *l = t, *e; l && *l && n < NSTAT; l = e) {
-    e = l + strcspn(l, "\n");
-    if (*e) *e++ = 0;
+  while (n < NSTAT && (l = strsep(&rest, "\n")))
     for (int k = 0; k < K_NKIND; k++)
       if (STATUS_NAME[k] && !strcmp(l, STATUS_NAME[k])) { bool dup = false; for (int j = 0; j < n; j++) dup |= o[j] == k; if (!dup) o[n++] = k; }
-  }
   free(t);
   if (n < 5) return; /* un archivo raro: el orden de fabrica */
   int m = 0, full[NSTAT]; /* los que falten (archivo de antes de los medidores) van a la izquierda, en su orden de fabrica */
@@ -28,8 +24,9 @@ void status_order_load(void) {
 }
 void status_order_save(void) {
   char *p = path_join(G.cfg, "status-order");
-  FILE *f = fopen(p, "we");
-  if (f) { for (int i = 0; i < NSTAT; i++) fprintf(f, "%s\n", STATUS_NAME[status_order[i]]); fclose(f); }
+  FILE *f = save_begin(p);
+  for (int i = 0; f && i < NSTAT; i++) fprintf(f, "%s\n", STATUS_NAME[status_order[i]]);
+  save_end(f, p, true);
   free(p);
 }
 void status_order_move(int kind, int to) { /* kind pasa al lugar de "to" */

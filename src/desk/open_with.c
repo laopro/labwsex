@@ -46,8 +46,7 @@ static void openwith_from(const char *file, const char *sec, const char *mime) {
   free(s);
 }
 void openwith_find(const char *mime) {
-  const char *ch = getenv("XDG_CONFIG_HOME");
-  char *cfg = ch && *ch ? strdup(ch) : path_join(G.home, ".config"), *ma = path_join(cfg, "mimeapps.list");
+  char *cfg = xdg_dir("XDG_CONFIG_HOME", ".config"), *ma = path_join(cfg, "mimeapps.list");
   openwith_from(ma, "[Default Applications]", mime);
   openwith_from(ma, "[Added Associations]", mime);
   free(ma); free(cfg);
@@ -61,21 +60,7 @@ void openwith_find(const char *mime) {
 }
 void openwith_run(int i) {
   if (i < 0 || i >= openwith_n || !openwith_path) return;
-  /* %f %F %u %U -> "$1"; los demas codigos se quitan */
-  char *cmd = malloc(strlen(openwith[i].exec) * 2 + 32 + sizeof TERM_SH), *d = cmd;
-  bool put = false;
-  if (openwith[i].term) d += sprintf(d, TERM_SH);
-  for (const char *o = openwith[i].exec; *o; o++) {
-    if (*o == '%' && o[1]) {
-      o++;
-      if (*o == '%') *d++ = '%';
-      else if (strchr("fFuU", *o)) { d += sprintf(d, "\"$1\""); put = true; }
-      continue;
-    }
-    *d++ = *o;
-  }
-  if (!put) d += sprintf(d, " \"$1\"");
-  *d = 0;
+  char *cmd = exec_file_line(openwith[i].exec, openwith[i].term);
   const char *v[] = {"/bin/sh", "-c", cmd, "sh", openwith_path, NULL};
   spawn(v, -1);
   free(cmd);

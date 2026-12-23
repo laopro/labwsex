@@ -129,7 +129,6 @@ void status_menu(Surf *bar, int kind, int idx, int x, int w);
 /* bar/battery.c */
 extern char bat_text[32], bat_icon[2][48], bat_pct_text[8];
 extern bool bat_low, have_bat;
-char *first_line(const char *path);
 
 /* bar/network.c */
 extern char net_text[32], net_icon[2][48];

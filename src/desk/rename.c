@@ -18,18 +18,9 @@ static void box_paint(Surf *f, Ctx *c) {
   if (a == b) fill(c, x + cx, 3, 1, lh - 4, 0xff000000);
   #undef W
 }
-static struct wl_buffer *clear_buf(void) { /* 1x1 transparente estirado: atrapa clics fuera sin gastar memoria */
-  int fd = memfd_create("desk", MFD_CLOEXEC);
-  if (fd < 0 || ftruncate(fd, 4) < 0) { if (fd >= 0) close(fd); return NULL; }
-  struct wl_shm_pool *p = wl_shm_create_pool(G.shm, fd, 4);
-  struct wl_buffer *b = wl_shm_pool_create_buffer(p, 0, 1, 1, 4, WL_SHM_FORMAT_ARGB8888);
-  wl_shm_pool_destroy(p);
-  close(fd);
-  return b;
-}
-static struct wl_buffer *clear;
+static struct wl_buffer *clear; /* 1x1 transparente estirado: atrapa clics fuera sin gastar memoria */
 static void catcher_conf(Surf *f) {
-  if (!rename_st.vp || !(clear || (clear = clear_buf()))) return;
+  if (!rename_st.vp || !(clear || (clear = shm_buffer(1, 1, 4, WL_SHM_FORMAT_ARGB8888, NULL)))) return;
   wp_viewport_set_destination(rename_st.vp, f->w, f->h);
   wl_surface_attach(f->s, clear, 0, 0);
   wl_surface_damage_buffer(f->s, 0, 0, 1, 1);
@@ -73,22 +64,16 @@ static bool rename_entry(const char *path, const char *name) {
   char *s = read_file(path, NULL);
   struct stat st;
   if (!s || stat(path, &st) < 0) { free(s); return false; }
-  char *tmp = malloc(strlen(path) + 8);
-  sprintf(tmp, "%s.tmp~", path);
-  FILE *f = fopen(tmp, "we");
-  bool in = false, ok = f != NULL;
-  for (char *p = s; f && *p;) {
-    char *e = p + strcspn(p, "\n");
-    int len = e - p;
-    if (*p == '[') in = !strncmp(p, "[Desktop Entry]", 15);
-    if (in && !strncmp(p, "Name=", 5)) fprintf(f, "Name=%s\n", name);
-    else if (!(in && !strncmp(p, "Name[", 5))) fprintf(f, "%.*s\n", len, p);
-    p = *e ? e + 1 : e;
+  FILE *f = save_begin(path);
+  bool in = false;
+  char *rest = s, *l;
+  while (f && (l = strsep(&rest, "\n"))) {
+    if (*l == '[') in = !strncmp(l, "[Desktop Entry]", 15);
+    if (in && !strncmp(l, "Name=", 5)) fprintf(f, "Name=%s\n", name);
+    else if (!(in && !strncmp(l, "Name[", 5)) && (rest || *l)) fprintf(f, "%s\n", l);
   }
-  if (f) { ok = !fclose(f) && ok; chmod(tmp, st.st_mode & 07777); }
-  ok = ok && !rename(tmp, path);
-  if (!ok) unlink(tmp);
-  free(tmp); free(s);
+  bool ok = save_end(f, path, f && !fchmod(fileno(f), st.st_mode & 07777));
+  free(s);
   return ok;
 }
 void rename_commit(void) {

@@ -48,12 +48,8 @@ static void on_hibernate(GtkComboBox *c, gpointer u) {
 static void power_page(GtkWidget *b) {
   gboolean hib = logind_yes("CanHibernate");
   ui_section(b, "Power button");
-  if (hib)
-    ui_combo(b, "When I press the power button", NULL, "power", "button", "menu", FALSE, "menu", "Ask me", "suspend", "Sleep",
-          "hibernate", "Hibernate", "poweroff", "Shut down", "lock", "Lock", "nothing", "Do nothing", NULL);
-  else
-    ui_combo(b, "When I press the power button", NULL, "power", "button", "menu", FALSE, "menu", "Ask me", "suspend", "Sleep",
-          "poweroff", "Shut down", "lock", "Lock", "nothing", "Do nothing", NULL);
+  ui_combo(b, "When I press the power button", NULL, "power", "button", "menu", FALSE, "menu", "Ask me", "suspend", "Sleep",
+           hib ? "hibernate" : "", "Hibernate", "poweroff", "Shut down", "lock", "Lock", "nothing", "Do nothing", NULL);
   if (has_battery()) {
     ui_section(b, "Battery");
     ui_combo(b, "Battery saver", "Lower brightness and power use until you plug in", "battery", "saver", "20", FALSE, "0", "Off", "10", "At 10%",
@@ -61,12 +57,8 @@ static void power_page(GtkWidget *b) {
     ui_combo(b, "Low battery warning", NULL, "battery", "low", "15", FALSE, "0", "Off", "10", "At 10%", "15", "At 15%", "20", "At 20%", "25", "At 25%",
           "30", "At 30%", NULL);
     ui_combo(b, "Critical battery level", NULL, "battery", "critical", "5", FALSE, "0", "Off", "3", "3%", "5", "5%", "7", "7%", "10", "10%", NULL);
-    if (hib)
-      ui_combo(b, "At critical level", "One minute after the warning, if it's still unplugged", "battery", "critical_action", "suspend", FALSE, "suspend",
-            "Sleep", "hibernate", "Hibernate", "poweroff", "Shut down", "none", "Only warn", NULL);
-    else
-      ui_combo(b, "At critical level", "One minute after the warning, if it's still unplugged", "battery", "critical_action", "suspend", FALSE, "suspend",
-            "Sleep", "poweroff", "Shut down", "none", "Only warn", NULL);
+    ui_combo(b, "At critical level", "One minute after the warning, if it's still unplugged", "battery", "critical_action", "suspend", FALSE, "suspend",
+             "Sleep", hib ? "hibernate" : "", "Hibernate", "poweroff", "Shut down", "none", "Only warn", NULL);
   }
   ui_section(b, "Hibernate");
   if (!hib) {
@@ -79,7 +71,7 @@ static void power_page(GtkWidget *b) {
   const char *opt[][2] = {{"0", "Never"}, {"30", "30 minutes"}, {"60", "1 hour"}, {"120", "2 hours"}, {"180", "3 hours"}, {"360", "6 hours"}};
   for (guint i = 0; i < G_N_ELEMENTS(opt); i++) gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c), opt[i][0], opt[i][1]);
   char *cur = g_strdup_printf("%d", cfg_int("power", "hibernate_after", 0));
-  if (!gtk_combo_box_set_active_id(GTK_COMBO_BOX(c), cur)) { gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c), cur, cur); gtk_combo_box_set_active_id(GTK_COMBO_BOX(c), cur); }
+  combo_show(c, cur);
   g_free(cur);
   g_signal_connect(c, "changed", G_CALLBACK(on_hibernate), NULL);
   ui_row(b, "Hibernate after sleeping for", "Saves everything to disk and turns off, so a sleeping laptop doesn't run out of battery", c);

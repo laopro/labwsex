@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as tmp:
             time.sleep(.5)
             assert child() == [pid], f'{what}: the shell died'
             assert cpu(pid)-used < .25, f'{what}: the shell is stuck'
-        menus = ['pane tray','pane cal','pane notif','pane vol','pane net','pane bat','pane lang','pane proj','menu','clip','emoji','shutdown']
+        menus = ['pane tray','pane cal','pane notif','pane vol','pane net','pane bat','pane lang','pane proj','menu','clip','shutdown']
         for menu in menus:
             for how in ('outside','toggle','close'):
                 for _ in range(4):
@@ -94,10 +94,10 @@ with tempfile.TemporaryDirectory() as tmp:
                 time.sleep(.15)
             send('close')
             healthy(menu+' without a monitor')
-        send('emoji')                            # and it still opens afterwards
+        send('clip')                             # and it still opens afterwards
         time.sleep(.3)
         click(960, 540)
-        healthy('emoji after the monitor came back')
+        healthy('clipboard after the monitor came back')
         print('Menus open, close and dismiss safely')
     finally:
         for p in (mouse, shell, labwc):

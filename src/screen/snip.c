@@ -137,19 +137,15 @@ static int close_menus(sd_event_source *s, uint64_t t, void *u) {
   return 0;
 }
 /* ---------- iconos de la barrita (dibujados aqui, trazo blanco como los de Windows) ---------- */
-static void dot(Ctx *c, int x, int y, int t, uint32_t col) { fill(c, x, y, t, t, col); }
 static void line(Ctx *c, int x0, int y0, int x1, int y1, int t, uint32_t col) {
   int dx = abs(x1 - x0), dy = -abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy;
   for (;;) {
-    dot(c, x0, y0, t, col);
+    fill(c, x0, y0, t, t, col);
     if (x0 == x1 && y0 == y1) break;
     int e2 = 2 * e;
     if (e2 >= dy) { e += dy; x0 += sx; }
     if (e2 <= dx) { e += dx; y0 += sy; }
   }
-}
-static void box(Ctx *c, int x, int y, int w, int h, uint32_t col) {
-  fill(c, x, y, w, 1, col); fill(c, x, y + h - 1, w, 1, col); fill(c, x, y, 1, h, col); fill(c, x + w - 1, y, 1, h, col);
 }
 static void glyph(Ctx *c, int k, int x, int y) { /* 20x20 */
   uint32_t w = C_WHITE;
@@ -158,8 +154,8 @@ static void glyph(Ctx *c, int k, int x, int y) { /* 20x20 */
     for (int i = 0; i < 18; i += 3) { fill(c, x + 1 + i, y + 4, 2, 1, w); fill(c, x + 1 + i, y + 15, 2, 1, w); }
     for (int i = 0; i < 12; i += 3) { fill(c, x + 1, y + 4 + i, 1, 2, w); fill(c, x + 18, y + 4 + i, 1, 2, w); }
     break;
-  case M_WIN: box(c, x + 1, y + 3, 18, 14, w); fill(c, x + 1, y + 3, 18, 3, w); break; /* ventana con barra de titulo */
-  case M_FULL: box(c, x + 1, y + 2, 18, 13, w); fill(c, x + 9, y + 15, 2, 3, w); fill(c, x + 5, y + 18, 10, 1, w); break; /* monitor */
+  case M_WIN: frame(c, x + 1, y + 3, 18, 14, w); fill(c, x + 1, y + 3, 18, 3, w); break; /* ventana con barra de titulo */
+  case M_FULL: frame(c, x + 1, y + 2, 18, 13, w); fill(c, x + 9, y + 15, 2, 3, w); fill(c, x + 5, y + 18, 10, 1, w); break; /* monitor */
   case M_CLOSE: line(c, x + 4, y + 4, x + 15, y + 15, 1, w); line(c, x + 15, y + 4, x + 4, y + 15, 1, w); break;
   }
 }
@@ -173,7 +169,7 @@ static int tb_hit(Surf *f, int x, int y) {
 static void toolbar(Ctx *c, Surf *f) {
   int tx = (f->w - TB_W) / 2;
   fill(c, tx, TB_Y, TB_W, TB_H, C_BG);
-  box(c, tx, TB_Y, TB_W, TB_H, C_BORDER);
+  frame(c, tx, TB_Y, TB_W, TB_H, C_BORDER);
   for (int i = 0; i <= M_CLOSE; i++) {
     int bx = tx + btn_x(i);
     if (i == mode && i < M_FULL) fill(c, bx + 1, TB_Y + 1, BTN - 2, TB_H - 2, C_HOVER);
@@ -212,7 +208,7 @@ static void paint(Surf *f, Ctx *c) {
     int x = (r->x - r->tx) * f->w / s->w, y = (r->y - r->ty) * f->h / s->h, w = (r->w + 2 * r->tx) * f->w / s->w, h = (r->h + r->ty + r->tx) * f->h / s->h;
     int x0 = MAX(0, x), y0 = MAX(0, y), x1 = MIN(f->w, x + w), y1 = MIN(f->h, y + h);
     dim_outside(c, f, x0, y0, x1 - x0, y1 - y0, dim);
-    box(c, x0, y0, x1 - x0, y1 - y0, C_ACCENT_HI);
+    frame(c, x0, y0, x1 - x0, y1 - y0, C_ACCENT_HI);
   } else fill(c, 0, 0, f->w, f->h, dim);
   if (!P.drag) toolbar(c, f);
 }

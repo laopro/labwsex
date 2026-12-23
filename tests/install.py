@@ -61,8 +61,8 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     # Update Alt+Tab in a locally customized rc.xml without replacing its other settings.
     rc = root/"rc.xml"
     text = rc.read_text().replace('preview="no" outlines="no"', 'preview="yes" outlines="yes"')
-    text = "".join(line for line in text.splitlines(True) if 'key="W-period"' not in line)  # an rc.xml from before the emoji panel
-    text = text.replace('labwc-msg emoji', 'my-own-command')  # the user already uses Win+;
+    text = text.replace('</keyboard>', '  <keybind key="W-period"><action name="Execute" command="/x/bin/labwc-msg emoji"/></keybind>\n'
+                        '  <keybind key="W-semicolon"><action name="Execute" command="my-own-command"/></keybind>\n</keyboard>')  # the emoji panel is gone
     text = text.replace('labwc-msg up"', 'panel up"').replace("/bin/panel", "/panel").replace('key="XF86Launch8"', 'key="W-C-A-Up"')  # before the bar did it
     text = "".join(line for line in text.splitlines(True) if "labwsex bar" not in line and "XF86Launch7" not in line)
     text = "".join(line for line in text.splitlines(True) if "close-window" not in line).replace('key="XF86Launch6"', 'key="A-q" overrideInhibition="yes"')  # Alt+F4 moved by the user, from before the bar did it
@@ -76,7 +76,7 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     updated_rc = rc.read_text()
     assert 'preview="no" outlines="no"' in updated_rc
     assert '<theme>personal-theme</theme>' in updated_rc
-    assert updated_rc.count('key="W-period"') == 1 and updated_rc.count('labwc-msg emoji') == 1
+    assert 'W-period' not in updated_rc and 'emoji' not in updated_rc
     assert updated_rc.count('key="W-semicolon"') == 1 and 'my-own-command' in updated_rc
     ElementTree.fromstring(updated_rc)
     assert 'labwc-msg up"' in updated_rc and "/panel" not in updated_rc and "W-C-A-Up" not in updated_rc

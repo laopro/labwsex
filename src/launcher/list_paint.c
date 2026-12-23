@@ -1,4 +1,4 @@
-/* launcher/list_paint.c: dibujo del lanzador: Win+V y lista de energia; reparte a Inicio, busqueda y emojis */
+/* launcher/list_paint.c: dibujo del lanzador: Win+V y lista de energia; reparte a Inicio y busqueda */
 #include "launcher/launcher.h"
 
 void app_icon(Ctx *c, const char *name, int x, int y, int px) {
@@ -87,7 +87,6 @@ void list_paint(Surf *f, Ctx *c) {
   if (L.mode == L_SHUTDOWN) { shutdown_paint(c); return; }
   if (L.mode == L_APPS) { start_paint(f, c); return; }
   if (L.mode == L_CLIP) { clip_paint(f, c); return; }
-  if (L.mode == L_EMOJI) { emoji_paint(f, c, L.q); return; }
   fill(c, 0, 0, f->w, f->h, C_BG);
   frame(c, 0, 0, f->w, f->h, C_BORDER);
   int rh = launcher_row_h(); /* boton de energia: todos los renglones caben */

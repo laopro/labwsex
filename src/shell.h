@@ -211,7 +211,7 @@ typedef struct MItem {
 typedef void (*MenuFn)(int id, void *data);
 typedef struct { void *key; const char *title, *app_id, *icon; bool min; } PvItem;
 enum { PANE_BAT = 1, PANE_NET, PANE_BT, PANE_VOL, PANE_NOTIF, PANE_CAL, PANE_PROJ, PANE_LANG };
-enum { L_APPS = 1, L_POWER, L_SHUTDOWN, L_CLIP, L_EMOJI }; /* que muestra el lanzador */
+enum { L_APPS = 1, L_POWER, L_SHUTDOWN, L_CLIP }; /* que muestra el lanzador */
 typedef struct { uint32_t id; const char *app, *summary, *body, *icon, *entry; } NoteView;
 enum { U_MOVE = 1, U_COPY, U_TRASH };
 typedef struct UndoOp UndoOp;
@@ -310,6 +310,10 @@ void win_close_key(void);
 void show_desktop(void);
 bool bar_win_active(void);
 
+/* core/bus.c */
+char *bus_str(sd_bus_message *m, const char *sig);
+int bus_int(sd_bus_message *m, const char *sig);
+
 /* core/commands.c */
 void shell_command(const char *what); /* lo mismo que "labwc-msg ..." */
 bool popups_close(void);               /* cierra recortador, panel, Inicio y menus; true si habia algo abierto */
@@ -353,10 +357,18 @@ void surf_dirty(Surf *f);
 void surf_dirty_rect(Surf *f, int x, int y, int w, int h); /* solo ese pedazo cambio: se redibuja y se manda solo eso */
 void bar_dirty_all(void);
 void surf_lock(Surf *f, Output *o, struct ext_session_lock_v1 *lk);
+struct wl_buffer *shm_buffer(int w, int h, int stride, uint32_t fmt, void **data); /* data: para dibujar; al acabar, munmap de stride * h */
 
 /* core/util.c */
 bool proc_running(const char *comm);
+char xml_entity(const char **s);
 char *read_file(const char *path, size_t *len);
+char *read_in(const char *dir, const char *name);
+char *line_of(const char *dir, const char *name); /* solo la primera linea */
+FILE *save_begin(const char *path);               /* escribir aqui y terminar con save_end: nunca queda a medias */
+bool save_end(FILE *f, const char *path, bool ok);
+bool save_text(const char *path, const char *text);
+bool save_cfg(const char *name, const char *text); /* ~/.config/labwc/NAME */
 char *path_join(const char *a, const char *b);
 char *data_dirs(bool home); /* carpetas de datos separadas por ":" (home: primero la del usuario) */
 char *xdg_dir(const char *var, const char *def); /* carpeta XDG o la de siempre dentro de HOME */
@@ -410,14 +422,11 @@ void text_px_reset(void);
 char *desktop_lookup(const char *app_id, const char *key);
 bool dentry_read(const char *path, const char *lang, const char *lang2, DEntry *e); /* .desktop -> campos (nombre traducido) */
 void dentry_free(DEntry *e);
-
-/* draw/emoji_font.c */
-void emoji_draw(Ctx *c, int px, int x, int y, int w, int h, uint32_t argb, const char *s);
-void emoji_font_reset(void);
+char *exec_line(const char *exec, bool term);      /* Exec= lista para sh (term: dentro de la terminal) */
+char *exec_file_line(const char *exec, bool term); /* igual, con el archivo en "$1" */
 
 /* draw/fonts.c */
 void fonts_reset(void);
-void fonts_shrink(void); /* fuera las de respaldo que ya no se usan */
 
 /* draw/icon_theme.c */
 void draw_icon(Ctx *c, const char *name, int x, int y, int px);
@@ -429,7 +438,6 @@ pixman_image_t *icon_from_argb(int w, int h, const uint8_t *data, bool big_endia
 pixman_image_t *icon_load_file(const char *path, int px);
 pixman_image_t *logo_get(const char *name, int px, int maxw);
 bool image_cover(const char *path, pixman_image_t *dst);
-void icon_stroke(Ctx *c, const char *body, int x, int y, int px, uint32_t argb);
 pixman_image_t *icon_from_memory(const uint8_t *buf, size_t len, int px);
 
 /* draw/rects.c */
@@ -451,18 +459,6 @@ pixman_image_t *thumb_create(const char *path, int px); /* el llamador libera la
 /* launcher/clips.c */
 int clip_worker(const char *kind, const char *id, int px);
 
-/* launcher/emoji.c */
-int emoji_w(void);
-int emoji_h(void);
-void emoji_open(void);
-void emoji_free(void);
-void emoji_paint(Surf *f, Ctx *c, const char *q);
-void emoji_key(Surf *f, uint32_t sym, const char *utf8, char *q, size_t cap);
-void emoji_motion(Surf *f, int x, int y);
-void emoji_leave(Surf *f);
-void emoji_release(void);
-void emoji_press(Surf *f, int x, int y, char *q);
-void emoji_scroll(Surf *f, int x, int y, int rows);
 
 /* launcher/launcher.c */
 void launcher_toggle(int mode, bool win_key);
@@ -551,6 +547,10 @@ void idle_reload(void);
 /* system/labwc_actions.c */
 bool unfocus_windows(void);
 bool labwc_do(int action);
+
+/* system/logind.c */
+long backlight_get(char *dev, size_t n, long *max);
+void backlight_set(const char *dev, long v);
 
 /* system/mount.c */
 void mount_init(void);

@@ -37,7 +37,7 @@ Un `.c` nuevo se compila solo con crearlo en su carpeta. Las cabeceras comunes d
 TRUE corre `apply`: solo si cambia algo de labwc o GTK, y entonces se lee en `config/labwc/apply`.
 
 **Orden o atajo.** Una linea en `COMMANDS` (`core/commands.c`); el atajo en `config/labwc/rc.xml` con `labwc-msg ORDEN`. Para quien ya tiene
-su `rc.xml`, `merge_rc` en `system/deploy.py` agrega lo nuevo.
+su `rc.xml`, `merge_rc` en `system/deploy.py` agrega lo nuevo y quita lo retirado.
 
 **Panel de la barra.** `PANE_X` en `shell.h`, `pane/x.c` con `x_rows()` (llama `row_add`) y `x_act()`, una linea en `PANES` de `pane/pane.c` y
 otra en `PANES` de `bar/bar.c` (boton y nombre).
@@ -52,6 +52,9 @@ mandar a la cajita ^, una linea en `HIDEABLE` de `bar/status.c`.
 
 **Correr un programa.** `spawn` si no importa la salida, `capture` para leerla y `wait_child` para saber cuando termino. La barra nunca espera
 a un programa: `run_out` es solo para procesos aparte. Una propiedad de D-Bus se cambia con `bus_set`, que tampoco espera.
+
+**Archivos y D-Bus.** `read_in(G.cfg, "x")` y `line_of` leen; `save_cfg`, `save_text` o `save_begin`/`save_end` guardan sin dejar nada a medias. Lineas: `strsep`.
+`bus_str`/`bus_int` leen una variante, `exec_line` limpia un `Exec=`, `shm_buffer` crea un buffer. En Settings: `ui_message`, `ui_action`, `ui_entry`, `combo_show`.
 
 **Ventana propia.** `surf_init`, llenar `paint`/`press`/`motion`, y `surf_flyout` (pegada a la barra: paneles, cajita ^), `surf_layer` o `surf_popup`. `paint` recibe coordenadas logicas; `Ctx`
 aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
@@ -111,6 +114,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `windows.c`: lista de ventanas abiertas (foreign-toplevel): eventos, activar, minimizar, menu del boton, mostrar escritorio, Win+Arriba, Alt+Tab
 
 **src/core/**
+- `bus.c`: leer valores de D-Bus
 - `commands.c`: ordenes de fuera: "labwc-msg ORDEN" (atajos de rc.xml, menu.xml, apply, Thunar) llega por $XDG_RUNTIME_DIR/labwc-shell.fifo
 - `conf.c`: leer y cambiar ~/.config/labwc/settings.ini. Los ajustes estan en core/settings.def
 - `dnd_in.c`: recibir arrastres de archivos de otras apps y repartirlos a la barra o al escritorio
@@ -121,7 +125,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `process.c`: abrir programas (spawn*), leer su salida (capture sin esperar, run_out esperando) y saber cuando acaban
 - `registry.c`: protocolos de Wayland disponibles y pantallas que entran y salen
 - `surface.c`: superficies: buffers, repintar solo lo que cambio, capas, popups y tamanos
-- `util.c`: rutas, leer archivos, reloj y temporizadores
+- `util.c`: rutas, leer y guardar archivos, reloj y temporizadores
 - `watch_files.c`: vigilar settings.ini, el fondo y las apps predeterminadas (inotify)
 
 **src/desk/**
@@ -146,7 +150,6 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 **src/draw/**
 - `big_text.c`: letra de cualquier tamano (reloj de la pantalla de bloqueo)
 - `desktop_entry.c`: leer archivos .desktop y buscar el de una app
-- `emoji_font.c`: dibujar emojis a color
 - `fonts.c`: elegir y cachear fuentes sin mantener fontconfig en memoria
 - `icon_theme.c`: buscar iconos en el tema (icon_get) y su cache
 - `images.c`: cargar SVG, PNG y JPG escalados; logo de Inicio
@@ -159,10 +162,9 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `app_usage.c`: cuantas veces se abre cada app, y paginas de Settings que salen al buscar
 - `apps.c`: lista de apps instaladas, buscarlas y abrirlas
 - `clips.c`: historial del portapapeles (Win+V): leerlo, miniaturas, usar, borrar y fijar
-- `emoji.c`: panel de emojis (Win+.)
-- `launcher.c`: ventana del lanzador (Inicio, energia, Win+V, emojis): abrir, cerrar, tamano y teclado
+- `launcher.c`: ventana del lanzador (Inicio, energia, Win+V): abrir, cerrar, tamano y teclado
 - `list_input.c`: raton del lanzador
-- `list_paint.c`: dibujo del lanzador: Win+V y lista de energia; reparte a Inicio, busqueda y emojis
+- `list_paint.c`: dibujo del lanzador: Win+V y lista de energia; reparte a Inicio y busqueda
 - `search.c`: busqueda de Inicio: resultados por secciones, dibujo y teclado
 - `shutdown.c`: cuadro "Apagar" de Alt+F4
 - `start.c`: menu Inicio: lista por letras, mosaicos anclados y menu chico
@@ -236,6 +238,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `idle.c`: inactividad: oscurecer, apagar pantallas, bloquear y suspender
 - `inhibit.c`: no bloquear mientras algo se reproduce (ScreenSaver, portal, MPRIS)
 - `labwc_actions.c`: pedirle a labwc lo que solo hace desde un atajo (quitar foco, maximizar, siempre encima, cerrar)
+- `logind.c`: pedirle cosas a systemd-logind: brillo e impedir que suspenda o apague
 - `mount.c`: montar memorias USB solo (UDisks2) y su menu
 - `night_light.c`: luz nocturna
 - `one_shot.c`: buffer de imagen que se usa una vez y se suelta

@@ -17,29 +17,11 @@ static int prof_index(void) { /* -1 sin power-profiles-daemon */
   return k;
 }
 static void brightness_row(bool icon) {
-  DIR *d;
-  struct dirent *e;
-  if (!P.bl[0]) {
-    d = opendir("/sys/class/backlight");
-    while (d && (e = readdir(d))) {
-      if (e->d_name[0] == '.') continue;
-      char dir[300];
-      snprintf(dir, sizeof dir, "/sys/class/backlight/%s", e->d_name);
-      char *m = line_of(dir, "max_brightness");
-      if (m && atol(m) > 0) { snprintf(P.bl, sizeof P.bl, "%s", e->d_name); P.bl_max = atol(m); }
-      free(m);
-      if (P.bl[0]) break;
-    }
-    if (d) closedir(d);
-  }
-  if (!P.bl[0]) return;
-  char dir[300];
-  snprintf(dir, sizeof dir, "/sys/class/backlight/%s", P.bl);
-  char *c = line_of(dir, "brightness");
+  long cur = backlight_get(P.bl, sizeof P.bl, &P.bl_max);
+  if (cur < 0) return;
   Row *r = row_add(R_SLIDER, 1, NULL, NULL);
-  r->val = c ? (int)((atol(c) * 100 + P.bl_max / 2) / P.bl_max) : 50;
+  r->val = (int)((cur * 100 + P.bl_max / 2) / P.bl_max);
   if (icon) snprintf(r->icon, sizeof r->icon, "display-brightness-symbolic");
-  free(c);
 }
 /* como Windows 10: porcentaje, tiempo que queda, modo de energia con paradas y brillo */
 void battery_rows(void) {
@@ -93,9 +75,7 @@ void battery_rows(void) {
 }
 void set_brightness(int pct) {
   if (!P.bl[0] || P.bl_max <= 0) return;
-  long v = MAX(1, P.bl_max * pct / 100);
-  sd_bus_call_method_async(G.sys, NULL, "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
-                           "org.freedesktop.login1.Session", "SetBrightness", NULL, NULL, "ssu", "backlight", P.bl, (uint32_t)v);
+  backlight_set(P.bl, MAX(1, P.bl_max * pct / 100));
 }
 static int profile_set(sd_bus_message *m, void *u, sd_bus_error *e) { if (P.open && P.kind == PANE_BAT) pane_rebuild(); return 0; }
 void battery_act(Row *r, int part) {

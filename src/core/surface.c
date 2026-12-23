@@ -13,20 +13,26 @@ void buf_free(Buf *b) {
   if (b->data) munmap(b->data, b->size);
   memset(b, 0, sizeof *b);
 }
+struct wl_buffer *shm_buffer(int w, int h, int stride, uint32_t fmt, void **data) {
+  size_t size = (size_t)stride * h;
+  int fd = memfd_create("labwc-shell", MFD_CLOEXEC);
+  struct wl_buffer *b = NULL;
+  void *m = NULL;
+  if (fd >= 0 && !ftruncate(fd, size) && (!data || (m = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)) != MAP_FAILED)) {
+    struct wl_shm_pool *pool = wl_shm_create_pool(G.shm, fd, size);
+    b = wl_shm_pool_create_buffer(pool, 0, w, h, stride, fmt);
+    wl_shm_pool_destroy(pool);
+    if (data) *data = m;
+  }
+  if (fd >= 0) close(fd);
+  return b;
+}
 static bool buf_alloc(Buf *b, int w, int h, bool half) {
   buf_free(b);
   int stride = half ? (w * 2 + 3) & ~3 : w * 4;
-  size_t size = (size_t)stride * h;
-  int fd = memfd_create("labwc-shell", MFD_CLOEXEC);
-  if (fd < 0 || ftruncate(fd, size) < 0) { if (fd >= 0) close(fd); return false; }
-  b->data = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-  if (b->data == MAP_FAILED) { b->data = NULL; close(fd); return false; }
-  struct wl_shm_pool *pool = wl_shm_create_pool(G.shm, fd, size);
-  b->b = wl_shm_pool_create_buffer(pool, 0, w, h, stride, half ? WL_SHM_FORMAT_RGB565 : WL_SHM_FORMAT_ARGB8888);
-  wl_shm_pool_destroy(pool);
-  close(fd);
+  if (!(b->b = shm_buffer(w, h, stride, half ? WL_SHM_FORMAT_RGB565 : WL_SHM_FORMAT_ARGB8888, &b->data))) return false;
   wl_buffer_add_listener(b->b, &BUF_EV, b);
-  b->size = size; b->w = w; b->h = h; b->stride = stride;
+  b->size = (size_t)stride * h; b->w = w; b->h = h; b->stride = stride;
   b->img = pixman_image_create_bits_no_clear(half ? PIXMAN_r5g6b5 : PIXMAN_a8r8g8b8, w, h, b->data, stride);
   if (half) pixman_image_set_dither(b->img, PIXMAN_DITHER_ORDERED_BLUE_NOISE_64);
   return true;

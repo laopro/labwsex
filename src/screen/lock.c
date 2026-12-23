@@ -51,12 +51,6 @@ static void dirty_all(void) {
 bool lock_active(void) { return K.active; }
 
 /* ---------- fondo: el de Settings > Lock screen (o el del escritorio), oscurecido ---------- */
-static char *first_line(const char *file) {
-  char *p = path_join(G.cfg, file), *s = read_file(p, NULL);
-  free(p);
-  if (s) s[strcspn(s, "\r\n")] = 0;
-  return s;
-}
 static void bg_free(LS *l) {
   if (l->bg) pixman_image_unref(l->bg);
   if (l->map) munmap(l->map, l->mapn);
@@ -68,8 +62,7 @@ static void bg_free(LS *l) {
 static char *bg_file(int W, int H) {
   char nm[48];
   snprintf(nm, sizeof nm, "lock-%dx%d", W, H);
-  char *p = cache_file(nm);
-  return p;
+  return cache_file(nm);
 }
 static bool bg_map(LS *l, int W, int H, const char *key) {
   bool half = G.rgb565;
@@ -90,24 +83,19 @@ static bool bg_map(LS *l, int W, int H, const char *key) {
   return true;
 }
 static bool bg_save(LS *l, int W, int H, const char *key) {
-  char *p = bg_file(W, H), *t = malloc(strlen(p) + 5);
-  sprintf(t, "%s.tmp", p);
-  unlink(t);
-  int fd = open(t, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-  FILE *f = fd >= 0 ? fdopen(fd, "w") : NULL;
+  char *p = bg_file(W, H);
+  FILE *f = save_begin(p);
   size_t n = (size_t)pixman_image_get_stride(l->bg) * H;
   bool ok = f && fwrite(pixman_image_get_data(l->bg), 1, n, f) == n && fwrite(key, 1, KEYN, f) == KEYN;
-  if (f) ok &= fclose(f) == 0;
-  if (ok) ok = rename(t, p) == 0;
-  if (!ok) unlink(t);
-  free(t); free(p);
+  ok = save_end(f, p, ok);
+  free(p);
   return ok;
 }
 static void make_bg(LS *l, int W, int H) {
   bg_free(l);
   bool half = G.rgb565; /* 16 bits con tramado, como el fondo del escritorio: la mitad de memoria */
-  char *bg = first_line("lockscreen");
-  if (!bg || !*bg || !strcmp(bg, "desktop")) { free(bg); bg = first_line("wallpaper"); }
+  char *bg = line_of(G.cfg, "lockscreen");
+  if (!bg || !*bg || !strcmp(bg, "desktop")) { free(bg); bg = line_of(G.cfg, "wallpaper"); }
   bool pic = bg && *bg && *bg != '#';
   char key[KEYN] = "";
   struct stat st;
@@ -226,9 +214,12 @@ static void paint_avatar(Ctx *c, int cx, int top, int d) {
   fill_round(c, cx - hd / 2, top + d * 18 / 100, hd, hd, hd / 2, 0xffe8e8e8);
   fill_round(c, cx - bw / 2, top + d * 60 / 100, bw, bh, bh / 2, 0xffe8e8e8);
 }
+static void menu_box(Ctx *c, int x, int y, int w, int h) { /* fondo oscuro con borde gris de 1 px */
+  fill(c, x, y, w, h, 0xff2b2b2b);
+  frame(c, x, y, w, h, 0xff767676);
+}
 static void paint_menu(Surf *f, Ctx *c, Geo *g) {
-  fill(c, g->mx, g->my, g->mw, g->mh, 0xff767676); /* borde gris de 1 px */
-  fill(c, g->mx + 1, g->my + 1, g->mw - 2, g->mh - 2, 0xff2b2b2b);
+  menu_box(c, g->mx, g->my, g->mw, g->mh);
   for (int i = 0; i < nrows; i++) {
     int y = g->my + TITLE_H + i * ROW_H;
     if (K.hover == H_ROW0 + i || (K.hover < H_ROW0 && K.sel == i)) fill(c, g->mx + 1, y, g->mw - 2, ROW_H, 0xff414141);
@@ -236,8 +227,7 @@ static void paint_menu(Surf *f, Ctx *c, Geo *g) {
   }
 }
 static void paint_langs(Surf *f, Ctx *c, Geo *g) {
-  fill(c, g->nx, g->ny, g->nw, g->nh, 0xff767676);
-  fill(c, g->nx + 1, g->ny + 1, g->nw - 2, g->nh - 2, 0xff2b2b2b);
+  menu_box(c, g->nx, g->ny, g->nw, g->nh);
   for (int i = 0; i < g->nl; i++) {
     const char *abbr, *name, *kb;
     layout_info(i, &abbr, &name, &kb);

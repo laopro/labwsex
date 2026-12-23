@@ -138,10 +138,7 @@ static void shot_folder(GtkButton *button, gpointer data) {
   if (r != GTK_RESPONSE_ACCEPT && r != GTK_RESPONSE_REJECT) return;
   if (r == GTK_RESPONSE_REJECT) g_clear_pointer(&dir, g_free);
   if (!g_file_set_contents(file, dir ? dir : "", -1, NULL)) {
-    GtkWidget *msg =
-        gtk_message_dialog_new(GTK_WINDOW(main_win), GTK_DIALOG_MODAL, GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "Could not save the screenshot folder.");
-    gtk_dialog_run(GTK_DIALOG(msg));
-    gtk_widget_destroy(msg);
+    ui_message(GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "Could not save the screenshot folder.", NULL);
     return;
   }
   gtk_button_set_label(button, dir ? "Change folder" : "Default folder");

@@ -1,14 +1,6 @@
 /* launcher/app_usage.c: cuantas veces se abre cada app, y paginas de Settings que salen al buscar */
 #include "launcher/launcher.h"
 
-char *counts_path(void) {
-  char *base = xdg_dir("XDG_CACHE_HOME", ".cache");
-  char *dir = path_join(base, "labwc-shell");
-  mkdir(dir, 0700);
-  char *p = path_join(dir, "launch-counts");
-  free(base); free(dir);
-  return p;
-}
 /* paginas de Settings en la busqueda del menu Inicio: {nombre, pagina, otras palabras (tambien en espanol)} */
 void load_settings(void) {
   static const char *const SET[][3] = {
@@ -47,13 +39,9 @@ void load_settings(void) {
 }
 void save_use(App *a) {
   a->uses++;
-  char *cp = counts_path(), *tmp;
-  if (asprintf(&tmp, "%s.tmp", cp) < 0) { free(cp); return; }
-  FILE *f = fopen(tmp, "we");
-  if (f) {
-    for (int i = 0; i < L.napps; i++) if (L.apps[i].uses > 0) fprintf(f, "%d %s\n", L.apps[i].uses, L.apps[i].id);
-    fclose(f);
-    rename(tmp, cp);
-  }
-  free(tmp); free(cp);
+  char *p = cache_file("launch-counts");
+  FILE *f = save_begin(p);
+  for (int i = 0; f && i < L.napps; i++) if (L.apps[i].uses > 0) fprintf(f, "%d %s\n", L.apps[i].uses, L.apps[i].id);
+  save_end(f, p, true);
+  free(p);
 }

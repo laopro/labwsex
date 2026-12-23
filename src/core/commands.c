@@ -21,7 +21,6 @@ static void c_start(const char *a) { launcher_toggle(L_APPS, false); }
 static void c_power(const char *a) { launcher_toggle(L_POWER, false); }
 static void c_shutdown(const char *a) { launcher_toggle(L_SHUTDOWN, false); }
 static void c_clip(const char *a) { launcher_toggle(L_CLIP, false); }
-static void c_emoji(const char *a) { launcher_toggle(L_EMOJI, false); }
 
 /* orden nueva = una linea aqui. args: lleva algo despues ("task 3") */
 static const struct { const char *name; void (*fn)(const char *arg); bool args; } COMMANDS[] = {
@@ -31,7 +30,6 @@ static const struct { const char *name; void (*fn)(const char *arg); bool args; 
     {"shutdown", c_shutdown},
     {"close-window", c_close_window}, /* Alt+F4 */
     {"clip", c_clip},           /* Win+V */
-    {"emoji", c_emoji},         /* Win+. */
     {"snip", c_snip},           /* Win+Shift+S */
     {"lock", c_lock},           /* Win+L */
     {"powerkey", c_power_key},  /* boton de encendido */

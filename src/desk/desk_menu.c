@@ -13,12 +13,7 @@ static char *xml_attr(const char *tag, const char *end, const char *name) {
   const char *q = strchr(p, '"');
   if (!q || q > end) return NULL;
   char *out = malloc(q - p + 1), *o = out;
-  while (p < q) { /* entidades XML */
-    static const char *const ent[][2] = {{"&amp;", "&"}, {"&lt;", "<"}, {"&gt;", ">"}, {"&quot;", "\""}, {"&apos;", "'"}};
-    int k = 0;
-    for (; k < 5; k++) if (!strncmp(p, ent[k][0], strlen(ent[k][0]))) { *o++ = ent[k][1][0]; p += strlen(ent[k][0]); break; }
-    if (k == 5) *o++ = *p++;
-  }
+  while (p < q) { char k = xml_entity(&p); *o++ = k ? k : *p++; }
   *o = 0;
   return out;
 }
@@ -37,8 +32,7 @@ static void desk_menu_pick(int id, void *d) {
   else spawn_sh(c);
 }
 void desk_menu(int x, int y) {
-  char *p = path_join(G.cfg, "menu.xml"), *xml = read_file(p, NULL);
-  free(p);
+  char *xml = read_in(G.cfg, "menu.xml");
   char *r = xml ? strstr(xml, "id=\"root-menu\"") : NULL;
   if (!r) { free(xml); return; }
   r = strchr(r, '>');

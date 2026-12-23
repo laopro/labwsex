@@ -51,12 +51,8 @@ int main(int argc, char **argv) {
     g_key_file_free(cfg_file);
     cfg_file = g_key_file_new();
     gboolean valid = g_key_file_load_from_file(cfg_file, bak, G_KEY_FILE_KEEP_COMMENTS, NULL);
-    GtkWidget *msg = gtk_message_dialog_new(NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_OK_CANCEL, "Cannot read settings. Use %s?",
-                                            valid ? "the last backup" : "defaults");
-    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(msg), "%s", load_error->message);
-    int r = gtk_dialog_run(GTK_DIALOG(msg));
-    gtk_widget_destroy(msg);
-    if (r != GTK_RESPONSE_OK) return 1;
+    if (ui_message(GTK_MESSAGE_WARNING, GTK_BUTTONS_OK_CANCEL, valid ? "Cannot read settings. Use the last backup?" : "Cannot read settings. Use defaults?",
+                   load_error->message) != GTK_RESPONSE_OK) return 1;
     g_autofree char *copy = g_strdup_printf("%s.damaged-%" G_GINT64_FORMAT, ini_path, g_get_real_time());
     if (g_rename(ini_path, copy) != 0) return 1;
     if (!valid) {

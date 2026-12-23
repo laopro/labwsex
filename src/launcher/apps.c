@@ -112,9 +112,8 @@ void load_apps(void) {
   free(buf);
   load_settings();
   /* veces que se abrio cada app: las mas usadas salen primero */
-  char *cp = counts_path(), *s = read_file(cp, NULL);
-  char *sv3;
-  for (char *l = s ? strtok_r(s, "\n", &sv3) : NULL; l; l = strtok_r(NULL, "\n", &sv3)) {
+  char *cp = cache_file("launch-counts"), *s = read_file(cp, NULL), *rest = s, *l;
+  while ((l = strsep(&rest, "\n"))) {
     char id[512];
     int n;
     if (sscanf(l, "%d %511s", &n, id) == 2)
@@ -143,16 +142,9 @@ int cmp_app(const void *x, const void *y) {
   return strcasecmp(a->name, b->name);
 }
 void app_exec(const char *exec, bool term) {
-  /* quitar los codigos %f %u etc. del Exec */
-  size_t n = strlen(exec);
-  char *cmd = malloc(n + 1), *o = cmd;
-  for (const char *s = exec; *s; s++) {
-    if (*s == '%' && s[1]) { if (s[1] == '%') *o++ = '%'; s++; continue; }
-    *o++ = *s;
-  }
-  *o = 0;
-  if (term) { const char *v[] = {term_path, "-e", "sh", "-c", cmd, NULL}; spawn(v, -1); }
-  else { const char *v[] = {"sh", "-c", cmd, NULL}; spawn(v, -1); }
+  char *cmd = exec_line(exec, false);
+  const char *v[] = {term_path, "-e", "sh", "-c", cmd, NULL};
+  spawn(term ? v : v + 2, -1);
   free(cmd);
 }
 void app_launch(App *a) {

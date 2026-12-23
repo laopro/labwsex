@@ -36,18 +36,8 @@ static void undim(void) {
 }
 static void dim_idled(void *d, struct ext_idle_notification_v1 *n) {
   if (dimmed || media_playing()) return;
-  DIR *dir = opendir("/sys/class/backlight");
-  struct dirent *e;
-  long cur = -1;
-  while (dir && (e = readdir(dir))) {
-    if (e->d_name[0] == '.') continue;
-    char p[300];
-    snprintf(p, sizeof p, "/sys/class/backlight/%s/brightness", e->d_name);
-    FILE *f = fopen(p, "re");
-    if (f) { if (fscanf(f, "%ld", &cur) != 1) cur = -1; fclose(f); }
-    break;
-  }
-  if (dir) closedir(dir);
+  char dev[64];
+  long max, cur = backlight_get(dev, sizeof dev, &max);
   if (cur <= 1) return; /* sin pantalla de laptop o ya al minimo */
   char t[24];
   snprintf(t, sizeof t, "%ld", MAX(1, cur * 3 / 10));

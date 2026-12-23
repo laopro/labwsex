@@ -3,8 +3,7 @@
 
 bool session_ready; /* ya se restauro lo de la sesion anterior: desde aqui se guardan los cambios */
 bool session_get(const char *k, char *out, size_t n) {
-  char *p = path_join(G.cfg, "state"), *s = read_file(p, NULL);
-  free(p);
+  char *s = read_in(G.cfg, "state");
   bool ok = false;
   size_t kl = strlen(k);
   for (char *l = s, *e; l && *l && !ok; l = e) {
@@ -18,20 +17,14 @@ bool session_get(const char *k, char *out, size_t n) {
 void session_put(const char *k, const char *v) {
   char cur[32];
   if (session_get(k, cur, sizeof cur) && !strcmp(cur, v)) return;
-  char *p = path_join(G.cfg, "state"), *s = read_file(p, NULL), *tmp = path_join(G.cfg, ".state.tmp");
-  FILE *f = fopen(tmp, "we");
-  if (f) {
-    size_t kl = strlen(k);
-    for (char *l = s, *e; l && *l; l = e) {
-      e = l + strcspn(l, "\n");
-      if (!(!strncmp(l, k, kl) && l[kl] == '=') && e > l) fprintf(f, "%.*s\n", (int)(e - l), l);
-      if (*e) e++;
-    }
-    fprintf(f, "%s=%s\n", k, v);
-    fclose(f);
-    rename(tmp, p);
-  }
-  free(s); free(p); free(tmp);
+  char *p = path_join(G.cfg, "state"), *s = read_file(p, NULL), *rest = s, *l;
+  FILE *f = save_begin(p);
+  size_t kl = strlen(k);
+  while (f && (l = strsep(&rest, "\n")))
+    if (*l && !(!strncmp(l, k, kl) && l[kl] == '=')) fprintf(f, "%s\n", l);
+  if (f) fprintf(f, "%s=%s\n", k, v);
+  save_end(f, p, true);
+  free(s); free(p);
 }
 int wifi_changed(sd_bus_message *m, void *u, sd_bus_error *e) {
   const char *ifc;

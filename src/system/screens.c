@@ -18,10 +18,9 @@ static void add_cmd(const char *l) {
 }
 /* solo las lineas "wlr-randr --output ESTA ..." del archivo monitors */
 static void saved_mode(const char *conn) {
-  char *p = path_join(G.cfg, "monitors"), *s = read_file(p, NULL), *sv = NULL, tag[64];
-  free(p);
+  char *s = read_in(G.cfg, "monitors"), *rest = s, *l, tag[64];
   snprintf(tag, sizeof tag, "wlr-randr --output %s ", conn);
-  for (char *l = s ? strtok_r(s, "\n", &sv) : NULL; l; l = strtok_r(NULL, "\n", &sv))
+  while ((l = strsep(&rest, "\n")))
     if (!strncmp(l, tag, strlen(tag))) add_cmd(l);
   free(s);
 }
@@ -31,9 +30,8 @@ static void saved_layout(void) {
   int count = 0;
   wl_list_for_each(o, &G.outputs, link) count++;
   if (count < 2) return;
-  char *p = path_join(G.cfg, "layouts"), *s = read_file(p, NULL), *sv = NULL;
-  free(p);
-  for (char *l = s ? strtok_r(s, "\n", &sv) : NULL; l; l = strtok_r(NULL, "\n", &sv)) {
+  char *s = read_in(G.cfg, "layouts"), *rest = s, *l;
+  while ((l = strsep(&rest, "\n"))) {
     if (strncmp(l, "wlr-randr ", 10)) continue;
     int n = 0;
     for (const char *q = l; (q = strstr(q, "--output ")); q += 9) n++;
@@ -70,8 +68,7 @@ static void lid_policy(void) {
     else if (*o->conn) ext++;
   }
   if (lid_closed && in && ext) {
-    FILE *f = fopen(flag, "we");
-    if (f) { fputs(in->conn, f); fclose(f); }
+    save_text(flag, in->conn);
     randr(in->conn, "--off");
   } else if (off && *off && !in && (!lid_closed || !ext)) {
     randr(off, "--on");

@@ -2,19 +2,11 @@
 #include "settings/settings.h"
 
 static void ui_meter_row(GtkWidget *b, const char *title, const char *k, const char *tk, const char *def) {
-  GtkWidget *h = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12), *t = gtk_entry_new(), *s = gtk_switch_new();
-  char *v = g_key_file_get_string(cfg_file, "bar", tk, NULL); /* vacio = solo la barrita */
-  gtk_entry_set_text(GTK_ENTRY(t), v ? v : def);
-  g_free(v);
-  gtk_entry_set_placeholder_text(GTK_ENTRY(t), "No text");
-  gtk_entry_set_width_chars(GTK_ENTRY(t), 10);
-  g_signal_connect(t, "changed", G_CALLBACK(on_entry_text), cfg_key("bar", tk, FALSE));
+  GtkWidget *s = gtk_switch_new();
   gtk_switch_set_active(GTK_SWITCH(s), cfg_bool("bar", k, FALSE));
   gtk_widget_set_valign(s, GTK_ALIGN_CENTER);
   g_signal_connect(s, "notify::active", G_CALLBACK(on_switch), cfg_key("bar", k, FALSE));
-  gtk_box_pack_start(GTK_BOX(h), t, FALSE, FALSE, 0);
-  gtk_box_pack_start(GTK_BOX(h), s, FALSE, FALSE, 0);
-  ui_row(b, title, "Text next to the bar", h);
+  ui_row(b, title, "Text next to the bar", ui_hbox(ui_entry("bar", tk, def, "No text", 10), s));
 }
 
 void pg_taskbar(GtkWidget *b) {

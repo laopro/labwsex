@@ -6,8 +6,7 @@ static int can_hib = -1, can_sth = -1;
 static bool logind_can(const char *m) {
   sd_bus_message *r = NULL;
   const char *v = NULL;
-  bool ok = G.sys && sd_bus_call_method(G.sys, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", m, NULL, &r, "") >= 0 &&
-            sd_bus_message_read(r, "s", &v) > 0 && !strcmp(v, "yes");
+  bool ok = logind_call(m, &r) >= 0 && sd_bus_message_read(r, "s", &v) > 0 && !strcmp(v, "yes");
   sd_bus_message_unref(r);
   return ok;
 }
@@ -26,7 +25,6 @@ void power_do(const char *what) {
 }
 
 /* el boton de encendido no apaga de golpe: abre el menu de Alt+F4 (rc.xml: XF86PowerOff), o el de la pantalla de bloqueo */
-static int pwrkey_fd = -1;
 void power_key(void) {
   const char *a = S.power_button;
   if (!strcmp(a, "nothing")) return;
@@ -37,12 +35,6 @@ void power_key(void) {
   else launcher_toggle(L_SHUTDOWN, false);
 }
 void take_power_key(void) {
-  if (pwrkey_fd >= 0 || !G.sys) return;
-  sd_bus_message *r = NULL;
-  int fd;
-  if (sd_bus_call_method(G.sys, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "Inhibit", NULL, &r, "ssss",
-                         "handle-power-key", "labwc", "The power button opens the shut down menu", "block") >= 0 &&
-      sd_bus_message_read(r, "h", &fd) > 0)
-    pwrkey_fd = fcntl(fd, F_DUPFD_CLOEXEC, 3);
-  sd_bus_message_unref(r);
+  static int fd = -1;
+  if (fd < 0) fd = logind_inhibit("handle-power-key", "The power button opens the shut down menu", "block");
 }

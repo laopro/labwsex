@@ -22,7 +22,6 @@ void list_motion(Surf *f, int x, int y) {
     return;
   }
   if (L.mode == L_APPS) { start_motion(x, y); return; }
-  if (L.mode == L_EMOJI) { emoji_motion(f, x, y); return; }
   int r = list_row_at(y);
   if (L.mode == L_CLIP && y < CLIP_HEAD && x > f->w - PAD - 80 && L.nclips) r = -2; /* "Clear all" */
   bool side = L.hx >= f->w - PAD - 34;
@@ -40,7 +39,6 @@ void list_leave(Surf *f) {
     return;
   }
   if (L.mode == L_APPS) { if (L.hz != Z_POP && L.hz) { L.hz = Z_NONE; surf_dirty(f); } return; }
-  if (L.mode == L_EMOJI) { emoji_leave(f); return; }
   if (L.hover >= 0) { L.hover = -1; surf_dirty(f); }
 }
 void list_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
@@ -61,7 +59,6 @@ void list_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
     return;
   }
   if (L.mode == L_APPS) { start_press(x, y, button); return; }
-  if (L.mode == L_EMOJI) { if (button == BTN_LEFT) emoji_press(f, x, y, L.q); return; }
   if (L.mode == L_CLIP && y < CLIP_HEAD && x > f->w - PAD - 80 && L.nclips && button == 0x110) { clip_clear_all(); return; }
   int r = list_row_at(y);
   if (r < 0) return;
@@ -71,7 +68,6 @@ void list_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   if (button == 0x110) launcher_activate();
 }
 void list_release(Surf *f, int x, int y, uint32_t button) {
-  if (L.mode == L_EMOJI) emoji_release();
   if (L.mode == L_APPS && !L.q[0]) start_release(x, y);
 }
 void list_scroll_px(Surf *f, int x, int y, double px) {
@@ -86,12 +82,6 @@ void list_scroll_px(Surf *f, int x, int y, double px) {
       L.acc -= 56 * d;
       search_move(d);
     }
-    return;
-  }
-  if (L.mode == L_EMOJI) { /* por renglones de 40 px */
-    L.acc += px;
-    int d = (int)(L.acc / 20);
-    if (d) { L.acc -= 20 * d; emoji_scroll(f, x, y, d); }
     return;
   }
   if (L.mode != L_APPS) { /* Win+V y apagar: igual de fino */
@@ -123,7 +113,6 @@ void list_scroll(Surf *f, int x, int y, int dir) {
     return;
   }
   if (L.mode == L_APPS) { start_wheel(x, y, dir); return; }
-  if (L.mode == L_EMOJI) { emoji_scroll(f, x, y, dir); return; }
   int t = CLAMP(L.top + dir * 3, 0, MAX(0, L.nidx - rows_visible()));
   if (t != L.top) { L.top = t; L.off = 0; L.hover = list_row_at(y); surf_dirty(f); }
 }

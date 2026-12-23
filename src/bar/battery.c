@@ -4,12 +4,6 @@
 char bat_text[32], bat_icon[2][48], bat_pct_text[8];
 bool bat_low, have_bat;
 
-/* ---------- lecturas del sistema ---------- */
-char *first_line(const char *path) {
-  char *s = read_file(path, NULL);
-  if (s) s[strcspn(s, "\n")] = 0;
-  return s;
-}
 /* aviso de bateria baja (una vez por descarga) y, en nivel critico, suspender/hibernar/apagar al minuto */
 static bool warned_low, warned_crit;
 static sd_event_source *crit_timer;
@@ -32,28 +26,6 @@ static bool saver_on;
 static char saver_prof[24];
 static long saver_bl = -1, saver_set = -1;
 static char saver_dev[64];
-static long bl_read(char *dev, size_t dn, long *max) {
-  DIR *d = opendir("/sys/class/backlight");
-  struct dirent *e;
-  long cur = -1;
-  while (d && (e = readdir(d))) {
-    if (e->d_name[0] == '.') continue;
-    char p[300];
-    snprintf(p, sizeof p, "/sys/class/backlight/%s/brightness", e->d_name);
-    char *c = first_line(p);
-    snprintf(p, sizeof p, "/sys/class/backlight/%s/max_brightness", e->d_name);
-    char *m = first_line(p);
-    if (c && m) { cur = atol(c); *max = atol(m); snprintf(dev, dn, "%s", e->d_name); }
-    free(c); free(m);
-    if (cur >= 0) break;
-  }
-  if (d) closedir(d);
-  return cur;
-}
-static void bl_set(const char *dev, long v) {
-  sd_bus_call_method_async(G.sys, NULL, "org.freedesktop.login1", "/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session",
-                           "SetBrightness", NULL, NULL, "ssu", "backlight", dev, (uint32_t)v);
-}
 #define PP "org.freedesktop.UPower.PowerProfiles"
 #define PP_PATH "/org/freedesktop/UPower/PowerProfiles"
 static void saver_set_on(bool on) {
@@ -67,17 +39,17 @@ static void saver_set_on(bool on) {
     snprintf(saver_prof, sizeof saver_prof, "%s", cur ? cur : "");
     if (cur && strcmp(cur, "power-saver")) bus_set(PP, PP_PATH, PP, "ActiveProfile", NULL, "s", "power-saver");
     saver_bl = saver_set = -1;
-    if ((bl = bl_read(dev, sizeof dev, &max)) > 1 && max > 0) {
+    if ((bl = backlight_get(dev, sizeof dev, &max)) > 1 && max > 0) {
       saver_bl = bl; saver_set = MAX(1, bl * 7 / 10);
       snprintf(saver_dev, sizeof saver_dev, "%s", dev);
-      bl_set(dev, saver_set);
+      backlight_set(dev, saver_set);
     }
     notify_local("battery-low", "Battery saver is on", "Brightness was lowered and the computer is saving power until you plug it in.");
   } else {
     if (cur && saver_prof[0] && !strcmp(cur, "power-saver") && strcmp(saver_prof, "power-saver"))
       bus_set(PP, PP_PATH, PP, "ActiveProfile", NULL, "s", saver_prof);
-    if (saver_bl > 0 && (bl = bl_read(dev, sizeof dev, &max)) >= 0 && labs(bl - saver_set) <= MAX(1, max / 100) && !strcmp(dev, saver_dev))
-      bl_set(dev, saver_bl); /* solo si no moviste el brillo */
+    if (saver_bl > 0 && (bl = backlight_get(dev, sizeof dev, &max)) >= 0 && labs(bl - saver_set) <= MAX(1, max / 100) && !strcmp(dev, saver_dev))
+      backlight_set(dev, saver_bl); /* solo si no moviste el brillo */
     saver_bl = saver_set = -1;
   }
   free(cur);
@@ -113,16 +85,12 @@ void bar_refresh_battery(void) {
   bool low = false, found = false;
   while (d && !found && (e = readdir(d))) {
     if (e->d_name[0] == '.') continue;
-    snprintf(p, sizeof p, "/sys/class/power_supply/%s/type", e->d_name);
-    char *t = first_line(p);
+    snprintf(p, sizeof p, "/sys/class/power_supply/%s", e->d_name);
+    char *t = line_of(p, "type");
     if (t && !strcmp(t, "Battery")) {
-      snprintf(p, sizeof p, "/sys/class/power_supply/%s/scope", e->d_name);
-      char *scope = first_line(p); /* "Device" = raton o mando, no la bateria del equipo */
+      char *scope = line_of(p, "scope"); /* "Device" = raton o mando, no la bateria del equipo */
       if (!scope || strcmp(scope, "Device")) {
-        snprintf(p, sizeof p, "/sys/class/power_supply/%s/capacity", e->d_name);
-        char *cap = first_line(p);
-        snprintf(p, sizeof p, "/sys/class/power_supply/%s/status", e->d_name);
-        char *st = first_line(p);
+        char *cap = line_of(p, "capacity"), *st = line_of(p, "status");
         if (cap) {
           int c = atoi(cap);
           bool chg = st && (!strcmp(st, "Charging") || !strcmp(st, "Full"));

@@ -37,6 +37,7 @@ Key *cfg_key(const char *g, const char *k, gboolean apply);
 
 /* settings/widgets.c */
 void on_switch(GObject *o, GParamSpec *p, Key *k);
+char *color_hex(const GdkRGBA *c);
 void on_color(GtkColorButton *b, Key *k);
 GtkWidget *ui_page(GtkStack *stack, const char *name, const char *title, void (*build)(GtkWidget *));
 void build_visible(GtkStack *st);
@@ -46,11 +47,15 @@ GtkWidget *ui_row(GtkWidget *box, const char *title, const char *sub, GtkWidget 
 void ui_slider(GtkWidget *b, const char *title, const char *sub, const char *g, const char *k, char *def, double lo, double hi, double step);
 void onoff_set(GObject *o, GParamSpec *p, GtkLabel *l);
 GtkWidget *ui_switch(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, gboolean def, gboolean apply);
+GtkWidget *ui_entry(const char *g, const char *k, const char *def, const char *empty, int width);
 GtkWidget *ui_spin(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, int def, int lo, int hi, gboolean apply);
+void combo_show(GtkWidget *c, const char *id);
 GtkWidget *ui_combo(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, const char *def, gboolean apply, ...);
 GtkWidget *ui_theme_combo(GtkWidget *box, const char *title, const char *g, const char *k, const char *def, gboolean cursors);
 void run_sh(const char *cmd);
 GtkWidget *ui_button(GtkWidget *box, const char *title, const char *sub, const char *label, GCallback cb);
+void ui_action(GtkWidget *box, const char *title, const char *sub, const char *label, GCallback cb, gpointer data);
+int ui_message(GtkMessageType type, GtkButtonsType buttons, const char *text, const char *sub);
 void open_uri(GtkWidget *button, gpointer uri);
 GtkWidget *ui_hbox(GtkWidget *a, GtkWidget *b);
 void ui_text_row(GtkWidget *box, const char *t);
@@ -64,7 +69,6 @@ void lock_bg(GtkButton *b, gpointer u);
 
 /* settings/start_button.c */
 void start_button(GtkWidget *b);
-void on_entry_text(GtkEntry *e, Key *k);
 
 /* settings/pg_taskbar.c */
 void pg_taskbar(GtkWidget *b);
@@ -83,6 +87,7 @@ extern int revert_left;
 extern GtkWidget *revert_dlg;
 gboolean monitor_set(Mon *m, const char *mode, double scale);
 void monitor_save(Mon *m);
+void monitor_lines(const char *file, const char *head, gboolean (*stale)(const char *line, const char *tag), const char *tag, const char *cmd);
 
 /* settings/monitor_arrange.c */
 extern GtkWidget *arr_area;

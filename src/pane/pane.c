@@ -62,13 +62,6 @@ void pane_say(const char *s) {
 }
 
 /* ---------- utilidades ---------- */
-char *line_of(const char *dir, const char *name) {
-  char p[512];
-  snprintf(p, sizeof p, "%s/%s", dir, name);
-  char *s = read_file(p, NULL);
-  if (s) s[strcspn(s, "\n")] = 0;
-  return s;
-}
 void pane_run(const char *const argv[]) { spawn(argv, -1); }
 void after_cmd(const char *out, int st, void *u) {
   const char *ok = u;

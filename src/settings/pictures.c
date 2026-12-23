@@ -25,7 +25,7 @@ static void picture_dialog(const char *file) {
     gtk_color_chooser_set_use_alpha(GTK_COLOR_CHOOSER(c), FALSE);
     if (gtk_dialog_run(GTK_DIALOG(c)) == GTK_RESPONSE_OK) {
       GdkRGBA rgba; gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(c), &rgba);
-      char *v = g_strdup_printf("#%02x%02x%02x", (int)(rgba.red * 255 + .5), (int)(rgba.green * 255 + .5), (int)(rgba.blue * 255 + .5));
+      char *v = color_hex(&rgba);
       g_file_set_contents(cfg, v, -1, NULL); g_free(v);
     }
     gtk_widget_destroy(c);
@@ -42,7 +42,7 @@ static void picture_dialog(const char *file) {
   }
   g_free(cfg);
   gtk_widget_destroy(d);
-  }
+}
 void wallpaper_dialog(void) { picture_dialog("wallpaper"); }
 void wallpaper(GtkButton *b, gpointer u) { wallpaper_dialog(); }
 void on_dim(GtkRange *r, gpointer u) {

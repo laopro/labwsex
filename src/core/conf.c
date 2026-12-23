@@ -2,21 +2,6 @@
 #include "shell.h"
 #include <stddef.h>
 
-static bool save_private(const char *path, const char *text) {
-  char *temp;
-  if (asprintf(&temp, "%s.XXXXXX", path) < 0) return false;
-  int fd = mkstemp(temp);
-  FILE *f = fd < 0 ? NULL : fdopen(fd, "w");
-  bool ok = false;
-  if (f) {
-    bool written = fputs(text, f) >= 0;
-    ok = fclose(f) == 0 && written && rename(temp, path) == 0;
-  } else if (fd >= 0) close(fd);
-  if (!ok && fd >= 0) unlink(temp);
-  free(temp);
-  return ok;
-}
-
 struct Settings S;
 
 static char *ini;
@@ -116,14 +101,12 @@ static int changes(const struct Settings *old) {
 }
 void settings_load(void) {
   struct Settings old = S;
-  char *p = path_join(G.cfg, "settings.ini");
-  ini = read_file(p, NULL);
+  ini = read_in(G.cfg, "settings.ini");
   if (!ini || !*ini) { /* se perdio o quedo vacio: volver al respaldo */
-    char *bak = path_join(G.cfg, "settings.ini.bak"), *b = read_file(bak, NULL);
-    if (b && *b) { free(ini); ini = b; b = NULL; save_private(p, ini); }
-    free(b); free(bak);
+    char *b = read_in(G.cfg, "settings.ini.bak");
+    if (b && *b) { free(ini); ini = b; b = NULL; save_cfg("settings.ini", ini); }
+    free(b);
   }
-  free(p);
   read_all();
   free(ini);
   ini = NULL;
@@ -170,13 +153,8 @@ void settings_set(const char *section, const char *key, const char *val) {
   }
   if (!done) d += in ? sprintf(d, "%s=%s\n", key, val) : sprintf(d, "%s[%s]\n%s=%s\n", d > o ? "\n" : "", section, key, val);
   *d = 0;
-  char *p = path_join(G.cfg, "settings.ini");
-  if (cur && *cur) { /* respaldo: la version anterior queda en settings.ini.bak */
-    char *bak = path_join(G.cfg, "settings.ini.bak");
-    save_private(bak, cur);
-    free(bak);
-  }
-  if (!save_private(p, o)) notify_local("dialog-error", "Settings could not be saved", "Check space and permissions.");
-  free(p); free(o); free(cur);
+  if (cur && *cur) save_cfg("settings.ini.bak", cur); /* respaldo: la version anterior */
+  if (!save_cfg("settings.ini", o)) notify_local("dialog-error", "Settings could not be saved", "Check space and permissions.");
+  free(o); free(cur);
   settings_load();
 }

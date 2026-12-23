@@ -73,7 +73,7 @@ static Theme *theme_load(const char *name) {
     if (!stat(d, &st) && S_ISDIR(st.st_mode)) {
       t->bases = realloc(t->bases, sizeof(char *) * (t->nbases + 1));
       t->bases[t->nbases++] = d;
-      if (!index) { char *ip = path_join(d, "index.theme"); index = read_file(ip, NULL); free(ip); }
+      if (!index) index = read_in(d, "index.theme");
     } else free(d);
   }
   if (index) {
@@ -170,14 +170,11 @@ static char *theme_find(Theme *t, const char *name, int px, int depth) {
 static char *user_theme_name;
 static char *user_theme(void) {
   if (user_theme_name) return user_theme_name;
-  char *p = path_join(G.cfg, "settings.ini"), *s = read_file(p, NULL); /* el de labwc-settings primero */
-  free(p);
+  char *s = read_in(G.cfg, "settings.ini"); /* el de labwc-settings primero */
   user_theme_name = s ? ini_get(s, "appearance", "icon_theme") : NULL;
   free(s);
   if (!user_theme_name) {
-    p = path_join(G.home, ".config/gtk-3.0/settings.ini");
-    s = read_file(p, NULL);
-    free(p);
+    s = read_in(G.home, ".config/gtk-3.0/settings.ini");
     user_theme_name = s ? ini_get(s, "Settings", "gtk-icon-theme-name") : NULL;
     free(s);
   }

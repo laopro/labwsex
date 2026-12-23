@@ -4,11 +4,7 @@
 void pg_printers(GtkWidget *b) {
   ui_section(b, "Printers and print jobs");
   g_autofree char *tool = g_find_program_in_path("system-config-printer");
-  if (tool) {
-    GtkWidget *open = gtk_button_new_with_label("Open");
-    g_signal_connect_swapped(open, "clicked", G_CALLBACK(run_sh), "system-config-printer");
-    ui_row(b, "Printer settings", "Add printers and change defaults", open);
-  }
+  if (tool) ui_action(b, "Printer settings", "Add printers and change defaults", "Open", G_CALLBACK(run_sh), "system-config-printer");
   GtkWidget *cups = gtk_button_new_with_label("Open CUPS");
   g_signal_connect(cups, "clicked", G_CALLBACK(open_uri), "http://localhost:631/");
   ui_row(b, "Local print server", "Requires CUPS and its web interface on this computer", cups);

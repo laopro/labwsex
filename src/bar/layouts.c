@@ -9,7 +9,7 @@ int nlayouts;
 void refresh_layout(void) {
   bool second = false;
   for (int i = 0; i < nleds && !second; i++) {
-    char *v = first_line(led_paths[i]);
+    char *v = read_file(led_paths[i], NULL);
     second = v && atoi(v);
     free(v);
   }
@@ -46,11 +46,8 @@ void bar_layout_changed(void) { timer_after(150, layout_later, NULL); }
 /* los teclados se leen de environment (lo que carga labwc): las variables de la barra se quedan viejas
  * si se cambiaron en Settings o desde el menu del idioma antes de que la barra se reiniciara */
 static void xkb_env(void) {
-  char *p = path_join(G.cfg, "environment"), *s = read_file(p, NULL);
-  free(p);
-  for (char *l = s, *e; l && *l; l = e) {
-    e = l + strcspn(l, "\n");
-    if (*e) *e++ = 0;
+  char *s = read_in(G.cfg, "environment"), *rest = s, *l;
+  while ((l = strsep(&rest, "\n"))) {
     char *eq = strchr(l, '=');
     if (eq && !strncmp(l, "XKB_DEFAULT_", 12)) { *eq = 0; setenv(l, eq + 1, 1); }
   }
@@ -79,8 +76,8 @@ void layout_pick(int i) {
     if (i == 0 && strcmp(layout_text, layouts[0])) { const char *v[] = {"labwc", "--reconfigure", NULL}; spawn(v, -1); bar_layout_changed(); }
     return;
   }
-  char *p = path_join(G.cfg, "environment"), *src = read_file(p, NULL);
-  if (!src) { free(p); return; }
+  char *src = read_in(G.cfg, "environment");
+  if (!src) return;
   size_t n = strlen(src) + 64;
   char *o = malloc(n), *d = o;
   for (char *l = src, *e; *l; l = e) {
@@ -97,10 +94,8 @@ void layout_pick(int i) {
       d += snprintf(d, n - (d - o), "%s=%s\n", line, v);
     } else d += snprintf(d, n - (d - o), "%s\n", line);
   }
-  char *tmp = path_join(G.cfg, ".environment.tmp");
-  FILE *f = fopen(tmp, "we");
-  if (f) { fputs(o, f); fclose(f); rename(tmp, p); }
-  free(tmp); free(p); free(src); free(o);
+  save_cfg("environment", o);
+  free(src); free(o);
   char *t = layouts[0]; layouts[0] = layouts[i]; layouts[i] = t;
   const char *v[] = {"labwc", "--reconfigure", NULL};
   spawn(v, -1);

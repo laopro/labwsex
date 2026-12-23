@@ -7,11 +7,13 @@ static void hit_add(BarData *b, int x, int w, int kind, int idx) {
 static bool hover_bg(BarData *b, int kind, int idx) { return b->hk == kind && b->hi == idx; }
 /* como Windows 10: el boton queda marcado mientras su panel esta abierto */
 static bool shown(int kind) { int p = pane_kind(); return p && p == bar_button_pane(kind); }
+static void button_bg(Ctx *c, BarData *b, int kind, int x, int w, uint32_t bg) {
+  if (!bg) bg = shown(kind) ? C_ACTIVE : hover_bg(b, kind, 0) ? C_BAR_HOT : 0;
+  if (bg) fill(c, x, 0, w, BAR_H, bg);
+}
 static int text_mod(Ctx *c, BarData *b, int right, int pad, const char *s, int kind, uint32_t bg) {
   int w = text_width(c, F_NORMAL, s) + 2 * pad, x = right - w;
-  if (bg) fill(c, x, 0, w, BAR_H, bg);
-  else if (shown(kind)) fill(c, x, 0, w, BAR_H, C_ACTIVE);
-  else if (hover_bg(b, kind, 0)) fill(c, x, 0, w, BAR_H, C_BAR_HOT);
+  button_bg(c, b, kind, x, w, bg);
   text_draw(c, F_NORMAL, x + pad, 0, BAR_H, 0, C_FG, s);
   hit_add(b, x, w, kind, 0);
   return S.bar_compact ? x : x - 4; /* compacto: pegados, como los de Windows 10 */
@@ -24,8 +26,7 @@ static int clock_mod(Ctx *c, BarData *b, int right) {
   snprintf(t, sizeof t, "%.*s", (int)(sep - clock_text), clock_text);
   const char *d = sep + 2;
   int tw = text_width(c, F_NORMAL, t), dw = text_width(c, F_NORMAL, d), w = MAX(tw, dw) + 18, x = right - w, h = BAR_H / 2;
-  if (shown(K_CLOCK)) fill(c, x, 0, w, BAR_H, C_ACTIVE);
-  else if (hover_bg(b, K_CLOCK, 0)) fill(c, x, 0, w, BAR_H, C_BAR_HOT);
+  button_bg(c, b, K_CLOCK, x, w, 0);
   text_draw(c, F_NORMAL, x + (w - tw) / 2, 2, h, 0, C_FG, t);
   text_draw(c, F_NORMAL, x + (w - dw) / 2, h - 2, h, 0, C_FG, d);
   hit_add(b, x, w, K_CLOCK, 0);
@@ -103,9 +104,7 @@ static int status_mod(Ctx *c, BarData *b, int right, char ic[2][48], const char 
     for (int i = 0; d && i < n; i++) { uint32_t a = d[i] >> 24, v = 0xe6 * a / 255; d[i] = a << 24 | v << 16 | v << 8 | v; }
   }
   int ip = S.bar_compact ? 5 : 8, tw = text && *text ? text_width(c, F_NORMAL, text) + (S.bar_compact ? 4 : 6) : 0, w = is + tw + 2 * ip, x = right - w;
-  if (bg) fill(c, x, 0, w, BAR_H, bg);
-  else if (shown(kind)) fill(c, x, 0, w, BAR_H, C_ACTIVE);
-  else if (hover_bg(b, kind, 0)) fill(c, x, 0, w, BAR_H, C_BAR_HOT);
+  button_bg(c, b, kind, x, w, bg);
   bool gap = status_drag.kind == kind && status_drag.moved; /* se esta arrastrando: queda el hueco, como Windows */
   if (!gap) icon_draw(c, img, x + ip, (BAR_H - is) / 2, is);
   if (tw && !gap) text_draw(c, F_NORMAL, x + ip + is + (S.bar_compact ? 4 : 6), 0, BAR_H, 0, C_FG, text);

@@ -15,12 +15,11 @@ the compositor, wallpaper, display resolution and open applications.
 
 | Part of `src` | Lines |
 |---|---|
-| Shell: taskbar, Start, panels, notifications, lock screen, screenshots, desktop icons, clipboard | about 16,300 |
-| Settings, which only runs while its window is open | about 3,200 |
-| Emoji names (data) | about 1,900 |
+| Shell: taskbar, Start, panels, notifications, lock screen, screenshots, desktop icons, clipboard | about 15,600 |
+| Settings, which only runs while its window is open | about 3,100 |
 | Third-party: nanosvg and the wlroots protocol descriptions | about 5,900 |
 
-The shell replaces what is usually a set of separate programs, in one process of about 600 KB on disk.
+The shell replaces what is usually a set of separate programs, in one process of about 400 KB on disk.
 
 ## Install
 
@@ -86,7 +85,6 @@ installation manifest. Without a manifest, removal stops before touching your de
 | Alt+Tab | Horizontal boxes with a preview of each window, its icon and name |
 | Drives | Automatic mounting of eligible removable drives. Open internal volumes manually in Files |
 | Clipboard | Win+V history like Windows 10: cards with text or images, "..." menu to pin or delete, Clear all, automatic paste |
-| Emoji | Win+. or Win+; opens the Windows 10 emoji panel: recent, six categories, skin tones, search in English and Spanish. It types into the current window, stays open to pick several and can be dragged by its header |
 | Screenshots | Win+Shift+S (area, window or full screen, like Windows 10) and Print Screen, to the clipboard and Pictures/Screenshots |
 | Power | Screen off after 5 min on battery (10 plugged in), suspend after 15 (30), battery saver at 20 %, lock after 10 min, low/critical battery warnings |
 | Look | Windows 10 dark style with your accent color; GTK and Qt apps get Windows-like title bar buttons and follow the accent color |
@@ -140,7 +138,6 @@ Your preferences and lock settings are preserved.
 | Win+Ctrl+Shift+M | Center the focused window |
 | Win+E | Files |
 | Win+V | Clipboard history (Delete removes, Ctrl+P pins; kept across restarts) |
-| Win+. or Win+; | Emoji panel: type to search, arrows and Enter to insert, Tab for categories |
 | Win+Shift+S | Snipping like Windows 10: area, window or full screen |
 | Win+P | Project: PC only, duplicate, extend or second screen only |
 | Win+I | Settings |

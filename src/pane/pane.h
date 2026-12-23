@@ -61,7 +61,6 @@ int row_y(int i);
 int row_at(int x, int y);
 Row *row_add(int k, int id, const char *t, const char *s);
 void pane_say(const char *s);
-char *line_of(const char *dir, const char *name);
 void pane_run(const char *const argv[]);
 void after_cmd(const char *out, int st, void *u);
 void pane_rebuild(void);

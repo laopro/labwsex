@@ -98,10 +98,9 @@ static void fonts_key(char *out, size_t n) {
   }
 }
 static void fonts_save(void) { /* clave, nombre, y una linea "orden indice mtime archivo" por fuente */
-  char key[700], *p = fonts_file(), *t = malloc(strlen(p) + 5);
-  sprintf(t, "%s.tmp", p);
+  char key[700], *p = fonts_file();
   fonts_key(key, sizeof key);
-  FILE *f = getenv("FONTCONFIG_FILE") || getenv("FONTCONFIG_PATH") ? NULL : fopen(t, "we");
+  FILE *f = getenv("FONTCONFIG_FILE") || getenv("FONTCONFIG_PATH") ? NULL : save_begin(p);
   if (f) {
     fprintf(f, "%s\n%s\n", key, font_name);
     bool ok = nface > 0;
@@ -114,10 +113,9 @@ static void fonts_save(void) { /* clave, nombre, y una linea "orden indice mtime
       FcPatternGetInteger(face[i], FC_INDEX, 0, &idx);
       fprintf(f, "%d %d %lld %s\n", face_rank[i], idx, (long long)st.st_mtim.tv_sec, (char *)file);
     }
-    ok &= fclose(f) == 0;
-    if (!ok || rename(t, p)) unlink(t);
+    save_end(f, p, ok);
   }
-  free(t); free(p);
+  free(p);
 }
 static bool fonts_restore(void) {
   char key[700], *p = fonts_file(), *t = getenv("FONTCONFIG_FILE") || getenv("FONTCONFIG_PATH") ? NULL : read_file(p, NULL), *save = NULL;
@@ -191,17 +189,6 @@ static void fonts_load(const char *s) { /* busca en el sistema las letras de s q
   FcConfigDestroy(full);
   fonts_reset();
   text_px_reset();
-  malloc_trim(0);
-}
-/* soltar las fuentes de respaldo (emoji, simbolos): se vuelven a buscar si hacen falta */
-void fonts_shrink(void) {
-  if (mini_off || !mini || nface <= 2) return;
-  while (nface) FcPatternDestroy(face[--nface]);
-  if (known) { FcCharSetDestroy(known); known = NULL; }
-  mini = NULL; /* fonts_need arma la nueva desde el cache y suelta esta */
-  fonts_reset();
-  text_px_reset();
-  fonts_need("");
   malloc_trim(0);
 }
 void fonts_need(const char *s) { /* antes de medir o dibujar s */

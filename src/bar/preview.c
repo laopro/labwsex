@@ -260,14 +260,7 @@ static void cap_free(Cap *c) {
   bool busy = false;
   for (int i = 0; i < ncaps; i++) busy |= caps[i]->data != NULL;
   if (P.open && !busy) for (int i = 0; i < ncaps; i++) if (caps[i]->wait) { caps[i]->wait = false; cap_shoot(caps[i]); break; } /* la siguiente en fila */
-  if (!ncaps && (P.eh || P.list)) { /* ya no hace falta la lista de ventanas ni los gestores */
-    for (int i = 0; i < P.neh; i++) { if (P.eh[i].h) ext_foreign_toplevel_handle_v1_destroy(P.eh[i].h); free(P.eh[i].title); free(P.eh[i].app_id); }
-    free(P.eh); P.eh = NULL; P.neh = 0;
-    if (P.list) { ext_foreign_toplevel_list_v1_destroy(P.list); P.list = NULL; }
-    if (P.tcap) { ext_foreign_toplevel_image_capture_source_manager_v1_destroy(P.tcap); P.tcap = NULL; }
-    if (P.ccap) { ext_image_copy_capture_manager_v1_destroy(P.ccap); P.ccap = NULL; }
-    malloc_trim(0);
-  }
+  if (!ncaps && (P.eh || P.list)) { list_free(); malloc_trim(0); } /* ya no hace falta la lista de ventanas ni los gestores */
 }
 static void fr_transform(void *d, struct ext_image_copy_capture_frame_v1 *f, uint32_t t) {}
 static void fr_damage(void *d, struct ext_image_copy_capture_frame_v1 *f, int32_t x, int32_t y, int32_t w, int32_t h) {}
@@ -298,14 +291,9 @@ static void se_done(void *d, struct ext_image_copy_capture_session_v1 *s) { /* y
 }
 static void cap_shoot(Cap *c) {
   c->size = (size_t)c->w * c->h * 4;
-  int fd = memfd_create("labwc-preview", MFD_CLOEXEC);
-  if (fd < 0 || ftruncate(fd, c->size) < 0) { if (fd >= 0) close(fd); cap_free(c); return; }
-  c->data = mmap(NULL, c->size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-  if (c->data == MAP_FAILED) { c->data = NULL; close(fd); cap_free(c); return; }
-  struct wl_shm_pool *pool = wl_shm_create_pool(G.shm, fd, c->size);
-  c->buf = wl_shm_pool_create_buffer(pool, 0, c->w, c->h, c->w * 4, c->fmt);
-  wl_shm_pool_destroy(pool);
-  close(fd);
+  void *data;
+  if (!(c->buf = shm_buffer(c->w, c->h, c->w * 4, c->fmt, &data))) { cap_free(c); return; }
+  c->data = data;
   c->fr = ext_image_copy_capture_session_v1_create_frame(c->ses);
   ext_image_copy_capture_frame_v1_add_listener(c->fr, &FR_EV, c);
   ext_image_copy_capture_frame_v1_attach_buffer(c->fr, c->buf);

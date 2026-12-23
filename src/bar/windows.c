@@ -15,14 +15,9 @@ void win_activate(Win *w) {
   zwlr_foreign_toplevel_handle_v1_activate(w->h, G.seat);
 }
 void launch_desktop(const char *app_id) {
-  char *exec = desktop_lookup(app_id, "Exec");
+  char *raw = desktop_lookup(app_id, "Exec"), *exec = raw ? exec_line(raw, false) : NULL;
+  free(raw);
   if (!exec) return;
-  char *o = exec, *d = exec; /* quitar %f %u ... */
-  for (; *o; o++) {
-    if (*o == '%' && o[1]) { if (o[1] == '%') *d++ = '%'; o++; continue; }
-    *d++ = *o;
-  }
-  *d = 0;
   spawn_sh(exec);
   free(exec);
 }

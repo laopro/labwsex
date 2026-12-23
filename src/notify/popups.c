@@ -14,13 +14,8 @@ char *text_plain(const char *s) {
   bool tags = true;
   while (*s) {
     if (tags && *s == '<') { const char *e = strchr(s, '>'); if (e) { s = e + 1; continue; } tags = false; }
-    if (*s == '&') {
-      static const char *const E[][2] = {{"&amp;", "&"}, {"&lt;", "<"}, {"&gt;", ">"}, {"&quot;", "\""}, {"&apos;", "'"}, {"&#39;", "'"}, {"&nbsp;", " "}};
-      bool done = false;
-      for (size_t i = 0; i < sizeof E / sizeof *E && !done; i++)
-        if (!strncmp(s, E[i][0], strlen(E[i][0]))) { *d++ = E[i][1][0]; s += strlen(E[i][0]); done = true; }
-      if (done) continue;
-    }
+    char k = xml_entity(&s);
+    if (k) { *d++ = k; continue; }
     *d++ = *s++;
   }
   *d = 0;
@@ -65,6 +60,11 @@ static const char *app_label(Note *n) {
   if (n->app && *n->app && strcmp(n->app, "notify-send")) return n->app;
   return "Notification";
 }
+static int action_count(Note *n) { /* botones: "default" es el clic en el aviso */
+  int k = 0;
+  for (int i = 0; i < n->nactions; i++) k += strcmp(n->actions[2 * i], "default") != 0;
+  return k;
+}
 static int note_height(Ctx *c, Note *n) {
   char *lines[4];
   bool ic = note_icon(n, ICON * c->s) != NULL;
@@ -75,9 +75,7 @@ static int note_height(Ctx *c, Note *n) {
   int body = lh + nl * lh + (n->value >= 0 ? 12 : 0);
   if (ic) body = MAX(body, ICON);
   int h = HEAD + body + PAD;
-  int nact = 0;
-  for (int i = 0; i < n->nactions; i++) nact += strcmp(n->actions[2 * i], "default") != 0;
-  if (nact) h += BTN_H + 4;
+  if (action_count(n)) h += BTN_H + 4;
   return h;
 }
 static void action_rect(Note *n, int k, int nact, int *x, int *w) {
@@ -114,8 +112,7 @@ static void paint_note(Ctx *c, Note *n, int y, int w, int idx) {
     fill(c, tx, ty + 4, tw, 4, C_BORDER);
     fill(c, tx, ty + 4, tw * CLAMP(n->value, 0, 100) / 100, 4, C_ACCENT);
   }
-  int nact = 0, k = 0;
-  for (int i = 0; i < n->nactions; i++) nact += strcmp(n->actions[2 * i], "default") != 0;
+  int nact = action_count(n), k = 0;
   for (int i = 0; i < n->nactions && nact; i++) {
     if (!strcmp(n->actions[2 * i], "default")) continue;
     int ax, aw, ay = y + n->h - PAD - BTN_H;
@@ -203,8 +200,7 @@ static void popup_hit(int x, int y, int *ni, int *ai) {
     if (y >= n->y && y < n->y + n->h) {
       *ni = k;
       if (y < n->y + HEAD && x >= W_NOTE - X_W - 2) { *ai = ACT_X; return; }
-      int nact = 0, j = 0;
-      for (int i = 0; i < n->nactions; i++) nact += strcmp(n->actions[2 * i], "default") != 0;
+      int nact = action_count(n), j = 0;
       for (int i = 0; i < n->nactions && nact; i++) {
         if (!strcmp(n->actions[2 * i], "default")) continue;
         int ax, aw;

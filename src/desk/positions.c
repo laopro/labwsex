@@ -41,9 +41,6 @@ void db_save(void) {
   }
   free(D.db);
   D.db = s;
-  char *p = path_join(G.cfg, "desktop-icons"), *tmp = path_join(G.cfg, ".desktop-icons.tmp");
-  FILE *f = fopen(tmp, "we");
-  if (f) { fputs(s, f); fclose(f); rename(tmp, p); }
-  free(p); free(tmp);
+  save_cfg("desktop-icons", s);
 }
 void desk_cell_set(const char *path, int cell) { if (cell >= 0) db_put(strrchr(path, '/') + 1, cell / 1000, cell % 1000); }

@@ -136,8 +136,7 @@ static void item_paint(Surf *f, Ctx *c) {
     uint32_t bg = t->sel ? 0x66000000 | (S.accent & 0xffffff) : 0x26ffffff, bd = t->sel ? 0xb4000000 | (S.accent_hi & 0xffffff) : 0x40ffffff;
     int h = MIN(CH - 2, 5 + ICON + 4 + n * lh + 3);
     fill(c, 1, 1, CW - 2, h, bg);
-    fill(c, 1, 1, CW - 2, 1, bd); fill(c, 1, h, CW - 2, 1, bd);
-    fill(c, 1, 1, 1, h, bd); fill(c, CW - 2, 1, 1, h, bd);
+    frame(c, 1, 1, CW - 2, h, bd);
   }
   pixman_image_t *img = item_img(t, ICON * c->s);
   if (!img) img = icon_get(t->dir ? "folder" : "text-x-generic", ICON * c->s, NULL);

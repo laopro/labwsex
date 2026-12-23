@@ -19,6 +19,11 @@ void note_free(Note *n) {
   free(n);
 }
 
+static void hist_free(Hist *h) {
+  free(h->app); free(h->summary); free(h->body); free(h->icon); free(h->entry);
+  free(h);
+}
+
 /* ---------- historial para el panel ---------- */
 static void json_str(FILE *f, const char *s) {
   fputc('"', f);
@@ -32,9 +37,8 @@ static void json_str(FILE *f, const char *s) {
   fputc('"', f);
 }
 static void history_write(void) {
-  char *p = path_join(G.rt, "labwc-notif.json"), *tmp;
-  if (asprintf(&tmp, "%s.tmp", p) < 0) { free(p); return; }
-  FILE *f = fopen(tmp, "we");
+  char *p = path_join(G.rt, "labwc-notif.json");
+  FILE *f = save_begin(p);
   if (f) {
     fputc('[', f);
     for (Hist *h = history; h; h = h->next) {
@@ -47,10 +51,9 @@ static void history_write(void) {
       fputc('}', f);
     }
     fputs("]\n", f);
-    fclose(f);
-    rename(tmp, p);
   }
-  free(tmp); free(p);
+  save_end(f, p, true);
+  free(p);
 }
 /* icono de avisos de la barra: lleno si hay avisos sin ver (como el Centro de actividades de Windows 10) */
 static int unread;
@@ -76,12 +79,7 @@ void history_trim(void) {
     if (++k > S.notif_history) {
       Hist *o = *p;
       *p = o->next;
-      free(o->app);
-      free(o->summary);
-      free(o->body);
-      free(o->icon);
-      free(o->entry);
-      free(o);
+      hist_free(o);
     } else
       p = &(*p)->next;
   }
@@ -98,7 +96,7 @@ void history_add(Note *n) {
   h->icon = strdup(n->icon); h->entry = strdup(n->entry ? n->entry : "");
   /* si reemplaza a otro con el mismo id, quitar el viejo */
   for (Hist **p = &history; *p; p = &(*p)->next)
-    if ((*p)->id == h->id) { Hist *o = *p; *p = o->next; free(o->app); free(o->summary); free(o->body); free(o->icon); free(o->entry); free(o); break; }
+    if ((*p)->id == h->id) { Hist *o = *p; *p = o->next; hist_free(o); break; }
   h->next = history;
   history = h;
   history_trim();
@@ -129,8 +127,7 @@ static char *jstr(const char **pp) {
   return r;
 }
 void history_load(void) {
-  char *path = path_join(G.rt, "labwc-notif.json"), *txt = read_file(path, NULL);
-  free(path);
+  char *txt = read_in(G.rt, "labwc-notif.json");
   if (!txt) return;
   Hist **tail = &history;
   const char *p = txt;
@@ -154,7 +151,7 @@ void history_load(void) {
       free(key);
       if (*p == ',') p++;
     }
-    if (!h->id) { free(h->app); free(h->summary); free(h->body); free(h->icon); free(h->entry); free(h); continue; }
+    if (!h->id) { hist_free(h); continue; }
     char **f[] = {&h->app, &h->summary, &h->body, &h->icon, &h->entry};
     for (int i = 0; i < 5; i++) if (!*f[i]) *f[i] = strdup("");
     if (h->id >= next_id) next_id = h->id + 1; /* los numeros siguen: "Clear all" los usa */

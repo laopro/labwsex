@@ -45,16 +45,13 @@ bool dentry_read(const char *path, const char *lang, const char *lang2, DEntry *
     char *k = line, *v = eq + 1, **dst = NULL;
     while (*v == ' ') v++;
     for (char *t = eq - 1; t >= k && *t == ' '; t--) *t = 0;
-    if (!strcmp(k, "Name")) dst = &name;
+    struct { const char *key; char **to; } text[] = {{"GenericName", &e->generic}, {"Exec", &e->exec}, {"Icon", &e->icon}, {"Keywords", &e->keywords},
+                                                     {"OnlyShowIn", &e->only}, {"NotShowIn", &e->not}, {"URL", &e->url}};
+    for (int i = 0; i < 7; i++) if (!strcmp(k, text[i].key)) dst = text[i].to;
+    if (dst) {}
+    else if (!strcmp(k, "Name")) dst = &name;
     else if (lang && *lang && (snprintf(lk, sizeof lk, "Name[%s]", lang), !strcmp(k, lk))) dst = &l1;
     else if (lang2 && *lang2 && (snprintf(lk, sizeof lk, "Name[%s]", lang2), !strcmp(k, lk))) dst = &l2;
-    else if (!strcmp(k, "GenericName")) dst = &e->generic;
-    else if (!strcmp(k, "Exec")) dst = &e->exec;
-    else if (!strcmp(k, "Icon")) dst = &e->icon;
-    else if (!strcmp(k, "Keywords")) dst = &e->keywords;
-    else if (!strcmp(k, "OnlyShowIn")) dst = &e->only;
-    else if (!strcmp(k, "NotShowIn")) dst = &e->not;
-    else if (!strcmp(k, "URL")) dst = &e->url;
     else if (!strcmp(k, "Type")) { e->app = !strcmp(v, "Application"); e->link = !strcmp(v, "Link"); }
     else if (!strcmp(k, "NoDisplay")) e->nodisplay = !strcmp(v, "true");
     else if (!strcmp(k, "Hidden")) e->hidden = !strcmp(v, "true");
@@ -94,3 +91,18 @@ char *desktop_lookup(const char *app_id, const char *key) {
   free(s);
   return v;
 }
+/* Exec= -> orden para sh: quita %f %u %k...; con file, %f y %u son "$1" (y si no los trae, va al final) */
+static char *exec_make(const char *exec, bool term, bool file) {
+  char *cmd = malloc(strlen(exec) * 2 + 32 + sizeof TERM_SH), *d = cmd;
+  bool put = !file;
+  if (term) d += sprintf(d, TERM_SH);
+  for (const char *o = exec; *o; o++) {
+    if (*o != '%' || !o[1]) { *d++ = *o; continue; }
+    if (*++o == '%') *d++ = '%';
+    else if (file && strchr("fFuU", *o)) { d += sprintf(d, "\"$1\""); put = true; }
+  }
+  strcpy(d, put ? "" : " \"$1\"");
+  return cmd;
+}
+char *exec_line(const char *exec, bool term) { return exec_make(exec, term, false); }
+char *exec_file_line(const char *exec, bool term) { return exec_make(exec, term, true); }

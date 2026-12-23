@@ -1,14 +1,6 @@
 /* settings/start_button.c: texto e icono del boton de Inicio */
 #include "settings/settings.h"
 
-static void on_start_text(GtkEntry *e, gpointer u) {
-  g_key_file_set_string(cfg_file, "bar", "start_text", gtk_entry_get_text(e));
-  cfg_changed(FALSE);
-}
-static void on_start_icon(GtkEntry *e, gpointer u) {
-  g_key_file_set_string(cfg_file, "bar", "start_icon", gtk_entry_get_text(e));
-  cfg_changed(FALSE);
-}
 static void start_icon_browse(GtkButton *b, gpointer entry) {
   GtkWidget *d = gtk_file_chooser_dialog_new("Choose Start button icon", NULL, GTK_FILE_CHOOSER_ACTION_OPEN, "Cancel", GTK_RESPONSE_CANCEL,
                                              "Use this icon", GTK_RESPONSE_ACCEPT, NULL);
@@ -26,28 +18,9 @@ static void start_icon_browse(GtkButton *b, gpointer entry) {
   gtk_widget_destroy(d);
 }
 void start_button(GtkWidget *b) {
-  GtkWidget *t = gtk_entry_new();
-  char *v = g_key_file_get_string(cfg_file, "bar", "start_text", NULL); /* vacio = sin texto */
-  gtk_entry_set_text(GTK_ENTRY(t), v ? v : "Start");
-  g_free(v);
-  gtk_entry_set_placeholder_text(GTK_ENTRY(t), "No text");
-  gtk_entry_set_width_chars(GTK_ENTRY(t), 14);
-  g_signal_connect(t, "changed", G_CALLBACK(on_start_text), NULL);
+  GtkWidget *t = ui_entry("bar", "start_text", "Start", "No text", 14);
   ui_row(b, "Start button text", "Leave it empty to show only the icon", t);
-  GtkWidget *h = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6), *i = gtk_entry_new(), *br = gtk_button_new_with_label("Browse...");
-  v = g_key_file_get_string(cfg_file, "bar", "start_icon", NULL);
-  gtk_entry_set_text(GTK_ENTRY(i), v ? v : "");
-  g_free(v);
-  gtk_entry_set_placeholder_text(GTK_ENTRY(i), "No icon");
-  gtk_entry_set_width_chars(GTK_ENTRY(i), 18);
-  g_signal_connect(i, "changed", G_CALLBACK(on_start_icon), NULL);
+  GtkWidget *i = ui_entry("bar", "start_icon", "", "No icon", 18), *br = gtk_button_new_with_label("Browse...");
   g_signal_connect(br, "clicked", G_CALLBACK(start_icon_browse), i);
-  gtk_box_pack_start(GTK_BOX(h), i, FALSE, FALSE, 0);
-  gtk_box_pack_start(GTK_BOX(h), br, FALSE, FALSE, 0);
-  ui_row(b, "Start button icon", "A picture (SVG or PNG) or an icon name, like start-here", h);
-}
-/* barritas de RAM, CPU y red: el texto de al lado y el interruptor en el mismo renglon */
-void on_entry_text(GtkEntry *e, Key *k) {
-  g_key_file_set_string(cfg_file, k->group, k->key, gtk_entry_get_text(e));
-  cfg_changed(k->apply);
+  ui_row(b, "Start button icon", "A picture (SVG or PNG) or an icon name, like start-here", ui_hbox(i, br));
 }

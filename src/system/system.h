@@ -22,6 +22,10 @@ extern sd_event_source *sleep_timeout;
 bool media_playing(void);
 void screensaver_init(void);
 
+/* system/logind.c */
+int logind_call(const char *method, sd_bus_message **r);
+int logind_inhibit(const char *what, const char *why, const char *mode);
+
 /* system/power.c */
 void take_power_key(void);
 

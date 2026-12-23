@@ -74,23 +74,6 @@ static pixman_image_t *load_svg(const char *path, int px) {
   nsvgDelete(img);
   return out;
 }
-/* icono de linea: trazos SVG en un cuadro de 20x20, de un color */
-void icon_stroke(Ctx *c, const char *body, int x, int y, int px, uint32_t argb) {
-  char svg[900];
-  snprintf(svg, sizeof svg, "<svg width='20' height='20' fill='none' stroke='#%06x' stroke-width='1.1' stroke-linecap='round' stroke-linejoin='round'>%s</svg>", argb & 0xffffff, body);
-  NSVGimage *img = nsvgParse(svg, "px", 96);
-  NSVGrasterizer *r = nsvgCreateRasterizer();
-  int n = px * c->s;
-  uint8_t *rgba = calloc((size_t)n * n, 4);
-  if (img && r && rgba) {
-    nsvgRasterize(r, img, 0, 0, n / 20.0f, rgba, n, n, n * 4);
-    pixman_image_t *im = from_rgba(rgba, n, n, n);
-    if (im) { pixman_image_composite32(PIXMAN_OP_OVER, im, NULL, c->img, 0, 0, 0, 0, x * c->s, y * c->s, n, n); pixman_image_unref(im); }
-  }
-  free(rgba);
-  if (r) nsvgDeleteRasterizer(r);
-  if (img) nsvgDelete(img);
-}
 /* PNG de un archivo o de la memoria (path NULL), en el orden de bytes "format". Soltar con free */
 static uint8_t *load_png(const char *path, const void *buf, size_t len, int format, int max, int *w, int *h) {
   png_image p = {.version = PNG_IMAGE_VERSION};

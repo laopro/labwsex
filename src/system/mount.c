@@ -35,15 +35,6 @@ typedef struct {
   uint64_t size;
   char *drive, *label, *usage, *type, *mount;
 } Info;
-static char *vstr(sd_bus_message *m, const char *sig) {
-  const char *s = NULL;
-  char *r = NULL;
-  if (sd_bus_message_enter_container(m, 'v', sig) > 0) {
-    if (sd_bus_message_read_basic(m, sig[0], &s) > 0 && s) r = strdup(s);
-    sd_bus_message_exit_container(m);
-  }
-  return r;
-}
 static void read_props(sd_bus_message *m, const char *iface, Info *in, bool *drive_rm) {
   bool blk = !strcmp(iface, UD ".Block"), fs = !strcmp(iface, UD ".Filesystem"), drv = !strcmp(iface, UD ".Drive");
   in->blk |= blk;
@@ -55,17 +46,14 @@ static void read_props(sd_bus_message *m, const char *iface, Info *in, bool *dri
     sd_bus_message_read(m, "s", &k);
     sd_bus_message_peek_type(m, &t, &sig);
     if (!sig) sig = "";
-    if (blk && !strcmp(k, "HintIgnore") && !strcmp(sig, "b")) { int v = 0; sd_bus_message_read(m, "v", "b", &v); in->ignore = v; }
-    else if (blk && !strcmp(k, "HintSystem") && !strcmp(sig, "b")) {
-      int v = 0; sd_bus_message_read(m, "v", "b", &v); in->system = v;
-    } else if (blk && !strcmp(k, "HintAuto") && !strcmp(sig, "b")) {
-      int v = 0; sd_bus_message_read(m, "v", "b", &v); in->manual = !v;
-    }
+    bool *flag = !blk || strcmp(sig, "b") ? NULL : !strcmp(k, "HintIgnore") ? &in->ignore : !strcmp(k, "HintSystem") ? &in->system
+                 : !strcmp(k, "HintAuto") ? &in->manual : NULL;
+    if (flag) *flag = bus_int(m, "b") != (flag == &in->manual); /* HintAuto: al reves */
     else if (blk && !strcmp(k, "Size") && !strcmp(sig, "t")) sd_bus_message_read(m, "v", "t", &in->size);
-    else if (blk && !strcmp(k, "Drive") && !strcmp(sig, "o")) in->drive = vstr(m, "o");
-    else if (blk && !strcmp(k, "IdLabel") && !strcmp(sig, "s")) in->label = vstr(m, "s");
-    else if (blk && !strcmp(k, "IdUsage") && !strcmp(sig, "s")) in->usage = vstr(m, "s");
-    else if (blk && !strcmp(k, "IdType") && !strcmp(sig, "s")) in->type = vstr(m, "s");
+    else if (blk && !strcmp(k, "Drive") && !strcmp(sig, "o")) in->drive = bus_str(m, "o");
+    else if (blk && !strcmp(k, "IdLabel") && !strcmp(sig, "s")) in->label = bus_str(m, "s");
+    else if (blk && !strcmp(k, "IdUsage") && !strcmp(sig, "s")) in->usage = bus_str(m, "s");
+    else if (blk && !strcmp(k, "IdType") && !strcmp(sig, "s")) in->type = bus_str(m, "s");
     else if (blk && !strcmp(k, "Configuration") && !strcmp(sig, "a(sa{sv})")) {
       sd_bus_message_enter_container(m, 'v', sig);
       sd_bus_message_enter_container(m, 'a', "(sa{sv})");

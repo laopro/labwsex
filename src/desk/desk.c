@@ -44,8 +44,7 @@ void desk_output_gone(Output *o) {
 }
 void desk_init(void) {
   /* carpeta Escritorio de user-dirs.dirs (traducida si el sistema esta en otro idioma) */
-  char *ud = path_join(G.cfg, "../user-dirs.dirs"), *s = read_file(ud, NULL), *v = s ? strstr(s, "XDG_DESKTOP_DIR=\"") : NULL;
-  free(ud);
+  char *s = read_in(G.cfg, "../user-dirs.dirs"), *v = s ? strstr(s, "XDG_DESKTOP_DIR=\"") : NULL;
   if (v) {
     v += 17;
     v[strcspn(v, "\"")] = 0;
@@ -58,9 +57,7 @@ void desk_init(void) {
   D.trash = path_join(data, "Trash/files");
   free(data);
   mkdirs(D.trash);
-  char *db = path_join(G.cfg, "desktop-icons");
-  D.db = read_file(db, NULL);
-  free(db);
+  D.db = read_in(G.cfg, "desktop-icons");
   const char *lc = getenv("LC_ALL");
   if (!lc || !*lc) lc = getenv("LC_MESSAGES");
   if (!lc || !*lc) lc = getenv("LANG");

@@ -57,10 +57,9 @@ void tasks_init(void) {
   if (G.ftm) zwlr_foreign_toplevel_manager_v1_add_listener(G.ftm, &FTM_EV, NULL);
   layouts_load();
   const char *opt = getenv("XKB_DEFAULT_OPTIONS");
-  char *p_rc = path_join(G.cfg, "rc.xml"), *rc = read_file(p_rc, NULL);
+  char *rc = read_in(G.cfg, "rc.xml");
   layout_told = opt && strstr(opt, "grp:win_space_toggle") && rc && strstr(rc, "labwc-msg layout");
   free(rc);
-  free(p_rc);
   DIR *d = opendir("/sys/class/leds");
   struct dirent *e;
   while (d && (e = readdir(d)) && nleds < 8)

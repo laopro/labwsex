@@ -279,13 +279,8 @@ def restart_old_shell():
 
 
 def merge_rc(current, template):
-    """Update labwsex's Alt+Tab pieces and add its new shortcuts, keeping the rest of a user's rc.xml."""
-    for key in ("W-period", "W-semicolon"):  # the emoji panel, unless the user gave that key another use
-        bind = re.search(rf'[ \t]*<keybind\b(?=[^>]*\bkey="{key}")[^>]*>.*?</keybind>\n?', template, re.S)
-        if bind and not re.search(rf'\bkey="{key}"', current, re.I) and "</keyboard>" in current:
-            i = current.rindex("</keyboard>")
-            i = current.rfind("\n", 0, i) + 1 or i
-            current = current[:i] + bind.group(0) + current[i:]
+    """Update labwsex's Alt+Tab pieces and drop retired shortcuts, keeping the rest of a user's rc.xml."""
+    current = re.sub(r'[ \t]*<keybind\b[^>]*>\s*<action name="Execute" command="[^"]*labwc-msg emoji"\s*/>\s*</keybind>\n?', "", current)  # the emoji panel is gone
     keybind = re.search(r'<keybind\b(?=[^>]*\bkey="A-Tab")[^>]*>.*?</keybind>', template, re.S)
     if not keybind:
         return current
