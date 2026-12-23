@@ -57,6 +57,8 @@ with tempfile.TemporaryDirectory() as tmp:
             time.sleep(.5)
             assert child() == [pid], f'{what}: the shell died'
             assert cpu(pid)-used < .25, f'{what}: the shell is stuck'
+        # the window title has letters of other fonts: the system font cache (megabytes) must not stay loaded
+        assert '/fontconfig/' not in Path(f'/proc/{pid}/maps').read_text(), 'fontconfig cache still loaded'
         menus = ['pane tray','pane cal','pane notif','pane vol','pane net','pane bat','pane lang','pane proj','menu','clip','shutdown']
         for menu in menus:
             for how in ('outside','toggle','close'):

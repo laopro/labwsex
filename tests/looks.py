@@ -1,4 +1,4 @@
-"""Take a picture of every Settings page and panel with two builds and report the ones that look different.
+"""Take a picture of every Settings page, panel and taskbar style with two builds and report the ones that look different.
 No stored pictures: fonts and GTK change between computers. usage: looks.py OLD_BINARIES NEW_BINARIES OUT"""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -18,10 +18,13 @@ pages = re.findall(r'^  \{"[^"]+", "([^"]+)"', (root/'src/settings/window.c').re
 panels = ['menu', 'clip', 'shutdown', 'power', 'pane vol', 'pane net', 'pane bat', 'pane notif', 'pane lang', 'pane proj']
 assert len(pages) > 15
 W, H, BAR = 1100, 1400, 40
+bars = {'bar': '', 'bar icons': 'labels=false', 'bar groups': 'combine=true', 'bar grouped icons': 'combine=true\nlabels=false',
+        'bar compact': 'compact=true\nshow_power=true\nshow_network=false\nbattery_percent=true', 'bar logo': 'start_text=\nstart_icon=firefox',
+        'bar short': 'show_date=false\nshow_desktop_button=false\ntray_all=true'}
 
 
 def shoot(bins):
-    """{name: rgb pixels without the taskbar, whose clock changes}"""
+    """{name: rgb pixels}; without the taskbar, whose clock changes, except in the pictures of the bar itself"""
     shots = {}
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp)
@@ -33,6 +36,7 @@ def shoot(bins):
         for name in ('labwc-shell', 'labwc-settings', 'labwc-msg'):
             shutil.copy2(bins/name, cfg/'bin')
         (cfg/'autostart').write_text('')
+        (cfg/'taskbar-pins').write_text('firefox.desktop\nbtop.desktop\n')
         (cfg/'settings-size').write_text(f'{W-40} {H-100}')
         (cfg/'rc.xml').write_text((cfg/'rc.xml').read_text().replace('</labwc_config>',
             '<windowRules><windowRule identifier="*"><action name="Maximize"/></windowRule></windowRules></labwc_config>'))
@@ -44,15 +48,15 @@ def shoot(bins):
                    XDG_CURRENT_DESKTOP='labwc:wlroots', WLR_BACKENDS='headless', WLR_RENDERER='pixman')
         def start(*cmd):
             return subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        def grim():
+        def grim(bar=False):
             raw = subprocess.run(['grim', '-t', 'ppm', '-'], env=env, check=True, capture_output=True).stdout
-            return raw[-W*H*3:][:W*(H-BAR)*3]
-        def settled(before=None):
+            return raw[-W*(H-BAR)*3:] if bar else raw[-W*H*3:][:W*(H-BAR)*3]
+        def settled(before=None, bar=False):
             """the picture once it stops changing (and differs from before)"""
             last = None
             for _ in range(25):
                 time.sleep(.12)
-                now = grim()
+                now = grim(bar)
                 if now == last and now != before:
                     break
                 last = now
@@ -80,6 +84,14 @@ def shoot(bins):
                 win.terminate()
                 win.wait()
                 time.sleep(.1)
+            for n in range(3):
+                start('foot', '-c', '/dev/null', '-a', 'ab'[n//2], '-T', f'window {n}', 'sleep', '60')
+                time.sleep(.3)
+            time.sleep(max(0, time.time() % 60 - 50) and 61-time.time() % 60) # both builds within the same minute of the clock
+            for name, ini in bars.items():
+                (cfg/'settings.ini').write_text('[bar]\n'+ini+'\n')
+                time.sleep(.3)
+                shots[name] = settled(bar=True)
         finally:
             for p in (shell, labwc, bus):
                 if p and p.poll() is None:
@@ -102,5 +114,5 @@ with ThreadPoolExecutor(2) as pool:
 changed = [name for name in after if before[name] != after[name]]
 for name in changed:
     save(out/f'{name}.png', before[name], after[name])
-assert len(set(after.values())) == len(after), 'two pages look the same: something did not open'
+assert len(set(after.values())) == len(after), 'two pictures are the same: something did not open'
 print(f'{len(after)} pictures, {len(changed)} different' + (f' (before | after in {out}): '+', '.join(changed) if changed else ''))

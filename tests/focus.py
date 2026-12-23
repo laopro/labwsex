@@ -1,5 +1,6 @@
 """With a panel or menu open the rest of the desktop keeps working: the wheel, Alt+Tab, Alt+F4,
-Esc and a click outside do what they say, and the keyboard ends in the window that is seen. usage: focus.py BINARIES SRC
+Esc and a click outside do what they say, and the keyboard ends in the window that is seen.
+Taskbar buttons can be dragged. usage: focus.py BINARIES SRC
 The cases are shared out between several desktops at once (focus.py BINARIES SRC N is one of them)."""
 from pathlib import Path
 import os
@@ -172,6 +173,32 @@ esac
             mouse(x+32, y+40, 'move')
             mouse(x+60, 1060, 'up')
             wait(lambda: 'show_volume=true' in (cfg/'settings.ini').read_text().replace(' ', ''), 'the icon dragged out of the ^ box')
+        if sys.argv[3] == '3': # buttons dragged along the bar
+            def drag(x, to):
+                mouse(x, 1060, 'down')
+                for n in range(1, 5):
+                    mouse(x+(to-x)*n//4, 1060, 'move')
+                mouse(to, 1060, 'up')
+            reset()
+            send('task 1') # the other one in front: Win+1 on the window in front minimizes it
+            drag(150, 340)
+            send('task 1')
+            assert typed() == 'two', 'the first window button did not move to the right'
+            drag(340, 150)
+            send('task 1')
+            assert typed() == 'one', 'the second window button did not move to the left'
+            apps, pins = home/'.local/share/applications', cfg/'taskbar-pins'
+            apps.mkdir(parents=True)
+            for a in 'abc':
+                (apps/f'{a}.desktop').write_text(f'[Desktop Entry]\nType=Application\nName={a}\nExec=touch {home}/{a}\n')
+            pins.write_text('a.desktop\nb.desktop\nc.desktop\n')
+            send('reload-shell')
+            time.sleep(1)
+            drag(80, 180)
+            assert pins.read_text().split() == ['b.desktop', 'c.desktop', 'a.desktop'], pins.read_text()
+            mouse(80, 1060, 'click')
+            wait((home/'b').exists, 'the pinned app under the pointer')
+            assert not (home/'a').exists() and not (home/'c').exists(), 'dragging must not open the app'
         if sys.argv[3] == '0':
             keys('-M', 'alt', '-k', 'F4', '-m', 'alt')
             check(windows[1].proc.wait(timeout=3) is not None and windows[0].proc.poll() is None, 'Alt+F4 with nothing open must close the window in front')

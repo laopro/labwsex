@@ -40,12 +40,24 @@ static void known_add(FcFontSet *all, int i) {
   FcCharSetMerge(known, w, NULL);
   FcCharSetDestroy(w);
 }
+/* copia con sus letras aparte: las de FcPatternDuplicate siguen en la cache de fontconfig y la dejan cargada (~1 MB por carpeta) */
+static FcPattern *face_copy(FcPattern *p) {
+  FcPattern *f = FcPatternDuplicate(p);
+  FcCharSet *cs, *own = FcCharSetCreate();
+  if (f && own && FcPatternGetCharSet(f, FC_CHARSET, 0, &cs) == FcResultMatch && FcCharSetMerge(own, cs, NULL)) {
+    FcPatternDel(f, FC_CHARSET);
+    FcPatternAddCharSet(f, FC_CHARSET, own);
+  }
+  if (own) FcCharSetDestroy(own);
+  return f;
+}
 static bool face_add(FcPattern *p, int rank) {
   for (int i = 0; i < nface; i++) if (face_rank[i] == rank) return true;
-  if (nface == NFACE) return false;
+  FcPattern *f = nface < NFACE ? face_copy(p) : NULL;
+  if (!f) return false;
   int i = nface++;
   for (; i > 0 && face_rank[i - 1] > rank; i--) { face[i] = face[i - 1]; face_rank[i] = face_rank[i - 1]; }
-  face[i] = FcPatternDuplicate(p);
+  face[i] = f;
   face_rank[i] = rank;
   return true;
 }

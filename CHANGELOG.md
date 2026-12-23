@@ -25,6 +25,7 @@ This is the first numbered development build. Existing installations may show a 
 - Reuse search scores, index cached icons and read small previews of pinned clipboard text.
 
 ### Maintenance
+- Window titles with emoji or letters of other alphabets no longer keep the system font cache loaded (1 to 2 MB).
 - The emoji panel is gone, with its Win+. and Win+; shortcuts: a third of the program was its table. Updates remove those shortcuts from an existing `rc.xml`, unless you gave them another use. Emojis still show in titles and notifications.
 - Reading and saving files, D-Bus values, screen brightness, `.desktop` commands and Settings dialogs each have one shared function instead of repeated copies.
 - Reject malformed tray images and oversized notifications. Handle PAM prompts according to their type and clear discarded password bytes.

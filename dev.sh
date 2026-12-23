@@ -3,7 +3,7 @@
 #   ./dev.sh build        compila en dist/bin (solo lo que cambio)
 #   ./dev.sh test [NOMBRE...]   compila y corre las pruebas de tests/ a la vez, sin tocar tu escritorio
 #   ./dev.sh asan [NOMBRE...]   lo mismo con detectores de errores de memoria (menus y session)
-#   ./dev.sh looks [BIN]   fotos de cada pagina y panel, antes (lo instalado, o BIN) y ahora: dice cuales cambiaron
+#   ./dev.sh looks [BIN]   fotos de cada pagina, panel y estilo de barra, antes (lo instalado, o BIN) y ahora: dice cuales cambiaron
 #   ./dev.sh live         lo instala en tu escritorio como lo haria "labwsex update", conservando lo tuyo
 #   ./dev.sh map          rehace el mapa de archivos de AGENTS.md
 set -eu
@@ -18,7 +18,7 @@ run() { # run CARPETA_BIN CARPETA_BUILD PRUEBA...
       menus|stuck) set -- dbus-run-session -- python3 "tests/$n.py" "$b" "$o" ;;
       focus) set -- python3 tests/focus.py "$b" "$o" ;;
       session) set -- dbus-run-session -- python3 tests/session.py "$b" ;;
-      files|startup) set -- python3 "tests/$n.py" "$b/labwc-settings" ;;
+      files|startup|settings) set -- python3 "tests/$n.py" "$b/labwc-settings" ;;
       *) set -- python3 "tests/$n.py" ;;
     esac
     { if PATH="$b:$PATH" timeout 280 "$@" >"$log/$n" 2>&1; then echo "bien  $n"; else echo "FALLA $n"; tail -n 120 "$log/$n"; touch "$log/mal"; fi; } &
@@ -29,7 +29,7 @@ run() { # run CARPETA_BIN CARPETA_BUILD PRUEBA...
 cmd=${1:-}; [ $# = 0 ] || shift
 case $cmd in
   build) build ;;
-  test) build; [ $# -gt 0 ] || set -- structure menus stuck focus session files startup packages update install; run "$OUT/bin" "$OUT/build" "$@" ;;
+  test) build; [ $# -gt 0 ] || set -- structure menus stuck focus session settings files startup packages update install; run "$OUT/bin" "$OUT/build" "$@" ;;
   asan)
     make -s -j"$(nproc)" -C src asan ASAN_DIR="$OUT/asan"
     # exitcode=1 al primer error; lo que GTK y fontconfig no sueltan al salir no cuenta
