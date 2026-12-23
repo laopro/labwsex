@@ -107,7 +107,6 @@ void pin_menu(Surf *bar, int p, int x, int width);
 
 /* bar/menu.c */
 extern struct MenuState menu_st;
-void set_layer(void);
 
 /* bar/groups.c */
 extern struct GroupHoverState group_hover; /* miniaturas de un grupo al pasar el raton */

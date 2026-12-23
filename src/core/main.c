@@ -85,7 +85,6 @@ int main(int argc, char **argv) {
   sd_event_add_signal(G.ev, NULL, SIGTERM, on_quit, NULL);
   sd_event_add_signal(G.ev, NULL, SIGINT, on_quit, NULL);
   sd_event_add_signal(G.ev, NULL, SIGHUP, on_quit, NULL);
-  sd_event_add_inotify(G.ev, NULL, G.rt, IN_CREATE | IN_DELETE | IN_MOVED_TO | IN_CLOSE_WRITE, on_runtime, NULL);
   sd_event_add_inotify(G.ev, NULL, G.cfg, IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE, on_config, NULL);
   static char *dotc;
   dotc = strdup(G.cfg);

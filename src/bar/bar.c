@@ -107,7 +107,7 @@ void bar_create(Output *o) {
                  ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT,
              0, BAR_H, margin_fixed(o) ? -1 : BAR_H, "panel");
   o->bar_up = false;
-  set_layer();
+  bar_set_layer();
 }
 /* barra en todas las pantallas o solo en la principal (la de la laptop; si no hay, la primera) */
 static Output *main_output(void) {

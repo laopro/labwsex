@@ -169,9 +169,6 @@ void launcher_close(void) {
   icons_reset(); /* los iconos de las apps no se quedan en memoria (la barra recarga los suyos) */
   bar_dirty_all();
   bar_set_layer();
-  char *up = path_join(G.rt, "labwc-bar-up");
-  unlink(up);
-  free(up);
   malloc_trim(0); /* lo que se abrio y se cerro vuelve al sistema */
 }
 

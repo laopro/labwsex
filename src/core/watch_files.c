@@ -1,10 +1,6 @@
-/* core/watch_files.c: vigilar settings.ini, apps predeterminadas y el disparo de miniaturas (inotify) */
+/* core/watch_files.c: vigilar settings.ini, el fondo y las apps predeterminadas (inotify) */
 #include "core/core.h"
 
-int on_runtime(sd_event_source *s, const struct inotify_event *e, void *u) {
-  if (e->len && !strcmp(e->name, "labwc-bar-up")) bar_flag_changed();
-  return 0;
-}
 int on_config(sd_event_source *s, const struct inotify_event *e, void *u) {
   if (e->len && !strcmp(e->name, "wallpaper")) wall_reload();
   if (e->len && !strcmp(e->name, "settings.ini")) { settings_load(); tick_now(); }

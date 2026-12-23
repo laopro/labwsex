@@ -247,7 +247,6 @@ void layout_pick(int i);
 const char *bar_layout_name(void); /* "US", "LATAM"... (vacio con un solo idioma) */
 
 /* bar/menu.c */
-void bar_flag_changed(void);
 void menu_show(Surf *bar, int ax, int aw, MItem *items, int n, MenuFn fn, void *data, void (*free_data)(void *));
 void menu_close(void);
 void menu_show_at(Surf *parent, int x, int y, MItem *items, int n, MenuFn fn, void *data, void (*free_data)(void *));

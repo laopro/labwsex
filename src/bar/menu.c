@@ -9,14 +9,8 @@ static void list_leave(Surf *f);
 struct MenuState menu_st;
 #define ITEM_H 26
 #define SEP_H 9
-static bool flag_up(void) {
-  char *p = path_join(G.rt, "labwc-bar-up");
-  bool e = !access(p, F_OK);
-  free(p);
-  return e;
-}
-void set_layer(void) {
-  bool up = menu_st.open || pane_open() || launcher_open() || flag_up();
+void bar_set_layer(void) {
+  bool up = menu_st.open || pane_open() || launcher_open();
   Output *o;
   wl_list_for_each(o, &G.outputs, link) {
     if (!o->bar.ls || o->bar_up == up) continue;
@@ -25,14 +19,6 @@ void set_layer(void) {
     wl_surface_commit(o->bar.s);
   }
 }
-static bool panel_was_open;
-void bar_flag_changed(void) {
-  set_layer();
-  bool open = flag_up();
-  if (panel_was_open && !open) { bar_refresh_volume(); bar_refresh_net(); } /* se cerro un panel: puede haber cambiado algo */
-  panel_was_open = open;
-}
-void bar_set_layer(void) { set_layer(); }
 /* los renglones de M.all desde "from" hasta que la sangria baje de "lvl" (saltando lo que cuelga de submenus) */
 static void list_build(MList *l, int from, int lvl) {
   free(l->items); free(l->map);
@@ -67,7 +53,7 @@ void menu_close(void) {
   free(menu_st.all);
   if (menu_st.free_data) menu_st.free_data(menu_st.data);
   menu_st.all = NULL; menu_st.nall = 0; menu_st.data = NULL; menu_st.free_data = NULL;
-  set_layer();
+  bar_set_layer();
   kb_release();
   malloc_trim(0); /* lo que se abrio y se cerro vuelve al sistema */
 }
@@ -218,7 +204,7 @@ static void menu_open(Surf *bar, int ax, int ay, int aw, int ah, bool up, MItem 
   list_size(&menu_st.top, bar->scale, &w, &h);
   for (int i = 0; i < menu_st.top.n; i++) if (menu_st.top.items[i].indent) w = MIN(480, w + 12 * menu_st.top.items[i].indent);
   list_surf(&menu_st.top);
-  set_layer();
+  bar_set_layer();
   bool hov = G.popup_nograb;
   surf_popup(&menu_st.top.surf, bar, ax, ay, aw, ah, w, h, up);
   if (!hov) kb_acquire(); /* Esc y flechas (la lista que sale al pasar el raton no le quita el teclado a la ventana) */

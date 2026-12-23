@@ -37,7 +37,6 @@ int on_tick(sd_event_source *s, uint64_t t, void *u);
 int on_quit(sd_event_source *s, const struct signalfd_siginfo *si, void *u);
 
 /* core/watch_files.c */
-int on_runtime(sd_event_source *s, const struct inotify_event *e, void *u);
 int on_config(sd_event_source *s, const struct inotify_event *e, void *u);
 void mime_sync(const char *dir);
 int on_dotconfig(sd_event_source *s, const struct inotify_event *e, void *u);

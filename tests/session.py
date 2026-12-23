@@ -27,7 +27,8 @@ with tempfile.TemporaryDirectory() as tmp:
     labwc = subprocess.Popen(['labwc','-C',cfg], env=env)
     shell = None
     def send(cmd):
-        subprocess.run([bins/'labwc-msg',cmd],env=env,check=True)
+        # after a reload the old pipe is still there for a moment, with nobody reading it
+        wait(lambda:subprocess.run([bins/'labwc-msg',cmd],env=env).returncode == 0)
     def child():
         return Path(f'/proc/{shell.pid}/task/{shell.pid}/children').read_text().strip()
     try:

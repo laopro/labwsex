@@ -121,7 +121,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `registry.c`: protocolos de Wayland disponibles y pantallas que entran y salen
 - `surface.c`: superficies: buffers, repintar solo lo que cambio, capas, popups y tamanos
 - `util.c`: rutas, leer archivos, reloj y temporizadores
-- `watch_files.c`: vigilar settings.ini, apps predeterminadas y el disparo de miniaturas (inotify)
+- `watch_files.c`: vigilar settings.ini, el fondo y las apps predeterminadas (inotify)
 
 **src/desk/**
 - `desk.c`: escritorio: arranque, vigilar la carpeta, crear carpeta o archivo y ordenes "desk ..."
