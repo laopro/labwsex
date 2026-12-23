@@ -15,7 +15,18 @@ int rows_visible(void) { return L.mode == L_APPS ? S.menu_rows : L.mode == L_CLI
 int launcher_row_h(void) { return L.mode == L_CLIP ? CLIP_ROW_H : ROW_H; }
 bool has_search(void) { return L.mode == L_APPS; }
 int list_y(void) { return L.mode == L_CLIP ? CLIP_HEAD : PAD + (has_search() ? SEARCH_H + 6 : 0) + (L.msg[0] ? MSG_H : 0); }
-int start_rows(void) { return L.rows ? L.rows : MAX(S.menu_rows, 8); }
+void launcher_fit(int *w, int *h) { /* que quepa en la pantalla mas chica, sin tapar la barra */
+  Output *o;
+  wl_list_for_each(o, &G.outputs, link) {
+    if (o->wall.w > 0) *w = MIN(*w, o->wall.w);
+    if (o->wall.h > BAR_H) *h = MIN(*h, o->wall.h - BAR_H);
+  }
+}
+int start_rows(void) { /* 14 renglones: lo mismo que mide la busqueda */
+  int w = 0, h = 2 * PAD + (L.rows ? L.rows : S.menu_rows) * SROW;
+  launcher_fit(&w, &h);
+  return (h - 2 * PAD) / SROW;
+}
 static int tiles_w(void) { return L.npins ? 2 * PAD + TCOLS * TILE + (TCOLS - 1) * TGAP : 0; }
 int launcher_width(void) { return L.mode == L_EMOJI ? emoji_w() : L.mode == L_SHUTDOWN ? 440 : L.mode == L_APPS ? S.menu_width + tiles_w() : L.mode == L_CLIP ? W_CLIP : W_POWER; }
 int launcher_height(void) { return L.mode == L_EMOJI ? emoji_h() : L.mode == L_SHUTDOWN ? 304 : L.mode == L_APPS ? 2 * PAD + start_rows() * SROW : list_y() + rows_visible() * launcher_row_h() + PAD; }
@@ -111,14 +122,14 @@ void launcher_key(uint32_t sym, const char *utf8) {
   case XKB_KEY_End: if (!n) { launcher_move_sel(L.nidx); return; } break;
   case XKB_KEY_Delete: case XKB_KEY_KP_Delete:
     if (L.mode == L_CLIP) {
-      if (kb_ctrl() && kb_shift()) { const char *v[] = {"cliphist", "wipe", NULL}; char *o = run_out(v); free(o); reload_clips_keep(); }
-      else if (L.nidx) { clip_delete(&L.clips[L.idx[L.sel]]); reload_clips_keep(); }
+      if (kb_ctrl() && kb_shift()) clip_clear_all();
+      else if (L.nidx) clip_delete(&L.clips[L.idx[L.sel]]);
       return;
     }
     break;
   }
   if (L.mode == L_CLIP && kb_ctrl() && (sym == XKB_KEY_p || sym == XKB_KEY_P)) {
-    if (L.nidx) { clip_pin(&L.clips[L.idx[L.sel]]); L.sel = 0; reload_clips_keep(); }
+    if (L.nidx) clip_pin(&L.clips[L.idx[L.sel]]);
     return;
   }
   if (!has_search() && L.mode != L_CLIP) return; /* Win+V: sin caja, pero escribir filtra */

@@ -142,7 +142,8 @@ static void win_on_app_id(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, co
   w->desk = b ? strdup(b + 1) : NULL;
   free(path);
 }
-static void win_on_output(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct wl_output *o) {}
+static void win_on_output_enter(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct wl_output *o) { ((Win *)d)->out = o; }
+static void win_on_output_leave(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct wl_output *o) {}
 static void win_on_state(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct wl_array *a) {
   Win *w = d;
   uint32_t *s;
@@ -245,7 +246,7 @@ static void win_on_closed(void *d, struct zwlr_foreign_toplevel_handle_v1 *h) {
   bar_dirty_all();
 }
 static void win_on_parent(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct zwlr_foreign_toplevel_handle_v1 *p) {}
-static const struct zwlr_foreign_toplevel_handle_v1_listener WIN_EV = {win_on_title, win_on_app_id, win_on_output, win_on_output, win_on_state, win_on_done, win_on_closed, win_on_parent};
+static const struct zwlr_foreign_toplevel_handle_v1_listener WIN_EV = {win_on_title, win_on_app_id, win_on_output_enter, win_on_output_leave, win_on_state, win_on_done, win_on_closed, win_on_parent};
 static void win_on_new(void *d, struct zwlr_foreign_toplevel_manager_v1 *m, struct zwlr_foreign_toplevel_handle_v1 *h) {
   Win *w = calloc(1, sizeof *w);
   w->h = h;

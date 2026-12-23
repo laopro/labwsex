@@ -8,7 +8,7 @@ el codigo sea corto y claro. Todo el escritorio es **un solo proceso en C sin GT
 1. Busca en el [mapa](#mapa) el archivo del tema y abre solo ese y la cabecera de su carpeta. Rara vez hacen falta mas de 2 o 3.
 2. Arregla la causa donde nace. Nada de parches sobre parches: si algo ya existe, cambialo; si se repite, usa una tabla o una funcion.
 3. `./dev.sh build` (segundos) y `./dev.sh test NOMBRE` con la prueba del tema; antes de entregar, `./dev.sh test` completo.
-   Si tocaste memoria o ciclos de vida, `./dev.sh asan`.
+   Si tocaste memoria o ciclos de vida, `./dev.sh asan`. Si tocaste algo que se ve, `./dev.sh looks` antes de `live`: solo debe cambiar lo que querias.
 4. `./dev.sh live` lo pone en el escritorio real. Mira `git diff` antes; commit y push solo si la persona lo pide.
 
 ## Carpetas
@@ -50,8 +50,8 @@ mandar a la cajita ^, una linea en `HIDEABLE` de `bar/status.c`.
 **Pagina de Settings.** `settings/pg_x.c`, prototipo en `settings/settings.h`, `ui_page(...)` en `settings/main.c`, y su nombre en `CATS` y `FIND`
 (`settings/window.c`: categoria y palabras del buscador).
 
-**Correr un programa.** `spawn` si no importa la salida, `capture` para leerla sin esperar. `run_out` congela la barra hasta 3 s: solo para
-algo de milisegundos.
+**Correr un programa.** `spawn` si no importa la salida, `capture` para leerla y `wait_child` para saber cuando termino. La barra nunca espera
+a un programa: `run_out` es solo para procesos aparte. Una propiedad de D-Bus se cambia con `bus_set`, que tampoco espera.
 
 **Ventana propia.** `surf_init`, llenar `paint`/`press`/`motion`, y `surf_layer` o `surf_popup`. `paint` recibe coordenadas logicas; `Ctx`
 aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.

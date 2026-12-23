@@ -153,14 +153,13 @@ static int bt_scan_tick(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_set_enabled(s, SD_EVENT_ON);
   return 0;
 }
+static int bt_powered(sd_bus_message *m, void *u, sd_bus_error *e) { if (P.open && P.kind == PANE_BT) pane_rebuild(); return 0; }
 void bt_act(Row *r, int part) {
   if (r->id == 900) { pane_close(); open_settings("Bluetooth"); return; }
   if (r->id == 1) {
-    if (!r->on) { const char *a[] = {"rfkill", "unblock", "bluetooth", NULL}; char *o = run_out(a); free(o); }
-    sd_bus_set_property(G.sys, "org.bluez", P.adapter, "org.bluez.Adapter1", "Powered", NULL, "b", (int)!r->on);
-    pane_rebuild();
+    bt_power(P.adapter, !r->on, bt_powered);
   } else if (r->id == 2 && !P.scan_timer && P.adapter[0]) {
-    sd_bus_set_property(G.sys, "org.bluez", P.adapter, "org.bluez.Adapter1", "Pairable", NULL, "b", 1);
+    bus_set("org.bluez", P.adapter, "org.bluez.Adapter1", "Pairable", NULL, "b", 1);
     sd_bus_call_method_async(G.sys, NULL, "org.bluez", P.adapter, "org.bluez.Adapter1", "StartDiscovery", NULL, NULL, "");
     P.scan_ticks = 0;
     P.scan_timer = timer_after(2000, bt_scan_tick, NULL);
@@ -182,12 +181,12 @@ void bt_act(Row *r, int part) {
       /* la busqueda estorba al emparejar; y sin "Pairable" BlueZ no guarda las llaves y luego no reconecta */
       if (P.scan_timer) { sd_event_source_disable_unref(P.scan_timer); P.scan_timer = NULL; }
       sd_bus_call_method_async(G.sys, NULL, "org.bluez", P.adapter, "org.bluez.Adapter1", "StopDiscovery", NULL, NULL, "");
-      sd_bus_set_property(G.sys, "org.bluez", P.adapter, "org.bluez.Adapter1", "Pairable", NULL, "b", 1);
+      bus_set("org.bluez", P.adapter, "org.bluez.Adapter1", "Pairable", NULL, "b", 1);
       snprintf(bt_path, sizeof bt_path, "%s", r->data);
       snprintf(bt_name, sizeof bt_name, "%s", r->text);
       /* de confianza ANTES de emparejar: al terminar, el audifono abre el audio por su cuenta y BlueZ lo deja
        * pasar sin preguntar (en KDE es la notificacion "Trust this device"; si nadie contesta, el audio se traba) */
-      sd_bus_set_property(G.sys, "org.bluez", r->data, "org.bluez.Device1", "Trusted", NULL, "b", 1);
+      bus_set("org.bluez", r->data, "org.bluez.Device1", "Trusted", NULL, "b", 1);
       sd_bus_message *pm = NULL; /* emparejar puede tardar: hasta 40 s */
       if (sd_bus_message_new_method_call(G.sys, &pm, "org.bluez", r->data, "org.bluez.Device1", "Pair") >= 0) {
         sd_bus_call_async(G.sys, NULL, pm, bt_paired, NULL, 40000000);

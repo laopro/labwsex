@@ -77,6 +77,7 @@ int launcher_row_h(void);
 bool has_search(void);
 int list_y(void);
 int start_rows(void);
+void launcher_fit(int *w, int *h);
 int launcher_width(void);
 int launcher_height(void);
 extern const char *const power_items[6][3];

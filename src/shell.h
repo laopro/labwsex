@@ -188,7 +188,10 @@ extern struct G G;
 #define sd_bus_call_method(bus, ...) BUS_WAIT(bus, (sd_bus_call_method)(b_, __VA_ARGS__))
 #define sd_bus_get_property_string(bus, ...) BUS_WAIT(bus, (sd_bus_get_property_string)(b_, __VA_ARGS__))
 #define sd_bus_get_property_trivial(bus, ...) BUS_WAIT(bus, (sd_bus_get_property_trivial)(b_, __VA_ARGS__))
-#define sd_bus_set_property(bus, ...) BUS_WAIT(bus, (sd_bus_set_property)(b_, __VA_ARGS__))
+/* cambiar una propiedad no espera: quien necesite saber que termino pasa done (o NULL) */
+#pragma GCC poison sd_bus_set_property
+#define bus_set(dest, path, iface, prop, done, type, value) \
+  sd_bus_call_method_async(G.sys, NULL, dest, path, "org.freedesktop.DBus.Properties", "Set", done, NULL, "ssv", iface, prop, type, value)
 #define sd_bus_list_names(bus, ...) BUS_WAIT(bus, (sd_bus_list_names)(b_, __VA_ARGS__))
 
 /* ---------- tipos que usan varias funciones de abajo ---------- */
@@ -230,6 +233,8 @@ void bar_pane_key(const char *name);
 /* bar/battery.c */
 void bar_refresh_battery(void);
 
+/* bar/bluetooth.c */
+void bt_power(const char *adapter, bool on, sd_bus_message_handler_t done);
 /* bar/input.c */
 void bar_dnd_motion(Surf *bar, int x, int y); /* arrastre de archivos sobre la barra */
 void bar_dnd_end(void);
@@ -328,8 +333,7 @@ pid_t spawn_pipe(const char *const argv[], int *fd); /* fd: por donde se lee lo 
 void wait_child(pid_t pid, void (*fn)(int status, void *data), void *data);
 void capture_binary(const char *const argv[], BinaryFn fn, void *data);
 void capture(const char *const argv[], CaptureFn fn, void *data);
-char *run_out(const char *const argv[]);
-char *run_out_len(const char *const argv[], size_t *len);
+char *run_out(const char *const argv[], size_t *len);
 
 /* core/surface.c */
 void surf_init(Surf *f);

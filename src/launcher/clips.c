@@ -124,7 +124,7 @@ int clip_worker(const char *kind, const char *id, int px) {
   else {
     const char *a[] = {"cliphist", "decode", id, NULL};
     size_t n = 0;
-    char *buf = run_out_len(a, &n);
+    char *buf = run_out(a, &n);
     im = icon_from_memory((const uint8_t *)buf, n, px);
     free(buf);
   }
@@ -177,33 +177,43 @@ void clip_use(Clip *c) {
   spawn(v, -1);
   free(act);
 }
+/* cambios al historial: los hace otro programa y al terminar se vuelve a leer; mientras tanto no se acepta otro */
+static void clip_changed(int status, void *token) { if ((uintptr_t)token == clip_epoch) reload_clips_keep(); }
+static void clip_change(const char *cmd, const char *line, const char *file) {
+  const char *v[] = {"/bin/sh", "-c", cmd, "sh", line, file, NULL};
+  clip_loading = true;
+  wait_child(spawn(v, -1), clip_changed, (void *)clip_epoch);
+}
 void clip_delete(Clip *c) {
-  if (c->pin) unlink(c->line);
-  else { const char *v[] = {"sh", "-c", "printf '%s' \"$1\" | cliphist delete", "sh", c->line, NULL}; char *o = run_out(v); free(o); }
+  if (clip_loading) return;
+  if (c->pin) { unlink(c->line); reload_clips_keep(); }
+  else clip_change("printf '%s' \"$1\" | cliphist delete", c->line, NULL);
 }
 void clip_pin(Clip *c) {
-  if (c->pin) { unlink(c->line); return; }
+  if (clip_loading) return;
+  L.sel = 0;
+  if (c->pin) { unlink(c->line); reload_clips_keep(); return; }
   char *pd = clip_dir("pins", false), *top = clip_dir(NULL, false), name[64];
   mkdir(top, 0700); mkdir(pd, 0700); /* la primera vez no existen */
-  free(top);
   struct timespec ts;
   clock_gettime(CLOCK_REALTIME, &ts);
   snprintf(name, sizeof name, "%lld%09ld%s", (long long)ts.tv_sec, ts.tv_nsec, c->image ? ".png" : ".txt");
   char *f = path_join(pd, name);
-  const char *v[] = {"sh", "-c", "printf '%s' \"$1\" | cliphist decode > \"$2\"", "sh", c->line, f, NULL};
-  char *o = run_out(v);
-  free(o); free(f); free(pd);
+  clip_change("printf '%s' \"$1\" | cliphist decode > \"$2\"", c->line, f);
+  free(f); free(pd); free(top);
 }
-void clip_clear_all(void) { const char *v[] = {"cliphist", "wipe", NULL}; char *o = run_out(v); free(o); L.sel = 0; reload_clips_keep(); } /* los anclados se quedan */
+void clip_clear_all(void) { /* los anclados se quedan */
+  if (clip_loading) return;
+  L.sel = 0;
+  clip_change("cliphist wipe", NULL, NULL);
+}
 static void clip_menu_act(int id, void *u) {
   int r = (int)(intptr_t)u;
   if (!L.open || L.mode != L_CLIP || r < 0 || r >= L.nidx) return;
   Clip *k = &L.clips[L.idx[r]];
   if (id == 1) clip_delete(k);
   else if (id == 2) clip_pin(k);
-  else if (id == 3) { clip_clear_all(); return; }
-  L.sel = 0;
-  reload_clips_keep();
+  else if (id == 3) clip_clear_all();
 }
 void clip_menu(Surf *f, int r, int x, int y) { /* como Windows 10: Delete, Pin/Unpin, Clear all */
   MItem *it = calloc(4, sizeof *it);

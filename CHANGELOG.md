@@ -27,6 +27,9 @@ This is the first numbered development build. Existing installations may show a 
 - Keep the installer out of the system's disk authorization policy. Previously installed policies are unchanged.
 - The source is split into one file per topic, with a map and recipes in `AGENTS.md`. Settings, commands and panels are tables. `./dev.sh` builds, tests and installs.
 - Updating now also applies the small window icons and the Alt+Tab look, and removes scripts that are no longer used.
+- A program that hangs no longer freezes the taskbar: clipboard edits, Bluetooth and power mode changes run in the background.
+- Start opens as tall as search (14 rows by default) and always fits the screen.
+- With several monitors, panels opened from the keyboard appear where the active window is.
 - Win+Up and "Always on top" are handled by the bar itself. The `panel` and `osd` scripts are gone; updates convert an existing `rc.xml`.
 - Run `labwsex diagnose` for a local text report. No background collector or automatic upload.
 - Add an Arch Linux CI job and a startup selection test.

@@ -110,9 +110,8 @@ void capture_binary(const char *const argv[], BinaryFn fn, void *data) {
   capture_start(argv, NULL, fn, data);
 }
 
-/* ejecuta y devuelve la salida (para datos que llegan en milisegundos al abrir el panel) */
-char *run_out(const char *const argv[]) { return run_out_len(argv, NULL); }
-char *run_out_len(const char *const argv[], size_t *outlen) {
+/* ejecuta, espera y devuelve la salida: solo en procesos aparte (--clip-thumbnail); la barra usa capture o wait_child */
+char *run_out(const char *const argv[], size_t *outlen) {
   int fd;
   pid_t pid = spawn_pipe(argv, &fd);
   if (pid < 0) return NULL;
@@ -120,7 +119,7 @@ char *run_out_len(const char *const argv[], size_t *outlen) {
   char *b = malloc(cap);
   ssize_t k;
   uint64_t end = now_ms() + 3000;
-  for (;;) { /* 3 s como mucho: un programa trabado no congela la barra */
+  for (;;) { /* 3 s como mucho */
     int64_t left = (int64_t)(end - now_ms());
     struct pollfd pf = {fd, POLLIN, 0};
     int pr = left > 0 ? poll(&pf, 1, (int)left) : 0;

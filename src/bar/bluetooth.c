@@ -10,6 +10,23 @@ static void bt_set(int on) {
   bar_dirty_all();
   if (session_ready && on >= 0) session_put("bluetooth", on ? "on" : "off");
 }
+/* encender: primero se quita el bloqueo de rfkill y, cuando termina, se enciende el adaptador */
+typedef struct { sd_bus_message_handler_t done; char adapter[]; } PowerOn;
+static void bt_unblocked(int status, void *u) {
+  PowerOn *p = u;
+  bus_set("org.bluez", p->adapter, "org.bluez.Adapter1", "Powered", p->done, "b", 1);
+  free(p);
+}
+void bt_power(const char *adapter, bool on, sd_bus_message_handler_t done) {
+  if (!on) { bus_set("org.bluez", adapter, "org.bluez.Adapter1", "Powered", done, "b", 0); return; }
+  const char *v[] = {"rfkill", "unblock", "bluetooth", NULL};
+  PowerOn *p = malloc(sizeof *p + strlen(adapter) + 1);
+  p->done = done;
+  strcpy(p->adapter, adapter);
+  pid_t pid = spawn(v, -1);
+  if (pid > 0) wait_child(pid, bt_unblocked, p);
+  else bt_unblocked(0, p); /* sin rfkill */
+}
 static bool bt_restored;
 void bt_restore(void) {
   if (bt_restored || bt_on < 0 || !bt_path[0]) return;
@@ -18,14 +35,7 @@ void bt_restore(void) {
     session_put("bluetooth", bt_on ? "on" : "off");
   } else {
     int want = !strcmp(v, "on");
-    if (bt_on != want) {
-      if (want) {
-        const char *a[] = {"rfkill", "unblock", "bluetooth", NULL};
-        char *o = run_out(a);
-        free(o);
-      }
-      sd_bus_set_property(G.sys, "org.bluez", bt_path, "org.bluez.Adapter1", "Powered", NULL, "b", want);
-    }
+    if (bt_on != want) bt_power(bt_path, want, NULL);
   }
   bt_restored = true;
 }

@@ -10,6 +10,7 @@ typedef struct Win {
   struct zwlr_foreign_toplevel_handle_v1 *h;
   char *title, *app_id, *icon, *name; /* name: el de la app (.desktop), para el boton agrupado */
   char *desk; /* su archivo .desktop ("firefox.desktop"), para los anclados */
+  struct wl_output *out; /* la ultima pantalla en la que entro */
   bool max, min, active, full;
   int hidden; /* mostrar escritorio: 1 estaba visible, 2 ademas activa */
   bool ontop;  /* puesta "siempre encima" desde la barra (labwc no lo informa) */

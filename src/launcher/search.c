@@ -53,11 +53,7 @@ void search_build(int tab) {
     surf_resize(&L.surf, launcher_width(), launcher_height());
   } else {
     int w = 760, h = 524;
-    Output *o;
-    wl_list_for_each(o, &G.outputs, link) {
-      if (o->wall.w > 0) w = MIN(w, o->wall.w);
-      if (o->wall.h > BAR_H) h = MIN(h, o->wall.h - BAR_H);
-    }
+    launcher_fit(&w, &h);
     if (w != L.surf.w || h != L.surf.h) surf_resize(&L.surf, w, h);
     search.items = calloc(L.nent + 48, sizeof(Match));
     if (!search.items) return;

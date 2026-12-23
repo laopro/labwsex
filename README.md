@@ -172,6 +172,7 @@ Run from the repository root with the build dependencies installed. Build output
 ./dev.sh build    # compile only what changed
 ./dev.sh test     # every suite in parallel, on virtual outputs
 ./dev.sh asan     # the graphical suites with memory error detectors
+./dev.sh looks    # pictures of every page and panel, installed version against this one
 STRESS=15 IDLE=60 dbus-run-session -- sh src/bench.sh dist/bin/labwc-shell
 ```
 

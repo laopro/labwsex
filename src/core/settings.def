@@ -57,6 +57,6 @@ BOOL(clip_keep, "clipboard", "keep_after_restart", true, 0)
 BOOL(clip_paste, "clipboard", "auto_paste", true, 0)
 NUM(clip_rows, "clipboard", "rows", 8, 4, 14, 0)
 
-NUM(menu_rows, "start_menu", "rows", 10, 5, 16, 0)
+NUM(menu_rows, "start_menu", "rows", 14, 8, 24, 0)
 NUM(menu_width, "start_menu", "width", 320, 280, 900, 0) /* la lista; los mosaicos anclados van aparte */
 BOOL(menu_frequent, "start_menu", "most_used_first", true, 0)

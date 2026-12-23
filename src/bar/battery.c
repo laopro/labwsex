@@ -54,17 +54,18 @@ static void bl_set(const char *dev, long v) {
   sd_bus_call_method_async(G.sys, NULL, "org.freedesktop.login1", "/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session",
                            "SetBrightness", NULL, NULL, "ssu", "backlight", dev, (uint32_t)v);
 }
-#define PPD "org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles", "org.freedesktop.UPower.PowerProfiles"
+#define PP "org.freedesktop.UPower.PowerProfiles"
+#define PP_PATH "/org/freedesktop/UPower/PowerProfiles"
 static void saver_set_on(bool on) {
   if (on == saver_on || !G.sys) return;
   saver_on = on;
   char *cur = NULL;
-  sd_bus_get_property_string(G.sys, PPD, "ActiveProfile", NULL, &cur);
+  sd_bus_get_property_string(G.sys, PP, PP_PATH, PP, "ActiveProfile", NULL, &cur);
   long max = 0, bl;
   char dev[64] = "";
   if (on) {
     snprintf(saver_prof, sizeof saver_prof, "%s", cur ? cur : "");
-    if (cur && strcmp(cur, "power-saver")) sd_bus_set_property(G.sys, PPD, "ActiveProfile", NULL, "s", "power-saver");
+    if (cur && strcmp(cur, "power-saver")) bus_set(PP, PP_PATH, PP, "ActiveProfile", NULL, "s", "power-saver");
     saver_bl = saver_set = -1;
     if ((bl = bl_read(dev, sizeof dev, &max)) > 1 && max > 0) {
       saver_bl = bl; saver_set = MAX(1, bl * 7 / 10);
@@ -74,7 +75,7 @@ static void saver_set_on(bool on) {
     notify_local("battery-low", "Battery saver is on", "Brightness was lowered and the computer is saving power until you plug it in.");
   } else {
     if (cur && saver_prof[0] && !strcmp(cur, "power-saver") && strcmp(saver_prof, "power-saver"))
-      sd_bus_set_property(G.sys, PPD, "ActiveProfile", NULL, "s", saver_prof);
+      bus_set(PP, PP_PATH, PP, "ActiveProfile", NULL, "s", saver_prof);
     if (saver_bl > 0 && (bl = bl_read(dev, sizeof dev, &max)) >= 0 && labs(bl - saver_set) <= MAX(1, max / 100) && !strcmp(dev, saver_dev))
       bl_set(dev, saver_bl); /* solo si no moviste el brillo */
     saver_bl = saver_set = -1;

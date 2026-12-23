@@ -146,10 +146,18 @@ void bar_destroy(Output *o) {
 }
 
 /* ---------- atajos (core/commands.c) ---------- */
-static Output *first_bar(void) {
-  Output *o;
-  wl_list_for_each(o, &G.outputs, link) if (o->bar.ls) return o;
-  return NULL;
+/* donde se trabaja: la pantalla de lo nuestro que esta bajo el puntero (la barra), o la de la ventana activa */
+static Output *current_bar(void) {
+  Output *o, *first = NULL;
+  struct wl_output *at = G.focus && G.focus->out ? G.focus->out->wl : NULL;
+  Win *w;
+  if (!at) wl_list_for_each(w, &wins, link) if (w->active) at = w->out;
+  wl_list_for_each(o, &G.outputs, link) {
+    if (!o->bar.ls) continue;
+    if (o->wl == at) return o;
+    if (!first) first = o;
+  }
+  return first;
 }
 void bar_task_key(int k) { /* Win+1..9: el k-esimo boton (desde 0), anclados incluidos */
   Slot sl[64];
@@ -168,7 +176,7 @@ int bar_button_pane(int kind) {
   return 0;
 }
 void bar_pane_key(const char *name) { /* abre un panel pegado a su boton; oculto, a la derecha */
-  Output *o = first_bar();
+  Output *o = current_bar();
   if (!o) return;
   BarData *b = o->bar.data;
   for (size_t i = 0; i < sizeof PANES / sizeof *PANES; i++) {

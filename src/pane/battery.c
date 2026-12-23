@@ -97,9 +97,9 @@ void set_brightness(int pct) {
   sd_bus_call_method_async(G.sys, NULL, "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
                            "org.freedesktop.login1.Session", "SetBrightness", NULL, NULL, "ssu", "backlight", P.bl, (uint32_t)v);
 }
-static void set_profile(int k) { sd_bus_set_property(G.sys, PP, PP_PATH, PP, "ActiveProfile", NULL, "s", PROF[CLAMP(k, 0, 2)][0]); }
+static int profile_set(sd_bus_message *m, void *u, sd_bus_error *e) { if (P.open && P.kind == PANE_BAT) pane_rebuild(); return 0; }
 void battery_act(Row *r, int part) {
-  if (r->id == 10) set_profile(r->val);
+  if (r->id == 10) { bus_set(PP, PP_PATH, PP, "ActiveProfile", profile_set, "s", PROF[CLAMP(r->val, 0, 2)][0]); return; }
   else if (r->id == 20) { pane_close(); open_settings("Power"); return; }
   else if (r->id == 30) settings_set("display", "night_light", S.night ? "false" : "true");
   pane_rebuild();

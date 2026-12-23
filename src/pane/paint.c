@@ -43,9 +43,9 @@ void pane_paint(Surf *f, Ctx *c) {
       }
       break;
     }
-    case R_LINK: {
+    case R_TEXT: case R_LINK: {
       int left = P.kind == PANE_CAL || P.kind == PANE_LANG || P.kind == PANE_PROJ ? 24 : PAD;
-      text_draw(c, F_NORMAL, left, y, h, PW - 2 * left, hot ? C_FG : C_LINK, r->text);
+      text_draw(c, F_NORMAL, left, y, h, PW - 2 * left, r->k == R_TEXT ? C_DIM : hot ? C_FG : C_LINK, r->text);
       break;
     }
     case R_HEAD: { /* dispositivo de sonido: clic despliega la lista, con flecha como en Windows 10 */
@@ -80,7 +80,6 @@ void pane_paint(Surf *f, Ctx *c) {
       text_draw(c, F_NORMAL, PW - PAD - lw, y + 28, 20, lw, C_DIM, "Best performance");
       break;
     }
-    case R_TEXT: text_draw(c, F_NORMAL, PAD, y, h, w, C_DIM, r->text); break;
     case R_CAL: cal_paint(c, y); break;
     case R_SEP:
       if (P.kind == PANE_CAL) fill(c, 1, y + h / 2, PW - 2, 1, C_BORDER);
