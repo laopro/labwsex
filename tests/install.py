@@ -1,5 +1,6 @@
 """End-to-end tests without package installs, system services or a live session."""
 import os
+import re
 from xml.etree import ElementTree
 from pathlib import Path
 import subprocess
@@ -64,7 +65,9 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     text = text.replace('labwc-msg emoji', 'my-own-command')  # the user already uses Win+;
     text = text.replace('labwc-msg up"', 'panel up"').replace("/bin/panel", "/panel").replace('key="XF86Launch8"', 'key="W-C-A-Up"')  # before the bar did it
     text = "".join(line for line in text.splitlines(True) if "labwsex bar" not in line and "XF86Launch7" not in line)
+    text = "".join(line for line in text.splitlines(True) if "close-window" not in line).replace('key="XF86Launch6"', 'key="A-q" overrideInhibition="yes"')  # Alt+F4 moved by the user, from before the bar did it
     text = text.replace('</labwc_config>', '  <theme>personal-theme</theme>\n</labwc_config>')
+    text = re.sub(r'(key="(?:A-S|W)-Tab"[^>]*>)<action name="Execute"[^>]*/>', r'\1', text)  # only Alt+Tab told the bar
     rc.write_text(text)
     (root/"src/emoji.py").write_text("old\n")
     (root/"src/bar.c").write_text("old flat layout\n")  # sources that moved to folders must not stay behind
@@ -77,6 +80,9 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     assert updated_rc.count('key="W-semicolon"') == 1 and 'my-own-command' in updated_rc
     ElementTree.fromstring(updated_rc)
     assert 'labwc-msg up"' in updated_rc and "/panel" not in updated_rc and "W-C-A-Up" not in updated_rc
+    assert re.search(r'key="A-q" overrideInhibition="yes"><action name="Execute" command="[^"]+/bin/labwc-msg close-window"/></keybind>\n *<keybind key="XF86Launch6"><action name="ForEach">', updated_rc)
+    assert updated_rc.count("labwc-msg alttab") == 3
+    assert updated_rc.count("close-window") == 1 and updated_rc.count("labwc-msg shutdown") == 1
     assert updated_rc.count("XF86Launch7") == 1 and updated_rc.count("XF86Launch8") == 1 and updated_rc.count("<!-- labwsex bar -->") == 1
     assert not (root/"rc.xml.labwc-new").exists()
     before = original.read_bytes()

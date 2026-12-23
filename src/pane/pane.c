@@ -99,17 +99,12 @@ static int want_h(void) {
     limit = MIN(limit, P.bar->out->wall.h - BAR_H - 8);
   return MIN(h, limit);
 }
-static void place_popup(bool create) {
-  int ax = P.bar->w - PW;
-  if (create) surf_popup(&P.surf, P.bar, ax, 0, PW, BAR_H, PW, P.h, !S.bar_top);
-  else surf_popup_resize(&P.surf, ax, 0, PW, BAR_H, PW, P.h, !S.bar_top);
-}
 void pane_rebuild(void) {
   if (!P.open) return;
   int hover = P.hover;
   build_rows();
   int h = want_h();
-  if (h != P.h && P.surf.xp) { P.h = h; place_popup(false); } /* la lista crecio o se encogio */
+  if (h != P.h && P.surf.ls) { P.h = h; surf_resize(&P.surf, PW, h); } /* la lista crecio o se encogio */
   P.hover = hover < P.n ? hover : -1;
   P.scroll = CLAMP(P.scroll, 0, MAX(0, content_h() - body_view()));
   surf_dirty(&P.surf);
@@ -124,13 +119,6 @@ void pane_close(void) {
   P.asking[0] = 0;
   explicit_bzero(P.pw, sizeof P.pw);
   kb_release();
-  if (P.kb) {
-    P.kb = false;
-    if (P.bar && P.bar->ls) {
-      zwlr_layer_surface_v1_set_keyboard_interactivity(P.bar->ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
-      wl_surface_commit(P.bar->s);
-    }
-  }
   surf_destroy(&P.surf);
   free(P.r); P.r = NULL; P.n = 0;
   audio_clear();
@@ -143,7 +131,7 @@ void pane_close(void) {
   malloc_trim(0); /* lo que se abrio y se cerro vuelve al sistema */
 }
 
-void pane_toggle(int kind, Surf *bar, int ax, int aw) {
+void pane_toggle(int kind, Surf *bar) {
   if (P.open && P.kind == kind) { pane_close(); return; }
   pane_close();
   menu_close();
@@ -153,7 +141,6 @@ void pane_toggle(int kind, Surf *bar, int ax, int aw) {
   P.bt_checked = false;
   P.cal = P.selected_date = 0;
   P.bar = bar;
-  P.ax = ax; P.aw = aw;
   P.scroll = 0;
   P.status[0] = 0;
   P.expand = P.expand_in = false;
@@ -177,8 +164,6 @@ void pane_toggle(int kind, Surf *bar, int ax, int aw) {
   P.surf.scroll_px = pane_scroll_px;
   P.surf.closed = pane_done;
   bar_set_layer();
-  place_popup(true);
+  surf_flyout(&P.surf, bar, bar->w - PW, PW, P.h);
   bar_dirty_all(); /* el boton de este panel queda marcado mientras esta abierto */
-  kb_acquire(); /* Esc cierra */
-
 }

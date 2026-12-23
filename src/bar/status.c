@@ -35,7 +35,7 @@ void bar_stat_set(int k, bool show) {
 }
 void bar_stat_open(int k, Surf *bar, int ax, int aw, uint32_t button) {
   if (button == BTN_RIGHT) status_menu(bar, k, 0, ax, aw);
-  else if (button == BTN_LEFT) pane_toggle(bar_button_pane(k), bar, ax, aw);
+  else if (button == BTN_LEFT) pane_toggle(bar_button_pane(k), bar);
 }
 /* el icono que sigue al raton: se pone como imagen del puntero (lo mueve el compositor, sin costo) */
 static struct { Surf s; pixman_image_t *img; } drag_icon_surf;

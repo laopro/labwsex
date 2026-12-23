@@ -124,10 +124,13 @@ static void show(int page, const char *q) {
  * se quita, labwc le devuelve el foco a la ventana, wtype escribe ahi (sin tocar el portapapeles) y se vuelve a poner. */
 static Surf keys;
 static void keys_paint(Surf *f, Ctx *c) {}
+static void keys_closed(Surf *f) { launcher_close(); }
 static void keys_drop(void) { if (keys.s) surf_destroy(&keys); }
 static void keys_take(void) {
   surf_init(&keys);
   keys.paint = keys_paint;
+  keys.closed = keys_closed;
+  keys.flyout = true;
   surf_layer(&keys, NULL, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT, 1, 1, 0, "labwc-emoji-keys");
   zwlr_layer_surface_v1_set_keyboard_interactivity(keys.ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
   struct wl_region *none = wl_compositor_create_region(G.comp);
@@ -135,7 +138,6 @@ static void keys_take(void) {
   wl_region_destroy(none);
   wl_surface_commit(keys.s);
 }
-bool emoji_has_keys(struct wl_surface *s) { return s && s == keys.s; }
 static void send_now(void);
 static void typed(int status, void *u) {
   if (!E.all || (uintptr_t)u != opened) return; /* se cerro mientras tanto */

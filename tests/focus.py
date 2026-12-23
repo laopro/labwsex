@@ -1,0 +1,182 @@
+"""With a panel or menu open the rest of the desktop keeps working: the wheel, Alt+Tab, Alt+F4,
+Esc and a click outside do what they say, and the keyboard ends in the window that is seen. usage: focus.py BINARIES SRC
+The cases are shared out between several desktops at once (focus.py BINARIES SRC N is one of them)."""
+from pathlib import Path
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+PARTS = 4
+if len(sys.argv) < 4:
+    parts = [subprocess.Popen(['dbus-run-session', '--', sys.executable, __file__, *sys.argv[1:3], str(n)]) for n in range(PARTS)]
+    sys.exit(max([p.wait() for p in parts]))
+signal.signal(signal.SIGTERM, lambda *a: sys.exit(1)) # close everything also when stopped halfway
+
+bins, protocols = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()/'proto'
+here = Path(__file__).resolve().parent
+problems = []
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    cfg = home/'.config/labwc'
+    (cfg/'bin').mkdir(parents=True)
+    for f in (here.parent/'config/labwc').iterdir():
+        (cfg/f.name).write_text(f.read_text().replace('@CFG@', str(cfg)).replace('@HOME@', tmp))
+        shutil.copymode(f, cfg/f.name)
+    for name in ('labwc-shell', 'labwc-msg'):
+        shutil.copy2(bins/name, cfg/'bin')
+    (cfg/'autostart').write_text('')
+    (cfg/'settings.ini').write_text('[bar]\nshow_volume=false\n')
+    flags = subprocess.check_output(['pkg-config','--cflags','--libs','wayland-client'],text=True).split()
+    subprocess.run(['cc','-O1','-w',f'-I{protocols}',here/'pointer.c',protocols/'wlr-virtual-pointer.c',protocols/'xdg-shell.c','-o',home/'pointer',*flags],check=True)
+    env = dict(HOME=tmp, XDG_RUNTIME_DIR=tmp, XDG_CONFIG_HOME=str(cfg.parent), PATH=tmp+':'+os.environ['PATH'], LC_ALL='C.UTF-8',
+               DBUS_SESSION_BUS_ADDRESS=os.environ['DBUS_SESSION_BUS_ADDRESS'], DBUS_SYSTEM_BUS_ADDRESS='unix:path='+tmp+'/disabled',
+               WLR_BACKENDS='headless', WLR_RENDERER='pixman')
+    # one secured network, and what it is asked to do
+    (home/'nmcli').write_text(f"""#!/bin/sh
+case "$*" in
+  *'radio wifi') echo enabled ;;
+  *'connection show') ;;
+  *connect*) echo "$*" >> {home}/connect ;;
+  *) echo ':80:WPA2:Home' ;;
+esac
+""")
+    (home/'nmcli').chmod(0o755)
+    procs = []
+    def start(*cmd, **kw):
+        procs.append(subprocess.Popen(cmd, env=env, stderr=subprocess.DEVNULL, **kw))
+        return procs[-1]
+    def wait(test, what='desktop'):
+        for _ in range(100):
+            if test():
+                return
+            time.sleep(.05)
+        raise AssertionError(f'Timed out waiting for {what}')
+    class Window:
+        """a terminal that writes down everything it receives: keys, wheel and focus"""
+        def __init__(self, name):
+            self.log = home/f'{name}.log'
+            self.name = name
+            self.proc = start('foot', '-c', '/dev/null', '-m', '-a', name, 'sh', '-c',
+                              f"stty raw -echo; printf '\\033[?1000h\\033[?1006h\\033[?1004h'; exec cat >> {self.log}")
+            wait(lambda: keys('z') or self.log.exists() and b'z' in self.text(), name)
+        def text(self):
+            return self.log.read_bytes()
+    def keys(*args):
+        subprocess.run(['wtype', *args], env=env, check=True)
+        time.sleep(.25)
+    def mouse(x, y, what):
+        pointer.stdin.write(f'{x} {y} {what}\n'); pointer.stdin.flush()
+        assert pointer.stdout.readline().strip() == 'ok'
+        time.sleep(.25)
+    def send(cmd):
+        subprocess.run([cfg/'bin/labwc-msg', cmd], env=env, check=True)
+        time.sleep(.45)
+    def screen(area):
+        return subprocess.run(['grim', '-g', area, '-t', 'ppm', '-'], env=env, check=True, capture_output=True).stdout
+    try:
+        start('labwc', '-C', cfg)
+        wait((home/'wayland-0').exists)
+        env['WAYLAND_DISPLAY'] = 'wayland-0'
+        subprocess.run(['wlr-randr','--output','HEADLESS-1','--custom-mode','1920x1080'],env=env,check=True)
+        start(cfg/'bin/labwc-shell')
+        wait((home/'labwc-shell.fifo').is_fifo)
+        pointer = start(home/'pointer', 'mouse', stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        assert pointer.stdout.readline().strip() == 'ready'
+        windows = [Window('one'), Window('two')]
+        front = 1
+        def typed():
+            """the window that receives the keyboard"""
+            before = [w.text() for w in windows]
+            keys('z')
+            got = [w.name for w, b in zip(windows, before) if b'z' in w.text()[len(b):]]
+            return got[0] if len(got) == 1 else got
+        def check(ok, what):
+            if not ok:
+                problems.append(what)
+        def reset():
+            """everything closed and window two in front with the keyboard, whatever happened before"""
+            send('close')
+            if typed() != 'two':
+                keys('-M', 'alt', '-k', 'Tab', '-m', 'alt')
+            assert typed() == 'two', 'the test could not start over'
+        clean = [None]
+        def opened(how):
+            clean[-1] = screen('0,0 1920x1030')
+            how()
+            check(screen('0,0 1920x1030') != clean[-1], f'{name}: did not open')
+        def closed(what):
+            check(screen('0,0 1920x1030') == clean[-1], f'{name}: still open after {what}')
+        cases = [(p, lambda p=p: send(p)) for p in ('pane vol','pane net','pane bat','pane notif','pane cal','pane lang','pane proj','pane tray','menu','clip')]
+        cases.append(('right click menu', lambda: mouse(700, 1070, 'right')))
+        assert typed() == 'two'
+        for name, how in cases[int(sys.argv[3])::PARTS]:
+            opened(how)
+            before = windows[1].text()
+            mouse(500, 300, 'scroll')
+            check(b'\x1b[<65' in windows[1].text()[len(before):] or name == 'right click menu', f'{name}: the wheel does not reach the window behind')
+            reset()
+            opened(how)
+            keys('-M', 'alt', '-k', 'Tab', '-m', 'alt')
+            check(typed() == 'one', f'{name}: after Alt+Tab the keyboard is in {typed()}')
+            reset()
+            opened(how)
+            keys('-M', 'logo', '-k', 'Tab', '-m', 'logo')
+            check(typed() == 'one', f'{name}: after Win+Tab the keyboard is in {typed()}')
+            reset()
+            opened(how)
+            send('task 1')
+            check(typed() == 'one', f'{name}: after Win+1 the keyboard is in {typed()}')
+            reset()
+            opened(how)
+            keys('-M', 'alt', '-k', 'F4', '-m', 'alt')
+            check(all(w.proc.poll() is None for w in windows), f'{name}: Alt+F4 closed a window')
+            if any(w.proc.poll() is not None for w in windows):
+                break
+            closed('Alt+F4')
+            check(typed() == 'two', f'{name}: after Alt+F4 the keyboard is in {typed()}')
+            reset()
+            opened(how)
+            keys('-k', 'Escape')
+            closed('Esc')
+            check(typed() == 'two', f'{name}: after Esc the keyboard is in {typed()}')
+            reset()
+            opened(how)
+            mouse(500, 300, 'click')
+            closed('a click outside')
+            check(typed() == 'two', f'{name}: after a click outside the keyboard is in {typed()}')
+            reset()
+        send('showdesk')
+        for name, how in cases[int(sys.argv[3])::PARTS]: # with no window in the way: the empty desktop
+            opened(how)
+            mouse(900, 500, 'click')
+            closed('a click on the desktop')
+            send('close')
+        send('showdesk')
+        if sys.argv[3] == '1':
+            send('pane net')
+            keys('-k', 'Down', '-k', 'Down', '-k', 'Return', '-k', 'Down', '-k', 'Return')
+            keys('secret-1', '-k', 'Return')
+            wait((home/'connect').exists, 'the Wi-Fi password')
+            assert 'connect Home password secret-1' in (home/'connect').read_text(), (home/'connect').read_text()
+        if sys.argv[3] == '2':
+            send('pane tray')
+            mouse(1704, 1016, 'down')
+            mouse(1712, 1030, 'move')
+            mouse(1800, 1060, 'up')
+            wait(lambda: 'show_volume=true' in (cfg/'settings.ini').read_text().replace(' ', ''), 'the icon dragged out of the ^ box')
+        if sys.argv[3] == '0':
+            keys('-M', 'alt', '-k', 'F4', '-m', 'alt')
+            check(windows[1].proc.wait(timeout=3) is not None and windows[0].proc.poll() is None, 'Alt+F4 with nothing open must close the window in front')
+        assert not problems, '\n'+'\n'.join(problems)
+    finally:
+        for p in reversed(procs):
+            if p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(timeout=4)
+                except subprocess.TimeoutExpired:
+                    p.kill()

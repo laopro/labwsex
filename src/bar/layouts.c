@@ -112,5 +112,5 @@ const char *layout_code(int i) { return i >= 0 && i < nlayouts ? layouts[i] : NU
 void layout_menu(Surf *bar, int x, int w) {
   layouts_load();
   refresh_layout();
-  if (nlayouts > 1) pane_toggle(PANE_LANG, bar, x, w);
+  if (nlayouts > 1) pane_toggle(PANE_LANG, bar);
 }

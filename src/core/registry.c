@@ -63,11 +63,7 @@ static void global_remove(void *d, struct wl_registry *r, uint32_t name) {
   Output *o, *t;
   wl_list_for_each_safe(o, t, &G.outputs, link) if (o->name == name) {
     /* cerrar lo abierto antes de destruir la barra de la que cuelga */
-    menu_close();
-    pane_close();
-    if (tray_box_open()) tray_box(NULL, 0, 0); /* con ella abierta solo la cierra */
-    launcher_close();
-    snip_close();
+    popups_close();
     lock_output_gone(o);
     bar_destroy(o);
     night_output_gone(o);

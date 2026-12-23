@@ -1,5 +1,6 @@
 /* Test client: a plain window (another app, for the shell) plus a virtual mouse.
- * Reads "X Y" lines on stdin: move there and click. Prints "ok" after each one. */
+ * Reads "X Y [click|right|scroll|down|up|move]" lines on stdin: move there and click. Prints "ok" after each one.
+ * With any argument there is no window, only the mouse. */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <string.h>
@@ -41,7 +42,7 @@ static void tconf(void *d, struct xdg_toplevel *t, int32_t w, int32_t h, struct 
 static void tclose(void *d, struct xdg_toplevel *t) {}
 static const struct xdg_toplevel_listener TL = {tconf, tclose};
 
-int main(void) {
+int main(int argc, char **argv) {
   struct wl_display *dpy = wl_display_connect(NULL);
   if (!dpy) return 1;
   wl_registry_add_listener(wl_display_get_registry(dpy), &REG, NULL);
@@ -52,12 +53,14 @@ int main(void) {
   if (ftruncate(fd, W * H * 4)) return 3;
   buf = wl_shm_pool_create_buffer(wl_shm_create_pool(shm, fd, W * H * 4), 0, W, H, W * 4, WL_SHM_FORMAT_XRGB8888);
   surf = wl_compositor_create_surface(comp);
+  if (argc < 2) {
   struct xdg_surface *xs = xdg_wm_base_get_xdg_surface(wm, surf);
   xdg_surface_add_listener(xs, &XS, NULL);
   struct xdg_toplevel *t = xdg_surface_get_toplevel(xs);
   xdg_toplevel_add_listener(t, &TL, NULL);
   xdg_toplevel_set_title(t, "test 中文 😀 window");
   wl_surface_commit(surf);
+  }
   struct zwlr_virtual_pointer_v1 *p = zwlr_virtual_pointer_manager_v1_create_virtual_pointer(vpm, seat);
   wl_display_roundtrip(dpy);
   wl_display_roundtrip(dpy);
@@ -71,13 +74,19 @@ int main(void) {
     if (!pf[0].revents) continue;
     if (!fgets(line, sizeof line, stdin)) return 0;
     int x, y;
-    if (sscanf(line, "%d %d", &x, &y) == 2) {
+    char what[16] = "click";
+    if (sscanf(line, "%d %d %15s", &x, &y, what) >= 2) {
       zwlr_virtual_pointer_v1_motion_absolute(p, 0, x, y, 1920, 1080);
       zwlr_virtual_pointer_v1_frame(p);
       wl_display_roundtrip(dpy);
       usleep(20000);
-      for (int down = 1; down >= 0; down--) {
-        zwlr_virtual_pointer_v1_button(p, 0, 0x110, down);
+      if (!strcmp(what, "scroll")) {
+        zwlr_virtual_pointer_v1_axis_source(p, 0);
+        zwlr_virtual_pointer_v1_axis_discrete(p, 0, 0, wl_fixed_from_int(15), 1);
+        zwlr_virtual_pointer_v1_frame(p);
+        wl_display_roundtrip(dpy);
+      } else if (strcmp(what, "move")) for (int down = strcmp(what, "up") != 0; down >= !strcmp(what, "down"); down--) {
+        zwlr_virtual_pointer_v1_button(p, 0, !strcmp(what, "right") ? 0x111 : 0x110, down);
         zwlr_virtual_pointer_v1_frame(p);
         wl_display_roundtrip(dpy);
       }

@@ -269,7 +269,11 @@ void win_up_key(void) { /* Win+Arriba: trae la ventana recien minimizada; si no 
   last_min = NULL;
   if (m && m->min) win_activate(m); else labwc_do(DO_MAXIMIZE);
 }
+void win_close_key(void) { /* Alt+F4, como en Windows: primero lo que la shell tenga abierto; luego la ventana (o el cuadro de apagar) */
+  if (!popups_close()) labwc_do(DO_CLOSE);
+}
 void win_alttab_key(void) { /* Alt+Tab avisa al empezar (labwc no lo repite mientras el selector esta abierto) */
+  popups_close();
   Win *w, *a = NULL;
   bool marks = false;
   wl_list_for_each(w, &wins, link) { if (w->active) a = w; marks |= w->hidden != 0; }

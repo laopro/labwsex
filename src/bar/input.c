@@ -142,7 +142,7 @@ void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   Hit *h = hit_at(b, x);
   tooltip_hide();
   if (menu_st.open) { menu_close(); return; } /* como Windows: un clic en la barra cierra el menu abierto */
-  if (tray_box_open() && (!h || h->kind != K_TRAYBOX)) { tray_box(f, 0, 0); return; } /* y la cajita */
+  if (tray_box_open() && (!h || h->kind != K_TRAYBOX)) { tray_box_close(); return; } /* y la cajita */
   if (!h) { if (button == BTN_RIGHT) bar_context_menu(f, x); return; }
   bool left = button == BTN_LEFT;
   switch (h->kind) {
@@ -169,8 +169,8 @@ void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
     else if (button == BTN_RIGHT) status_menu(f, is_meter(h->kind) ? K_METER : h->kind, h->idx, h->x, h->w);
     break;
   case K_POWER: if (left) launcher_toggle(L_POWER, false); break;
-  case K_NOTIF: if (left) pane_toggle(PANE_NOTIF, f, h->x, h->w); else if (button == BTN_RIGHT) status_menu(f, K_NOTIF, 0, h->x, h->w); break;
-  case K_CLOCK: if (left) pane_toggle(PANE_CAL, f, h->x, h->w); else if (button == BTN_RIGHT) status_menu(f, K_CLOCK, 0, h->x, h->w); break;
+  case K_NOTIF: if (left) pane_toggle(PANE_NOTIF, f); else if (button == BTN_RIGHT) status_menu(f, K_NOTIF, 0, h->x, h->w); break;
+  case K_CLOCK: if (left) pane_toggle(PANE_CAL, f); else if (button == BTN_RIGHT) status_menu(f, K_CLOCK, 0, h->x, h->w); break;
   case K_DESK: if (left) show_desktop(); break;
   }
 }
@@ -185,7 +185,7 @@ void bar_release(Surf *f, int x, int y, uint32_t button) {
     if (status_drag.moved) { status_order_save(); return; }
     if (k == K_LAYOUT) layout_menu(f, status_drag.hx, status_drag.hw);
     else if (is_meter(k)) spawn_sh(TERM_SH "btop");
-    else pane_toggle(bar_button_pane(k), f, status_drag.hx, status_drag.hw);
+    else pane_toggle(bar_button_pane(k), f);
     return;
   } /* icono de la cajita soltado en la barra: se queda en la barra */
   if (tray_drag.idx >= 0) {

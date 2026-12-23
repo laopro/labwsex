@@ -19,7 +19,7 @@ struct PaneState {
   bool expand, expand_in;  /* lista de salidas / de microfonos desplegada */
   char sel[96];            /* red Wi-Fi desplegada */
   Surf surf, *bar;
-  int ax, aw, h;
+  int h;
   Row *r; /* MAXROWS filas, solo mientras el panel esta abierto */
   char status[96];
   /* bateria */
@@ -27,7 +27,7 @@ struct PaneState {
   long bl_max;
   /* Wi-Fi */
   char asking[96], pw[128];
-  bool show_pw, kb;
+  bool show_pw;
   /* Bluetooth */
   char adapter[128];
   sd_event_source *scan_timer;
@@ -115,7 +115,6 @@ extern int wifi_nnets;
 extern uintptr_t wifi_epoch;
 void wifi_query(bool fresh);
 void wifi_rows(void);
-void wifi_kb_off(void);
 void wifi_send(void);
 void wifi_act(Row *r, int part);
 

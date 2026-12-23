@@ -1,4 +1,4 @@
-/* system/labwc_actions.c: pedirle a labwc lo que solo hace desde un atajo (quitar foco, maximizar, siempre encima) */
+/* system/labwc_actions.c: pedirle a labwc lo que solo hace desde un atajo (quitar foco, maximizar, siempre encima, cerrar) */
 #include "system/system.h"
 #include "virtual-keyboard.h"
 #include "wlr-virtual-pointer.h"
@@ -11,10 +11,10 @@ bool labwc_do(int action) {
   if (!G.vkbd_name || !G.seat) return false;
   if (!vkb) {
     static const char km[] = "xkb_keymap {\n"
-      "xkb_keycodes \"u\" { minimum = 8; maximum = 11; <K1> = 9; <K2> = 10; <K3> = 11; };\n"
+      "xkb_keycodes \"u\" { minimum = 8; maximum = 12; <K1> = 9; <K2> = 10; <K3> = 11; <K4> = 12; };\n"
       "xkb_types \"u\" { include \"complete\" };\n"
       "xkb_compatibility \"u\" { include \"complete\" };\n"
-      "xkb_symbols \"u\" { key <K1> { [ XF86Launch9 ] }; key <K2> { [ XF86Launch8 ] }; key <K3> { [ XF86Launch7 ] }; };\n};\n";
+      "xkb_symbols \"u\" { key <K1> { [ XF86Launch9 ] }; key <K2> { [ XF86Launch8 ] }; key <K3> { [ XF86Launch7 ] }; key <K4> { [ XF86Launch6 ] }; };\n};\n";
     int fd = memfd_create("labwc-keymap", MFD_CLOEXEC);
     if (fd < 0 || write(fd, km, sizeof km) != sizeof km) { if (fd >= 0) close(fd); return false; }
     struct zwp_virtual_keyboard_manager_v1 *m = wl_registry_bind(G.reg, G.vkbd_name, &zwp_virtual_keyboard_manager_v1_interface, 1);

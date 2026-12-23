@@ -12,6 +12,7 @@ static void c_bars(const char *a) { bars_rebuild(); }
 static void c_task(const char *a) { bar_task_key(atoi(a) - 1); }
 static void c_up(const char *a) { win_up_key(); }
 static void c_alttab(const char *a) { win_alttab_key(); }
+static void c_close_window(const char *a) { win_close_key(); }
 static void c_showdesk(const char *a) { show_desktop(); }
 static void c_pane(const char *a) { snip_close(); launcher_close(); menu_close(); bar_pane_key(a); }
 static void c_snip(const char *a) { snip_start(false); }
@@ -27,7 +28,8 @@ static const struct { const char *name; void (*fn)(const char *arg); bool args; 
     {"menu", c_menu},           /* tecla Win: cierra si habia algo abierto */
     {"start", c_start},         /* boton de Inicio */
     {"power", c_power},
-    {"shutdown", c_shutdown},   /* Alt+F4 en el escritorio */
+    {"shutdown", c_shutdown},
+    {"close-window", c_close_window}, /* Alt+F4 */
     {"clip", c_clip},           /* Win+V */
     {"emoji", c_emoji},         /* Win+. */
     {"snip", c_snip},           /* Win+Shift+S */
@@ -47,7 +49,11 @@ static const struct { const char *name; void (*fn)(const char *arg); bool args; 
     {"bar-space", c_bars},      /* apply cambio el margen de rc.xml */
     {"reload-shell", c_reload},
 };
-void popups_close(void) { snip_close(); pane_close(); launcher_close(); menu_close(); }
+bool popups_close(void) {
+  bool any = snip_open() || pane_open() || tray_box_open() || launcher_open() || menu_is_open();
+  snip_close(); pane_close(); tray_box_close(); launcher_close(); menu_close();
+  return any;
+}
 void shell_command(const char *what) {
   size_t n = strcspn(what, " ");
   for (size_t i = 0; i < sizeof COMMANDS / sizeof *COMMANDS; i++)

@@ -53,7 +53,7 @@ mandar a la cajita ^, una linea en `HIDEABLE` de `bar/status.c`.
 **Correr un programa.** `spawn` si no importa la salida, `capture` para leerla y `wait_child` para saber cuando termino. La barra nunca espera
 a un programa: `run_out` es solo para procesos aparte. Una propiedad de D-Bus se cambia con `bus_set`, que tampoco espera.
 
-**Ventana propia.** `surf_init`, llenar `paint`/`press`/`motion`, y `surf_layer` o `surf_popup`. `paint` recibe coordenadas logicas; `Ctx`
+**Ventana propia.** `surf_init`, llenar `paint`/`press`/`motion`, y `surf_flyout` (pegada a la barra: paneles, cajita ^), `surf_layer` o `surf_popup`. `paint` recibe coordenadas logicas; `Ctx`
 aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 
 ## Reglas
@@ -70,7 +70,10 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 ## Trampas ya conocidas
 
 - El teclado se pide solo cuando algo lo usa (`kb_acquire`/`kb_release`). `key_dispatch` (`core/keyboard.c`) decide a quien va cada tecla.
-- labwc no deja quitar el foco, maximizar ni poner "siempre encima" desde fuera: `labwc_do` manda teclas XF86Launch7, 8 y 9 atadas en `rc.xml`.
+- labwc no deja quitar el foco, maximizar, poner "siempre encima" ni cerrar la que tiene el foco desde fuera: `labwc_do` manda teclas XF86Launch6 a 9 atadas en `rc.xml`.
+- Un `surf_popup` retiene raton y teclado de todo el escritorio (ni rueda ni foco en las demas ventanas): solo para menus. Lo que se queda
+  abierto es una capa con `flyout`, que se cierra sola al perder el teclado. Todo atajo de `rc.xml` que cambie de ventana llama antes a
+  `labwc-msg alttab`, que cierra el menu. Alt+F4 pasa por la barra: primero cierra lo suyo. Lo vigila `tests/focus.py`.
 - El espacio de la barra es un `<margin>` fijo en `rc.xml` (`margin_fixed` en `bar/bar.c`): asi reiniciarla no mueve las ventanas.
 - Si la barra se cae, `labwc-msg --watch` la reabre. Codigo de salida 75 = reinicio pedido.
 - Thunar solo carga complementos de `/usr/lib/thunarx-3`: `labwsex-thunar.so` se instala con root, y Thunar debe reiniciarse.
@@ -231,7 +234,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `clipboard.c`: vigilar el portapapeles, guardarlo con cliphist y conservarlo al cerrar la app
 - `idle.c`: inactividad: oscurecer, apagar pantallas, bloquear y suspender
 - `inhibit.c`: no bloquear mientras algo se reproduce (ScreenSaver, portal, MPRIS)
-- `labwc_actions.c`: pedirle a labwc lo que solo hace desde un atajo (quitar foco, maximizar, siempre encima)
+- `labwc_actions.c`: pedirle a labwc lo que solo hace desde un atajo (quitar foco, maximizar, siempre encima, cerrar)
 - `mount.c`: montar memorias USB solo (UDisks2) y su menu
 - `night_light.c`: luz nocturna
 - `one_shot.c`: buffer de imagen que se usa una vez y se suelta

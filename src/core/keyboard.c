@@ -32,6 +32,7 @@ static void key_dispatch(uint32_t key) {
   else if (snip_open()) snip_key(sym);
   else if (launcher_open()) launcher_key(sym, u);
   else if (menu_is_open()) menu_key(sym);
+  else if (tray_box_open()) { if (sym == XKB_KEY_Escape) tray_box_close(); }
   else if (desk_key(sym, u)) {}
   else pane_key(sym, u);
 }
@@ -53,7 +54,7 @@ bool kb_shift(void) { return xkb_st && xkb_state_mod_name_is_active(xkb_st, XKB_
 static void k_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s, struct wl_array *keys) { desk_kfocus(s, true); }
 static void k_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) {
   rep_stop();
-  launcher_focus_lost(s);
+  surf_focus_lost(s);
   desk_kfocus(s, false);
 }
 static void k_key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, uint32_t key, uint32_t state) {
@@ -82,7 +83,7 @@ void kb_acquire(void) {
   kb_bind();
 }
 void kb_release(void) {
-  if (lock_active() || launcher_open() || snip_open() || pane_open() || menu_is_open() || desk_wants_kb()) return; /* otro lo sigue usando */
+  if (lock_active() || launcher_open() || snip_open() || pane_open() || tray_box_open() || menu_is_open() || desk_wants_kb()) return; /* otro lo sigue usando */
   want_kb = false;
   rep_stop();
   if (kbd) { wl_keyboard_release(kbd); kbd = NULL; }

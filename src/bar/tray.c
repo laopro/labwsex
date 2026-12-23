@@ -389,10 +389,11 @@ void tray_hide(int idx) {
 static struct { Surf surf, *bar; int ax, aw, hover, down, x0, y0; bool open, moved; } F = {.hover = -1, .down = -1};
 bool tray_box_open(void) { return F.open; }
 static int box_cols(int n) { int c = 1; while (c * c < n) c++; return MIN(c, 5); }
-static void box_close(void) {
+void tray_box_close(void) {
   if (!F.open) return;
   F.open = false;
   surf_destroy(&F.surf);
+  kb_release();
   bar_dirty_all();
 }
 static int box_at(int x, int y) {
@@ -447,18 +448,18 @@ static void box_release(Surf *f, int x, int y, uint32_t button) {
   if (!it && !vk) return;
   bool out = S.bar_top ? y < 0 : y >= f->h; /* soltado sobre la barra: se queda en la barra */
   if (vk) {
-    if (moved) { if (out && button == 0x110) { box_close(); bar_stat_set(vk, true); } return; }
+    if (moved) { if (out && button == 0x110) { tray_box_close(); bar_stat_set(vk, true); } return; }
     if (box_at(x, y) != i) return;
     Surf *bar = F.bar; int ax = F.ax, aw = F.aw;
-    box_close();
+    tray_box_close();
     bar_stat_open(vk, bar, ax, aw, button);
     return;
   }
-  if (moved) { if (out && button == 0x110) { set_on_bar(it, true); box_close(); } return; }
+  if (moved) { if (out && button == 0x110) { set_on_bar(it, true); tray_box_close(); } return; }
   if (box_at(x, y) != i) return;
   Surf *bar = F.bar;
   int ax = F.ax;
-  box_close(); /* como Windows: al usar un icono la cajita se cierra */
+  tray_box_close(); /* como Windows: al usar un icono la cajita se cierra */
   item_click(it, bar, ax, button);
 }
 bool tray_box_drop(void) {
@@ -468,23 +469,24 @@ bool tray_box_drop(void) {
   F.down = -1;
   drag_icon(NULL, NULL);
   if (it) set_on_bar(it, true);
-  box_close();
+  tray_box_close();
   if (vk) bar_stat_set(vk, true);
   return true;
 }
 /* la cerro el compositor (clic en otra ventana): hay que destruirla igual. Antes solo se apuntaba como cerrada, y al abrirla
  * otra vez quedaba dos veces en la lista de superficies: la barra se trababa para siempre */
-static void box_closed(Surf *f) { if (F.down >= 0 && F.moved) drag_icon(NULL, NULL); F.down = -1; box_close(); }
+static void box_closed(Surf *f) { if (F.down >= 0 && F.moved) drag_icon(NULL, NULL); F.down = -1; tray_box_close(); }
 void tray_box(Surf *bar, int x, int w) {
-  if (F.open) { box_close(); return; }
+  if (F.open) { tray_box_close(); return; }
   if (!tray_hidden() || !bar->ls) return;
+  popups_close();
   surf_init(&F.surf);
   F.surf.paint = box_paint; F.surf.motion = box_motion; F.surf.leave = box_leave;
   F.surf.press = box_press; F.surf.release = box_release; F.surf.closed = box_closed;
   F.bar = bar; F.ax = x; F.aw = w; F.hover = F.down = -1; F.open = true;
   int bw, bh;
   box_size(&bw, &bh);
-  surf_popup(&F.surf, bar, x, 0, w, BAR_H, bw, bh, !S.bar_top);
+  surf_flyout(&F.surf, bar, x, bw, bh);
   bar_dirty_all();
 }
 void tray_scroll(int idx, int dir) {

@@ -148,12 +148,6 @@ void launcher_key(uint32_t sym, const char *utf8) {
 }
 
 /* ================= abrir / cerrar ================= */
-static int launcher_close_later(sd_event_source *s, uint64_t t, void *u) { launcher_close(); return 0; }
-void launcher_focus_lost(struct wl_surface *s) {
-  /* se fue el foco (clic en otra ventana): cerrar, como fuzzel */
-  if (L.open && s && (s == L.surf.s || emoji_has_keys(s))) timer_after(0, launcher_close_later, NULL);
-}
-
 void launcher_close(void) {
   search_reset();
   if (!L.open) return;
@@ -212,6 +206,7 @@ static void open_mode(int mode) {
   L.surf.scroll = list_scroll;
   L.surf.scroll_px = list_scroll_px;
   L.surf.closed = launcher_closed;
+  L.surf.flyout = true;
   uint32_t edge = S.bar_top ? ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP : ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM;
   uint32_t anchor = mode == L_SHUTDOWN ? 0
                     : mode != L_APPS ? edge | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT
@@ -225,8 +220,7 @@ static void open_mode(int mode) {
 
 /* abre un modo (L_*); repetirlo lo cierra. 0: solo cerrar */
 void launcher_toggle(int mode, bool win_key) {
-  bool same = L.open && L.mode == mode, any = L.open || pane_open() || snip_open();
-  popups_close();
+  bool same = L.open && L.mode == mode, any = popups_close();
   if (!mode || same || (win_key && any)) return; /* la tecla Win solo cierra si habia algo abierto */
   if (!wl_list_empty(&G.outputs)) open_mode(mode);
 }

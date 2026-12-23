@@ -160,6 +160,7 @@ static Output *current_bar(void) {
   return first;
 }
 void bar_task_key(int k) { /* Win+1..9: el k-esimo boton (desde 0), anclados incluidos */
+  popups_close();
   Slot sl[64];
   if (k < 0 || k >= task_slots(sl, 64)) return;
   Win *w = sl[k].w;
@@ -185,7 +186,7 @@ void bar_pane_key(const char *name) { /* abre un panel pegado a su boton; oculto
     bool found = false;
     for (int k = 0; b && k < b->n && !found; k++)
       if (b->hit[k].kind == PANES[i].button) { x = b->hit[k].x; w = b->hit[k].w; found = true; }
-    if (PANES[i].pane) pane_toggle(PANES[i].pane, &o->bar, x, w);
+    if (PANES[i].pane) pane_toggle(PANES[i].pane, &o->bar);
     else if (found) tray_box(&o->bar, x, w); /* la cajita de iconos ocultos (la flechita ^) */
     return;
   }

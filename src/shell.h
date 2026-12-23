@@ -114,6 +114,7 @@ struct Surf {
   struct ext_session_lock_surface_v1 *lks; /* pantalla de bloqueo (screen/lock.c) */
   int w, h, scale;
   bool configured, dirty, opaque;
+  bool flyout;                  /* tiene el teclado mientras esta abierta: al perderlo se cierra (Inicio, paneles) */
   bool rgb565;                  /* opaca y grande (pantalla de bloqueo): buffers de 16 bits, la mitad de memoria */
   Buf buf[2];
   Output *out;
@@ -215,7 +216,7 @@ typedef struct { uint32_t id; const char *app, *summary, *body, *icon, *entry; }
 enum { U_MOVE = 1, U_COPY, U_TRASH };
 typedef struct UndoOp UndoOp;
 #define TERM_SH "\"${XDG_CONFIG_HOME:-$HOME/.config}/labwc/terminal\" -e "
-enum { DO_UNFOCUS = 1, DO_MAXIMIZE, DO_ONTOP }; /* XF86Launch9, 8 y 7 en rc.xml; maximizar: el siguiente paso de Win+Arriba */
+enum { DO_UNFOCUS = 1, DO_MAXIMIZE, DO_ONTOP, DO_CLOSE }; /* XF86Launch9, 8, 7 y 6 en rc.xml; maximizar: el siguiente paso de Win+Arriba */
 
 /* ---------- funciones publicas, por archivo ---------- */
 
@@ -294,6 +295,7 @@ void tray_scroll(int idx, int dir);
 int tray_hidden(void);                           /* cuantos van en la cajita (la flechita ^) */
 void tray_box(Surf *bar, int x, int w);         /* abre o cierra la cajita */
 bool tray_box_open(void);
+void tray_box_close(void);
 bool tray_box_drop(void);                        /* se solto sobre la barra un icono arrastrado desde la cajita */
 void tray_hide(int idx);                         /* el icono idx de la barra pasa a la cajita */
 
@@ -305,12 +307,13 @@ void bar_osd(const char *what);                                     /* teclas de
 /* bar/windows.c */
 void win_up_key(void);
 void win_alttab_key(void);
+void win_close_key(void);
 void show_desktop(void);
 bool bar_win_active(void);
 
 /* core/commands.c */
 void shell_command(const char *what); /* lo mismo que "labwc-msg ..." */
-void popups_close(void);               /* cierra recortador, panel, Inicio y menus */
+bool popups_close(void);               /* cierra recortador, panel, Inicio y menus; true si habia algo abierto */
 
 /* core/keyboard.c */
 void kb_acquire(void);
@@ -340,6 +343,8 @@ void surf_init(Surf *f);
 void surf_plain(Surf *f, int w, int h); /* superficie sin papel (icono que sigue al raton al arrastrar) */
 void surf_layer(Surf *f, Output *o, uint32_t layer, uint32_t anchor, int w, int h, int zone, const char *ns);
 void surf_popup(Surf *f, Surf *parent, int ax, int ay, int aw, int ah, int w, int h, bool up);
+void surf_flyout(Surf *f, Surf *bar, int x, int w, int h); /* ventana pegada a la barra: paneles y cajita ^ */
+void surf_focus_lost(struct wl_surface *s);
 bool surf_popup_resize(Surf *f, int ax, int ay, int aw, int ah, int w, int h, bool up);
 void surf_subpopup(Surf *f, Surf *parent, int ax, int ay, int aw, int ah, int w, int h);
 void surf_resize(Surf *f, int w, int h);
@@ -451,7 +456,6 @@ int emoji_w(void);
 int emoji_h(void);
 void emoji_open(void);
 void emoji_free(void);
-bool emoji_has_keys(struct wl_surface *s); /* es la superficie que le guarda el teclado */
 void emoji_paint(Surf *f, Ctx *c, const char *q);
 void emoji_key(Surf *f, uint32_t sym, const char *utf8, char *q, size_t cap);
 void emoji_motion(Surf *f, int x, int y);
@@ -466,7 +470,6 @@ bool launcher_open(void);
 bool launcher_start(void); /* abierto y es el menu Inicio */
 void launcher_close(void);
 void launcher_key(uint32_t sym, const char *utf8);
-void launcher_focus_lost(struct wl_surface *s);
 bool launcher_owns(Surf *f);                     /* el menu sale de Win+V (no cerrarlo) */
 
 /* notify/history.c */
@@ -503,7 +506,7 @@ void notif_clear_all(void);
 
 /* pane/pane.c */
 int pane_kind(void);                  /* panel abierto (0 = ninguno) */
-void pane_toggle(int kind, Surf *bar, int ax, int aw);
+void pane_toggle(int kind, Surf *bar);
 void pane_close(void);
 bool pane_open(void);
 

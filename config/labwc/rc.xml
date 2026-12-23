@@ -14,11 +14,12 @@
   <keyboard>
     <keybind key="XF86Launch9"><action name="Unfocus"/></keybind> <!-- lo usa la barra: tocar el escritorio quita el foco a la ventana -->
     <keybind key="XF86Launch7"><action name="ToggleAlwaysOnTop"/></keybind> <!-- la barra: "siempre visible" -->
+    <keybind key="XF86Launch6"><action name="ForEach"><query focused="yes"/><then><action name="Close"/></then><none><action name="Execute" command="@CFG@/bin/labwc-msg shutdown"/></none></action></keybind> <!-- la barra: Alt+F4 sin nada suyo abierto -->
     <keybind key="XF86PowerOff"><action name="Execute" command="@CFG@/bin/labwc-msg powerkey"/></keybind> <!-- boton de encendido: lo que diga Settings > Power (la barra le quita a logind el apagar de golpe) -->
     <default/>
     <keybind key="Super_L" onRelease="yes" overrideInhibition="yes"><action name="Execute" command="@CFG@/bin/labwc-msg menu"/></keybind>
-    <!-- Alt+F4: cierra la ventana activa; en el escritorio abre el menu de apagar en el centro, como Windows -->
-    <keybind key="A-F4" overrideInhibition="yes"><action name="ForEach"><query focused="yes"/><then><action name="Close"/></then><none><action name="Execute" command="@CFG@/bin/labwc-msg shutdown"/></none></action></keybind>
+    <!-- Alt+F4: cierra el panel o menu abierto; si no hay, la ventana activa; en el escritorio abre el menu de apagar en el centro, como Windows -->
+    <keybind key="A-F4" overrideInhibition="yes"><action name="Execute" command="@CFG@/bin/labwc-msg close-window"/></keybind>
     <keybind key="W-e"><action name="Execute" command="@CFG@/files"/></keybind>
     <keybind key="C-A-t"><action name="Execute" command="@CFG@/terminal"/></keybind>
     <keybind key="C-S-Escape"><action name="Execute" command="@CFG@/terminal -e btop"/></keybind>
@@ -61,8 +62,8 @@
          ForEach corren solo al empezar. Sin ventana activa (escritorio) labwc 0.20 marcaria la segunda: PreviousWindow
          + NextWindow la deja en la ultima usada. La barra devuelve detras las que oculto Win+D -->
     <keybind key="A-Tab" overrideInhibition="yes"><action name="Execute" command="@CFG@/bin/labwc-msg alttab"/><action name="ForEach"><query focused="yes"/><none><action name="PreviousWindow"/></none></action><action name="NextWindow"/></keybind>
-    <keybind key="A-S-Tab" overrideInhibition="yes"><action name="PreviousWindow"/></keybind>
-    <keybind key="W-Tab"><action name="NextWindow"/></keybind>
+    <keybind key="A-S-Tab" overrideInhibition="yes"><action name="Execute" command="@CFG@/bin/labwc-msg alttab"/><action name="PreviousWindow"/></keybind>
+    <keybind key="W-Tab"><action name="Execute" command="@CFG@/bin/labwc-msg alttab"/><action name="NextWindow"/></keybind>
     <keybind key="W-1"><action name="Execute" command="@CFG@/bin/labwc-msg task 1"/></keybind>
     <keybind key="W-2"><action name="Execute" command="@CFG@/bin/labwc-msg task 2"/></keybind>
     <keybind key="W-3"><action name="Execute" command="@CFG@/bin/labwc-msg task 3"/></keybind>

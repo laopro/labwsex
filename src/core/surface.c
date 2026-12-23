@@ -183,6 +183,27 @@ void surf_layer(Surf *f, Output *o, uint32_t layer, uint32_t anchor, int w, int 
   wl_list_remove(&f->link);
   wl_list_insert(&G.surfs, &f->link);
 }
+/* No es un popup: esos se quedan con el raton y el teclado de todo el escritorio (ni rueda ni Alt+Tab en lo demas).
+ * Esta solo tiene el teclado, y cuando se va a otra ventana se cierra sola. x: desde la izquierda de la barra */
+void surf_flyout(Surf *f, Surf *bar, int x, int w, int h) {
+  f->flyout = true;
+  surf_layer(f, bar->out, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, (S.bar_top ? ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP : ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM) |
+             ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT, w, h, 0, "labwc-flyout");
+  zwlr_layer_surface_v1_set_margin(f->ls, 0, 0, 0, CLAMP(x, 0, MAX(0, bar->w - w)));
+  zwlr_layer_surface_v1_set_keyboard_interactivity(f->ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
+  wl_surface_commit(f->s);
+  kb_acquire();
+}
+static int focus_lost_fire(sd_event_source *src, uint64_t t, void *u) {
+  sd_event_source_unref(src);
+  Surf *f;
+  wl_list_for_each(f, &G.surfs, link) if (f == u) { if (f->closed) f->closed(f); break; } /* si no esta, ya se cerro */
+  return 0;
+}
+void surf_focus_lost(struct wl_surface *s) {
+  Surf *f = s ? wl_surface_get_user_data(s) : NULL;
+  if (f && f->flyout) timer_after(0, focus_lost_fire, f); /* despues: cerrar suelta el teclado que esta avisando */
+}
 static void lks_configure(void *d, struct ext_session_lock_surface_v1 *l, uint32_t serial, uint32_t w, uint32_t h) {
   Surf *f = d;
   ext_session_lock_surface_v1_ack_configure(l, serial);

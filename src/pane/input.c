@@ -47,7 +47,7 @@ void pane_key(uint32_t sym, const char *utf8) {
   if (!P.asking[0]) { if (sym == XKB_KEY_Escape) pane_close(); else pane_nav(sym); return; }
   size_t n = strlen(P.pw);
   if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) { wifi_send(); return; }
-  if (sym == XKB_KEY_Escape) { P.asking[0] = 0; explicit_bzero(P.pw, sizeof P.pw); wifi_kb_off(); pane_rebuild(); return; }
+  if (sym == XKB_KEY_Escape) { P.asking[0] = 0; explicit_bzero(P.pw, sizeof P.pw); pane_rebuild(); return; }
   if (sym == XKB_KEY_BackSpace) {
     while (n > 0 && (P.pw[n - 1] & 0xc0) == 0x80) n--; /* borrar el caracter completo */
     if (n > 0) n--;

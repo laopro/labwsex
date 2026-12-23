@@ -121,33 +121,17 @@ static void wifi_cmd_refresh(const char *const argv[], const char *busy, const c
   pane_say(busy);
   capture(argv, wifi_after, (void *)ok);
 }
-void wifi_kb_off(void) { /* el teclado vuelve a la app (solo se toma para escribir la clave) */
-  if (!P.kb) return;
-  P.kb = false;
-  if (P.bar && P.bar->ls) {
-    zwlr_layer_surface_v1_set_keyboard_interactivity(P.bar->ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
-    wl_surface_commit(P.bar->s);
-  }
-  kb_acquire(); /* Esc sigue cerrando el panel */
-}
 void wifi_send(void) {
   if (!P.asking[0]) return;
   const char *a[] = {"nmcli", "device", "wifi", "connect", P.asking, "password", P.pw, NULL};
   wifi_cmd_refresh(a, "Connecting...", "Connected");
   P.asking[0] = 0;
   explicit_bzero(P.pw, sizeof P.pw);
-  wifi_kb_off();
 }
 static void wifi_ask(const char *ssid) {
   snprintf(P.asking, sizeof P.asking, "%s", ssid);
   P.pw[0] = 0;
   P.show_pw = false;
-  if (!P.kb && P.bar && P.bar->ls) { /* la barra toma el teclado solo mientras se escribe */
-    zwlr_layer_surface_v1_set_keyboard_interactivity(P.bar->ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
-    wl_surface_commit(P.bar->s);
-    kb_acquire();
-    P.kb = true;
-  }
   pane_rebuild();
 }
 void wifi_act(Row *r, int part) {
@@ -179,7 +163,7 @@ void wifi_act(Row *r, int part) {
   } else if (r->id >= 100) { /* clic en una red: se despliega (otro clic la pliega) */
     bool same = P.sel[0] && !strcmp(P.sel, r->data);
     snprintf(P.sel, sizeof P.sel, "%s", same ? "" : r->data);
-    if (P.asking[0] && strcmp(P.asking, P.sel)) { P.asking[0] = 0; explicit_bzero(P.pw, sizeof P.pw); wifi_kb_off(); }
+    if (P.asking[0] && strcmp(P.asking, P.sel)) { P.asking[0] = 0; explicit_bzero(P.pw, sizeof P.pw); }
     pane_rebuild();
   }
 }
