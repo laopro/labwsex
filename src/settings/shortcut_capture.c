@@ -9,7 +9,7 @@ static const char *NAMES[][2] = {
     {"W-S-Left", "Window to the screen on the left"}, {"W-S-Right", "Window to the screen on the right"}, {"W-C-t", "Window always on top"},
     {"C-S-Up", "Volume up"},
     {"C-S-Down", "Volume down"}, {"C-S-space", "Play / pause"}, {"C-S-Right", "Next song"}, {"C-S-Left", "Previous song"},
-    {"W-p", "Display settings"}, {"W-i", "Settings"}, {"W-Pause", "About this computer"}, {"W-m", "Minimize everything"}, {"W-Tab", "Switch windows"},
+    {"W-p", "Project to another screen"}, {"W-i", "Settings"}, {"W-Pause", "About this computer"}, {"W-m", "Minimize everything"}, {"W-Tab", "Switch windows"},
     {"W-1", "Taskbar app 1"}, {"W-2", "Taskbar app 2"}, {"W-3", "Taskbar app 3"}, {"W-4", "Taskbar app 4"}, {"W-5", "Taskbar app 5"},
     {"W-6", "Taskbar app 6"}, {"W-7", "Taskbar app 7"}, {"W-8", "Taskbar app 8"}, {"W-9", "Taskbar app 9"}};
 const char *base_name(const char *key) {

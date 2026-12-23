@@ -16,7 +16,7 @@ static bool openwith_load(const char *id) {
     char p[1024];
     snprintf(p, sizeof p, "%s/applications/%s", d, id);
     DEntry e;
-    if (!dentry_read(p, D.lang, D.lang2, &e)) continue;
+    if (!dentry_read(p, &e)) continue;
     bool ok = !e.hidden && e.name && e.exec && openwith_n < 16;
     for (int i = 0; ok && i < openwith_n; i++) if (!strcmp(openwith[i].name, e.name)) ok = false; /* la misma app dos veces */
     if (ok) { openwith[openwith_n++] = (OApp){e.name, e.icon, e.exec, e.term}; e.name = e.icon = e.exec = NULL; }

@@ -10,7 +10,6 @@ void pg_personalization(GtkWidget *b) {
   gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(cb), &rgba);
   g_signal_connect(cb, "color-set", G_CALLBACK(on_color), cfg_key("appearance", "accent", TRUE));
   ui_row(b, "Accent color", "Start button, selected items and highlights", cb);
-  ui_switch(b, "Compact taskbar icons", "Less space between the icons next to the clock, like Windows 10", "bar", "compact", FALSE, FALSE);
   ui_section(b, "Background");
   ui_button(b, "Wallpaper", "A picture or a solid color", "Change...", G_CALLBACK(wallpaper));
   ui_button(b, "Lock screen", "Same picture as the desktop unless you pick another", "Change...", G_CALLBACK(lock_bg));
@@ -27,6 +26,9 @@ void pg_personalization(GtkWidget *b) {
   ui_section(b, "Windows");
   ui_switch(b, "Move windows with Alt", "Hold Alt and drag with the left button to move, right button to resize, double-click to maximize", "windows",
       "alt_drag", FALSE, TRUE);
+  ui_combo(b, "Alt + Tab", "How open windows are shown", "alttab", "style", "thumbnail", TRUE,
+           "thumbnail", "Boxes with icon and name", "classic", "List", NULL);
+  ui_combo(b, "Show Alt + Tab on", NULL, "alttab", "output", "focused", TRUE, "focused", "Current screen", "all", "All screens", NULL);
   ui_section(b, "Text and icons");
   ui_spin(b, "Window title bar height", "In pixels (default 30). Buttons, icons and text follow it", "appearance", "title_h", 30, 20, 48, TRUE);
   ui_theme_combo(b, "Icons", "appearance", "icon_theme", "Papirus-Dark", FALSE);

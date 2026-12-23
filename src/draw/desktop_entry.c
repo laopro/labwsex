@@ -28,14 +28,32 @@ static char *desktop_file(const char *id) {
 }
 typedef struct DCache { struct DCache *next; char *id, *file; } DCache;
 static DCache *dcache;
-/* lector unico de archivos .desktop (menu Inicio, iconos del escritorio, "Abrir con"): solo [Desktop Entry];
- * el nombre ya viene traducido (Name[es_MX], luego Name[es], luego Name) */
-bool dentry_read(const char *path, const char *lang, const char *lang2, DEntry *e) {
+/* que tan bueno es un "Name" de un .desktop en el idioma del sistema: 3 Name[es_MX], 2 Name[es], 1 Name, 0 no sirve */
+int name_rank(const char *key) {
+  static char lang[16];
+  static bool known;
+  if (!known) {
+    const char *v = getenv("LC_ALL"); /* el orden que manda POSIX */
+    if (!v || !*v) v = getenv("LC_MESSAGES");
+    if (!v || !*v) v = getenv("LANG");
+    snprintf(lang, sizeof lang, "%.*s", v ? (int)strcspn(v, ".@") : 0, v ? v : "");
+    known = true;
+  }
+  if (strncmp(key, "Name", 4)) return 0;
+  if (!key[4]) return 1;
+  if (key[4] != '[') return 0;
+  size_t n = strcspn(key + 5, "]");
+  if (!n || strncmp(key + 5, lang, n)) return 0;
+  return n == strlen(lang) ? 3 : n == strcspn(lang, "_") ? 2 : 0;
+}
+/* lector unico de archivos .desktop (menu Inicio, iconos del escritorio, "Abrir con"): solo [Desktop Entry]; el nombre ya viene traducido */
+bool dentry_read(const char *path, DEntry *e) {
   memset(e, 0, sizeof *e);
   FILE *f = fopen(path, "re");
   if (!f) return false;
-  char line[1024], *name = NULL, *l1 = NULL, *l2 = NULL, lk[48];
+  char line[1024];
   bool in = false;
+  int best = 1, rank;
   while (fgets(line, sizeof line, f)) {
     line[strcspn(line, "\r\n")] = 0;
     if (line[0] == '[') { if (in) break; in = !strcmp(line, "[Desktop Entry]"); continue; }
@@ -49,9 +67,7 @@ bool dentry_read(const char *path, const char *lang, const char *lang2, DEntry *
                                                      {"OnlyShowIn", &e->only}, {"NotShowIn", &e->not}, {"URL", &e->url}};
     for (int i = 0; i < 7; i++) if (!strcmp(k, text[i].key)) dst = text[i].to;
     if (dst) {}
-    else if (!strcmp(k, "Name")) dst = &name;
-    else if (lang && *lang && (snprintf(lk, sizeof lk, "Name[%s]", lang), !strcmp(k, lk))) dst = &l1;
-    else if (lang2 && *lang2 && (snprintf(lk, sizeof lk, "Name[%s]", lang2), !strcmp(k, lk))) dst = &l2;
+    else if ((rank = name_rank(k)) >= best) { best = rank; dst = &e->name; }
     else if (!strcmp(k, "Type")) { e->app = !strcmp(v, "Application"); e->link = !strcmp(v, "Link"); }
     else if (!strcmp(k, "NoDisplay")) e->nodisplay = !strcmp(v, "true");
     else if (!strcmp(k, "Hidden")) e->hidden = !strcmp(v, "true");
@@ -59,10 +75,6 @@ bool dentry_read(const char *path, const char *lang, const char *lang2, DEntry *
     if (dst) { free(*dst); *dst = strdup(v); }
   }
   fclose(f);
-  e->name = l1 ? l1 : l2 ? l2 : name;
-  if (e->name != l1) free(l1);
-  if (e->name != l2) free(l2);
-  if (e->name != name) free(name);
   return true;
 }
 void dentry_free(DEntry *e) {

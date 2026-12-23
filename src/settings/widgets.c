@@ -28,33 +28,6 @@ void on_color(GtkColorButton *b, Key *k) {
   g_free(s);
   cfg_changed(k->apply);
 }
-GtkWidget *ui_page(GtkStack *stack, const char *name, const char *title, void (*build)(GtkWidget *)) {
-  GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-  gtk_widget_set_margin_start(box, 24); gtk_widget_set_margin_end(box, 24);
-  gtk_widget_set_margin_top(box, 18); gtk_widget_set_margin_bottom(box, 18);
-  GtkWidget *h = gtk_label_new(title);
-  gtk_style_context_add_class(gtk_widget_get_style_context(h), "title");
-  gtk_label_set_xalign(GTK_LABEL(h), 0);
-  gtk_box_pack_start(GTK_BOX(box), h, FALSE, FALSE, 4);
-  GtkWidget *sc = gtk_scrolled_window_new(NULL, NULL);
-  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sc), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
-  gtk_container_add(GTK_CONTAINER(sc), box);
-  g_object_set_data(G_OBJECT(sc), "box", box);
-  g_object_set_data(G_OBJECT(sc), "build", build);
-  g_object_set_data(G_OBJECT(box), "rebuild", build);
-  gtk_stack_add_titled(stack, sc, name, name);
-  return box;
-}
-void build_visible(GtkStack *st) {
-  GtkWidget *sc = gtk_stack_get_visible_child(st);
-  void (*build)(GtkWidget *) = sc ? g_object_get_data(G_OBJECT(sc), "build") : NULL;
-  if (!build) return;
-  g_object_set_data(G_OBJECT(sc), "build", NULL);
-  GtkWidget *box = g_object_get_data(G_OBJECT(sc), "box");
-  build(box);
-  gtk_widget_show_all(sc);
-}
-void on_page(GObject *o, GParamSpec *ps, gpointer u) { build_visible(GTK_STACK(o)); }
 void ui_section(GtkWidget *box, const char *t) {
   GtkWidget *l = gtk_label_new(t);
   gtk_style_context_add_class(gtk_widget_get_style_context(l), "section");
@@ -77,6 +50,7 @@ GtkWidget *ui_row(GtkWidget *box, const char *title, const char *sub, GtkWidget 
     gtk_box_pack_start(GTK_BOX(t), s, FALSE, FALSE, 0);
   }
   gtk_box_pack_start(GTK_BOX(r), t, TRUE, TRUE, 0);
+  gtk_widget_set_valign(t, GTK_ALIGN_CENTER);
   gtk_widget_set_valign(w, GTK_ALIGN_CENTER);
   gtk_box_pack_end(GTK_BOX(r), w, FALSE, FALSE, 0);
   gtk_box_pack_start(GTK_BOX(box), r, FALSE, FALSE, 0);
@@ -92,12 +66,8 @@ void ui_slider(GtkWidget *b, const char *title, const char *sub, const char *g, 
   g_signal_connect(sc, "value-changed", G_CALLBACK(on_scale), cfg_key(g, k, TRUE));
   ui_row(b, title, sub, sc);
 }
-void onoff_set(GObject *o, GParamSpec *p, GtkLabel *l) { gtk_label_set_text(l, gtk_switch_get_active(GTK_SWITCH(o)) ? "On" : "Off"); }
-GtkWidget *ui_switch(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, gboolean def, gboolean apply) {
-  GtkWidget *s = gtk_switch_new();
-  gtk_switch_set_active(GTK_SWITCH(s), cfg_bool(g, k, def));
-  g_signal_connect(s, "notify::active", G_CALLBACK(on_switch), cfg_key(g, k, apply));
-  /* como Windows 10: "On"/"Off" junto al interruptor */
+static void onoff_set(GObject *o, GParamSpec *p, GtkLabel *l) { gtk_label_set_text(l, gtk_switch_get_active(GTK_SWITCH(o)) ? "On" : "Off"); }
+GtkWidget *ui_onoff(GtkWidget *s) { /* como Windows 10: "On"/"Off" junto al interruptor */
   GtkWidget *h = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10), *l = gtk_label_new(NULL);
   gtk_style_context_add_class(gtk_widget_get_style_context(l), "onoff");
   gtk_label_set_width_chars(GTK_LABEL(l), 3);
@@ -106,7 +76,13 @@ GtkWidget *ui_switch(GtkWidget *box, const char *title, const char *sub, const c
   g_signal_connect(s, "notify::active", G_CALLBACK(onoff_set), l);
   gtk_box_pack_start(GTK_BOX(h), l, FALSE, FALSE, 0);
   gtk_box_pack_start(GTK_BOX(h), s, FALSE, FALSE, 0);
-  ui_row(box, title, sub, h);
+  return h;
+}
+GtkWidget *ui_switch(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, gboolean def, gboolean apply) {
+  GtkWidget *s = gtk_switch_new();
+  gtk_switch_set_active(GTK_SWITCH(s), cfg_bool(g, k, def));
+  g_signal_connect(s, "notify::active", G_CALLBACK(on_switch), cfg_key(g, k, apply));
+  ui_row(box, title, sub, ui_onoff(s));
   return s;
 }
 static void on_entry(GtkEntry *e, Key *k) {

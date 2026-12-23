@@ -27,7 +27,4 @@ void pg_start_menu(GtkWidget *b) {
   ui_switch(b, "Most used apps first", "Apps you open more appear at the top", "start_menu", "most_used_first", TRUE, FALSE);
   ui_spin(b, "Apps shown", "Rows visible before scrolling", "start_menu", "rows", 14, 8, 24, FALSE);
   ui_spin(b, "Width", "App list, in pixels (default 320). Pinned tiles: drag the edge of the menu", "start_menu", "width", 320, 280, 900, FALSE);
-  ui_section(b, "Alt + Tab");
-  ui_combo(b, "Window switcher", NULL, "alttab", "style", "thumbnail", TRUE, "thumbnail", "Boxes with icon and name", "classic", "List", NULL);
-  ui_combo(b, "Show on", NULL, "alttab", "output", "focused", TRUE, "focused", "Current screen", "all", "All screens", NULL);
 }

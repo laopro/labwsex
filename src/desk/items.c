@@ -41,7 +41,7 @@ static void file_icon(Item *t, const char *path, struct stat *st) {
 /* acceso directo .desktop: nombre traducido, icono y orden. Solo se ejecuta si tiene permiso de ejecucion (como KDE) */
 static bool desktop_entry(Item *t, const char *path, struct stat *st) {
   DEntry e;
-  if (!dentry_read(path, D.lang, D.lang2, &e)) return false;
+  if (!dentry_read(path, &e)) return false;
   free(t->icon); free(t->exec); free(t->url);
   t->label = e.name; t->icon = e.icon; t->exec = e.exec; t->url = e.link ? e.url : NULL;
   if (!e.link) free(e.url);

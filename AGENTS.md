@@ -48,8 +48,7 @@ mandar a la cajita ^, una linea en `HIDEABLE` de `bar/status.c`.
 
 **Menu.** Arreglo de `MItem` y `menu_show` (pegado a la barra) o `menu_show_at` (en un punto). Ejemplo: `status_menu` en `bar/status.c`.
 
-**Pagina de Settings.** `settings/pg_x.c`, prototipo en `settings/settings.h`, `ui_page(...)` en `settings/main.c`, y su nombre en `CATS` y `FIND`
-(`settings/window.c`: categoria y palabras del buscador).
+**Pagina de Settings.** `settings/pg_x.c`, prototipo en `settings/settings.h` y una linea en `PAGES` de `settings/window.c` (categoria, nombre, icono y palabras del buscador).
 
 **Correr un programa.** `spawn` si no importa la salida, `capture` para leerla y `wait_child` para saber cuando termino. La barra nunca espera
 a un programa: `run_out` es solo para procesos aparte. Una propiedad de D-Bus se cambia con `bus_set`, que tampoco espera.
@@ -226,7 +225,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `pictures.c`: elegir imagen de fondo y de bloqueo
 - `restore.c`: "--restore-trash": sacar archivos de la Papelera a su sitio
 - `save.c`: leer y guardar settings.ini (cfg_*); corre "apply" si hace falta
-- `search.c`: buscador de Settings y sus palabras
+- `search.c`: buscador de Settings
 - `share_dialog.c`: ventana "que compartir" (OBS, videollamadas)
 - `shortcut_capture.c`: capturar una combinacion de teclas
 - `shortcuts.c`: pagina de atajos: propios y de fabrica, escritos en rc.xml
@@ -234,7 +233,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `theme.c`: estilo (CSS) y color de acento de Settings
 - `title_icons.c`: "--title-icons": iconos chicos para la barra de titulo de las ventanas
 - `widgets.c`: filas de Settings: ui_switch, ui_combo, ui_spin, ui_slider, ui_button
-- `window.c`: ventana de Settings: categorias (CATS), barra lateral y cambio de pagina
+- `window.c`: ventana de Settings: tabla de paginas (PAGES), barra lateral y cambio de pagina
 
 **src/system/**
 - `bluetooth.c`: dispositivos emparejados: confianza y audio funcionando, y el agente que acepta emparejar

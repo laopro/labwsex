@@ -28,6 +28,8 @@ extern GKeyFile *cfg_file;
 extern char *ini_path, *cfg_dir;
 extern guint cfg_save_id;
 extern gboolean cfg_need_apply;
+gboolean cfg_open(GError **error);
+gboolean cfg_repair(const char *why);
 gboolean cfg_save(gpointer u);
 void cfg_changed(gboolean apply);
 char *cfg_str(const char *g, const char *k, const char *def);
@@ -39,13 +41,10 @@ Key *cfg_key(const char *g, const char *k, gboolean apply);
 void on_switch(GObject *o, GParamSpec *p, Key *k);
 char *color_hex(const GdkRGBA *c);
 void on_color(GtkColorButton *b, Key *k);
-GtkWidget *ui_page(GtkStack *stack, const char *name, const char *title, void (*build)(GtkWidget *));
-void build_visible(GtkStack *st);
-void on_page(GObject *o, GParamSpec *ps, gpointer u);
 void ui_section(GtkWidget *box, const char *t);
 GtkWidget *ui_row(GtkWidget *box, const char *title, const char *sub, GtkWidget *w);
 void ui_slider(GtkWidget *b, const char *title, const char *sub, const char *g, const char *k, char *def, double lo, double hi, double step);
-void onoff_set(GObject *o, GParamSpec *p, GtkLabel *l);
+GtkWidget *ui_onoff(GtkWidget *s);
 GtkWidget *ui_switch(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, gboolean def, gboolean apply);
 GtkWidget *ui_entry(const char *g, const char *k, const char *def, const char *empty, int width);
 GtkWidget *ui_spin(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, int def, int lo, int hi, gboolean apply);
@@ -153,13 +152,11 @@ void pg_datetime(GtkWidget *b);
 
 /* settings/window.c */
 extern GtkWidget *main_win;
-extern const char *const FIND[17][2];
-extern GtkStack *pages;
 extern GtkListBox *side;
 extern char *search_query; /* lo escrito en el buscador (minusculas) */
+const char *page_words(const char *name);
 void open_page(const char *name);
-GtkWidget *side_build(void);
-void remember_size(GtkWidget *win, gpointer data);
+void window_open(const char *page);
 void welcome(void);
 
 /* settings/icons.c */

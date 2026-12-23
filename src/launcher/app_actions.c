@@ -10,20 +10,17 @@ void load_actions(App *a) {
   pop_free_actions();
   FILE *f = a->path ? fopen(a->path, "re") : NULL;
   if (!f) return;
-  const char *lc = getenv("LC_MESSAGES");
-  if (!lc || !*lc) lc = getenv("LANG");
-  char lk[16] = "";
-  if (lc && strlen(lc) >= 2) snprintf(lk, sizeof lk, "Name[%.2s]", lc);
-  char line[1024], *list = NULL, *name = NULL, *lname = NULL, *exec = NULL;
+  char line[1024], *list = NULL, *name = NULL, *exec = NULL;
+  int best = 1, rank;
   bool entry = false, act = false;
   for (;;) {
     bool eof = !fgets(line, sizeof line, f);
     line[strcspn(line, "\r\n")] = 0;
     if (eof || line[0] == '[') {
-      if (act && (lname || name) && exec && L.pop_nact < 8) { /* cierra la accion anterior */
-        L.pop_name[L.pop_nact] = strdup(lname ? lname : name); L.pop_exec[L.pop_nact++] = exec; exec = NULL;
+      if (act && name && exec && L.pop_nact < 8) { /* cierra la accion anterior */
+        L.pop_name[L.pop_nact] = name; L.pop_exec[L.pop_nact++] = exec; name = exec = NULL;
       }
-      free(name); free(lname); free(exec); name = lname = exec = NULL;
+      free(name); free(exec); name = exec = NULL; best = 1;
       if (eof) break;
       entry = !strcmp(line, "[Desktop Entry]");
       act = false;
@@ -39,8 +36,7 @@ void load_actions(App *a) {
     *eq = 0;
     char *v = eq + 1;
     if (entry && !strcmp(line, "Actions")) { free(list); list = malloc(strlen(v) + 3); sprintf(list, ";%s;", v); }
-    else if (act && !strcmp(line, "Name")) { free(name); name = strdup(v); }
-    else if (act && lk[0] && !strcmp(line, lk)) { free(lname); lname = strdup(v); }
+    else if (act && (rank = name_rank(line)) >= best) { free(name); name = strdup(v); best = rank; }
     else if (act && !strcmp(line, "Exec")) { free(exec); exec = strdup(v); }
   }
   free(list);

@@ -5,6 +5,8 @@
 This is the first numbered development build. Existing installations may show a date and commit instead.
 
 ### Desktop
+- Settings rows line up with their controls. Alt+Tab options moved to Personalization, and compact icons to Taskbar. Win+P is listed as "Project to another screen".
+- App names, and the actions in their right-click menu, follow the system language in the standard order (`LC_ALL`, `LC_MESSAGES`, `LANG`).
 - Icon themes are read in a single pass, so Start opens with much less CPU the first time it meets a new icon.
 - Choose the default terminal in Settings > Default apps. Every "open a terminal" action uses it.
 - Ctrl+Z and Ctrl+Y share one history between the desktop and Thunar: moves, copies, renames and deletions are undone in order from either one. Thunar needs a small extension that the installer adds.

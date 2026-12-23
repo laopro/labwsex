@@ -18,7 +18,7 @@ void pg_notifications(GtkWidget *b) {
   gtk_switch_set_active(GTK_SWITCH(dnd), g_file_test(df, G_FILE_TEST_EXISTS));
   g_free(df);
   g_signal_connect(dnd, "notify::active", G_CALLBACK(on_dnd), NULL);
-  ui_row(b, "Do not disturb", "Notifications go straight to the list", dnd);
+  ui_row(b, "Do not disturb", "Notifications go straight to the list", ui_onoff(dnd));
   ui_spin(b, "Show notifications for", "Seconds", "notifications", "timeout", 6, 2, 30, FALSE);
   ui_combo(b, "Position", NULL, "notifications", "position", "bottom-right", FALSE, "bottom-right", "Bottom right", "top-right", "Top right", NULL);
 }

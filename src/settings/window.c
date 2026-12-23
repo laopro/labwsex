@@ -1,49 +1,65 @@
-/* settings/window.c: ventana de Settings: categorias (CATS), barra lateral y cambio de pagina */
+/* settings/window.c: ventana de Settings: tabla de paginas (PAGES), barra lateral y cambio de pagina */
 #include "settings/settings.h"
 
-/* cada pagina se arma la primera vez que se ve: abrir Settings es rapido y usa menos memoria */
 GtkWidget *main_win;
-
-/* ---------- inicio y categorias (Configuracion de Windows 10) ---------- */
-typedef struct { const char *name, *icon; } PageInfo;
-typedef struct { const char *name, *desc, *icon; PageInfo pg[6]; } Cat;
-static const Cat CATS[] = {
-  {"System", "", "computer-symbolic",
-   {{"Display", "video-display-symbolic"}, {"Sound", "audio-volume-high-symbolic"}, {"Notifications", "preferences-system-notifications-symbolic"},
-    {"Power", "system-shutdown-symbolic"}, {"Clipboard", "edit-paste-symbolic"}, {"About", "help-about-symbolic"}}},
-  {"Devices", "", "input-keyboard-symbolic",
-   {{"Bluetooth", "bluetooth-active-symbolic"}, {"Keyboard & mouse", "input-mouse-symbolic"},
-       {"Shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic"}, {"Printers", "printer-symbolic"}}},
-  {"Network & Internet", "", "network-wireless-symbolic", {{"Network", "network-wireless-symbolic"}}},
-  {"Personalization", "", "preferences-desktop-wallpaper-symbolic",
-   {{"Personalization", "preferences-desktop-wallpaper-symbolic"}, {"Taskbar", "focus-windows-symbolic"}, {"Start menu", "view-app-grid-symbolic"}}},
-  {"Apps", "", "preferences-desktop-apps-symbolic", {{"Default apps", "application-x-executable-symbolic"}, {"Startup apps", "system-run-symbolic"}}},
-  {"Time & Language", "", "preferences-system-time-symbolic", {{"Date & time", "preferences-system-time-symbolic"}}},
-};
-#define NCATS (int)(sizeof CATS / sizeof *CATS)/* palabras para el buscador del inicio */
-const char *const FIND[][2] = {
-    {"Startup apps", "login sign in startup authentication polkit admin inicio"},
-    {"Printers", "printer cups print queue impresora"},
-    {"Display", "screen screenshot capture folder text size font monitor resolution scale refresh night brightness pantalla"},
-    {"Power", "sleep battery screen lock hibernate suspend energia"},
-    {"Notifications", "do not disturb alerts avisos"},
-    {"Clipboard", "copy paste history portapapeles"},
-    {"About", "version memory system update"},
-    {"Keyboard & mouse", "touchpad layout language speed scroll teclado raton"},
-    {"Shortcuts", "keys hotkeys atajos"},
-    {"Personalization", "background wallpaper colors accent theme icons cursor lock fondo"},
-    {"Taskbar",
-     "bar window thumbnails previews clock tray icons bluetooth battery barra ram cpu memory network temperature ghz speed meter monitor temperatura"},
-    {"Start menu", "start apps pinned inicio"},
-    {"Default apps", "browser terminal files editor video music aplicaciones predeterminadas"},
-    {"Sound", "audio volume speakers headphones microphone output input sonido volumen audifonos microfono"},
-    {"Bluetooth", "devices pair headphones mouse audifonos emparejar dispositivos"},
-    {"Network", "wifi wi-fi internet wireless ethernet password red contrasena"},
-    {"Date & time", "clock time zone ntp hora fecha zona reloj"},
-};
-GtkStack *pages;
+static GtkStack *pages;
 GtkListBox *side;
 char *search_query; /* lo escrito en el buscador (minusculas) */
+
+/* todas las paginas, en el orden de la barra lateral; words: lo que encuentra el buscador, ademas del nombre */
+static const struct { const char *group, *name, *icon; void (*build)(GtkWidget *); const char *words, *title; } PAGES[] = {
+  {"System", "Display", "video-display-symbolic", pg_display,
+   "screen screenshot capture folder text size font monitor resolution scale refresh night brightness pantalla"},
+  {"System", "Sound", "audio-volume-high-symbolic", pg_sound, "audio volume speakers headphones microphone output input sonido volumen audifonos microfono"},
+  {"System", "Notifications", "preferences-system-notifications-symbolic", pg_notifications, "do not disturb alerts avisos"},
+  {"System", "Power", "system-shutdown-symbolic", pg_power, "sleep battery screen lock hibernate suspend energia"},
+  {"System", "Clipboard", "edit-paste-symbolic", pg_clipboard, "copy paste history portapapeles"},
+  {"System", "About", "help-about-symbolic", pg_about, "version memory system update"},
+  {"Devices", "Bluetooth", "bluetooth-active-symbolic", pg_bluetooth, "devices pair headphones mouse audifonos emparejar dispositivos",
+   "Bluetooth & other devices"},
+  {"Devices", "Keyboard & mouse", "input-mouse-symbolic", pg_keyboard_mouse, "touchpad layout language speed scroll teclado raton"},
+  {"Devices", "Shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic", pg_shortcuts, "keys hotkeys atajos"},
+  {"Devices", "Printers", "printer-symbolic", pg_printers, "printer cups print queue impresora"},
+  {"Network & Internet", "Network", "network-wireless-symbolic", pg_network, "wifi wi-fi internet wireless ethernet password red contrasena",
+   "Network & Internet"},
+  {"Personalization", "Personalization", "preferences-desktop-wallpaper-symbolic", pg_personalization,
+   "background wallpaper colors accent theme icons cursor lock alt tab alt+tab switch windows fondo ventanas"},
+  {"Personalization", "Taskbar", "focus-windows-symbolic", pg_taskbar,
+   "bar window thumbnails previews clock tray icons compact bluetooth battery barra ram cpu memory network temperature ghz speed meter monitor temperatura"},
+  {"Personalization", "Start menu", "view-app-grid-symbolic", pg_start_menu, "start apps pinned inicio"},
+  {"Apps", "Default apps", "application-x-executable-symbolic", pg_default_apps, "browser terminal files editor video music aplicaciones predeterminadas"},
+  {"Apps", "Startup apps", "system-run-symbolic", pg_startup, "login sign in startup authentication polkit admin inicio"},
+  {"Time & Language", "Date & time", "preferences-system-time-symbolic", pg_datetime, "clock time zone ntp hora fecha zona reloj"},
+};
+const char *page_words(const char *name) {
+  for (size_t i = 0; i < G_N_ELEMENTS(PAGES); i++) if (!strcmp(PAGES[i].name, name)) return PAGES[i].words;
+  return "";
+}
+static void page_add(int i) {
+  GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+  gtk_widget_set_margin_start(box, 24); gtk_widget_set_margin_end(box, 24);
+  gtk_widget_set_margin_top(box, 18); gtk_widget_set_margin_bottom(box, 18);
+  GtkWidget *h = gtk_label_new(PAGES[i].title ? PAGES[i].title : PAGES[i].name);
+  gtk_style_context_add_class(gtk_widget_get_style_context(h), "title");
+  gtk_label_set_xalign(GTK_LABEL(h), 0);
+  gtk_box_pack_start(GTK_BOX(box), h, FALSE, FALSE, 4);
+  GtkWidget *sc = gtk_scrolled_window_new(NULL, NULL);
+  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sc), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+  gtk_container_add(GTK_CONTAINER(sc), box);
+  g_object_set_data(G_OBJECT(sc), "box", box);
+  g_object_set_data(G_OBJECT(sc), "build", PAGES[i].build);
+  g_object_set_data(G_OBJECT(box), "rebuild", PAGES[i].build);
+  gtk_stack_add_named(pages, sc, PAGES[i].name);
+}
+/* cada pagina se arma la primera vez que se ve: abrir Settings es rapido y usa menos memoria */
+static void build_visible(void) {
+  GtkWidget *sc = gtk_stack_get_visible_child(pages);
+  void (*build)(GtkWidget *) = sc ? g_object_get_data(G_OBJECT(sc), "build") : NULL;
+  if (!build) return;
+  g_object_set_data(G_OBJECT(sc), "build", NULL);
+  build(g_object_get_data(G_OBJECT(sc), "box"));
+  gtk_widget_show_all(sc);
+}
 /* al buscar solo quedan las paginas que coinciden (sin los titulos de categoria) */
 static gboolean side_filter(GtkListBoxRow *r, gpointer u) {
   const char *p = g_object_get_data(G_OBJECT(r), "page");
@@ -60,14 +76,14 @@ static void select_page(const char *name) {
 void open_page(const char *name) {
   if (!gtk_stack_get_child_by_name(pages, name)) return;
   gtk_stack_set_visible_child_name(pages, name);
-  build_visible(pages);
+  build_visible();
   select_page(name);
 }
 static void side_pick(GtkListBox *lb, GtkListBoxRow *r, gpointer u) {
   const char *p = r ? g_object_get_data(G_OBJECT(r), "page") : NULL;
   if (p) open_page(p);
 }
-GtkWidget *side_build(void) {
+static GtkWidget *side_build(void) {
   GtkWidget *v = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
   gtk_style_context_add_class(gtk_widget_get_style_context(v), "nav");
   gtk_widget_set_size_request(v, 250, -1);
@@ -82,20 +98,22 @@ GtkWidget *side_build(void) {
   side = GTK_LIST_BOX(gtk_list_box_new());
   gtk_list_box_set_filter_func(side, side_filter, NULL, NULL);
   g_signal_connect(side, "row-activated", G_CALLBACK(side_pick), NULL);
-  for (int c = 0; c < NCATS; c++) {
-    GtkWidget *hd = gtk_label_new(CATS[c].name), *r = gtk_list_box_row_new();
-    gtk_label_set_xalign(GTK_LABEL(hd), 0);
-    gtk_style_context_add_class(gtk_widget_get_style_context(hd), "navhead");
-    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(r), FALSE);
-    gtk_list_box_row_set_selectable(GTK_LIST_BOX_ROW(r), FALSE);
-    gtk_container_add(GTK_CONTAINER(r), hd);
-    gtk_list_box_insert(side, r, -1);
-    for (int i = 0; i < 6 && CATS[c].pg[i].name; i++) {
+  for (size_t i = 0; i < G_N_ELEMENTS(PAGES); i++) {
+    GtkWidget *r;
+    if (!i || strcmp(PAGES[i].group, PAGES[i - 1].group)) { /* empieza otra categoria: su titulo */
+      GtkWidget *hd = gtk_label_new(PAGES[i].group);
+      gtk_label_set_xalign(GTK_LABEL(hd), 0);
+      gtk_style_context_add_class(gtk_widget_get_style_context(hd), "navhead");
       r = gtk_list_box_row_new();
-      gtk_container_add(GTK_CONTAINER(r), icon_label(CATS[c].pg[i].icon, CATS[c].pg[i].name, 16));
-      g_object_set_data(G_OBJECT(r), "page", (gpointer)CATS[c].pg[i].name);
+      gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(r), FALSE);
+      gtk_list_box_row_set_selectable(GTK_LIST_BOX_ROW(r), FALSE);
+      gtk_container_add(GTK_CONTAINER(r), hd);
       gtk_list_box_insert(side, r, -1);
     }
+    r = gtk_list_box_row_new();
+    gtk_container_add(GTK_CONTAINER(r), icon_label(PAGES[i].icon, PAGES[i].name, 16));
+    g_object_set_data(G_OBJECT(r), "page", (gpointer)PAGES[i].name);
+    gtk_list_box_insert(side, r, -1);
   }
   GtkWidget *sc = gtk_scrolled_window_new(NULL, NULL);
   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sc), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
@@ -104,13 +122,41 @@ GtkWidget *side_build(void) {
   return v;
 }
 
-void remember_size(GtkWidget *win, gpointer data) {
+static void remember_size(GtkWidget *win, gpointer data) {
   if (gtk_window_is_maximized(GTK_WINDOW(win))) return;
   int w, h;
   gtk_window_get_size(GTK_WINDOW(win), &w, &h);
   g_autofree char *path = g_build_filename(cfg_dir, "settings-size", NULL);
   g_autofree char *size = g_strdup_printf("%d %d", w, h);
   g_file_set_contents(path, size, -1, NULL);
+}
+/* tamano de la ultima vez, sin pasarse de la pantalla */
+static void restore_size(void) {
+  GdkMonitor *monitor = gdk_display_get_monitor(gdk_display_get_default(), 0);
+  GdkRectangle area = {0, 0, 960, 700};
+  if (monitor) gdk_monitor_get_workarea(monitor, &area);
+  g_autofree char *path = g_build_filename(cfg_dir, "settings-size", NULL), *size = NULL;
+  int w, h;
+  if (!g_file_get_contents(path, &size, NULL, NULL) || sscanf(size, "%5d %5d", &w, &h) != 2 || w < 480 || h < 320) { w = 900; h = 620; }
+  gtk_window_set_default_size(GTK_WINDOW(main_win), MIN(w, MAX(1, area.width - 32)), MIN(h, MAX(1, area.height - 64)));
+}
+/* como Configuracion de Windows 10: a la izquierda el buscador y todas las paginas, agrupadas por categoria */
+void window_open(const char *page) {
+  main_win = gtk_window_new(GTK_WINDOW_TOPLEVEL); /* sin icono propio: en Wayland no se usa y GTK lo cargaria en cinco tamanos */
+  gtk_window_set_title(GTK_WINDOW(main_win), "Settings");
+  restore_size();
+  g_signal_connect(main_win, "destroy", G_CALLBACK(remember_size), NULL);
+  g_signal_connect(main_win, "destroy", G_CALLBACK(gtk_main_quit), NULL);
+  pages = GTK_STACK(gtk_stack_new());
+  gtk_stack_set_transition_type(pages, GTK_STACK_TRANSITION_TYPE_NONE);
+  gtk_stack_set_homogeneous(pages, FALSE);
+  for (size_t i = 0; i < G_N_ELEMENTS(PAGES); i++) page_add(i);
+  GtkWidget *h = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+  gtk_box_pack_start(GTK_BOX(h), side_build(), FALSE, FALSE, 0);
+  gtk_box_pack_start(GTK_BOX(h), GTK_WIDGET(pages), TRUE, TRUE, 0);
+  gtk_container_add(GTK_CONTAINER(main_win), h);
+  gtk_widget_show_all(main_win);
+  open_page(page && gtk_stack_get_child_by_name(pages, page) ? page : "Display");
 }
 static void choose_page(GtkButton *button, gpointer data) {
   g_autofree char *self = g_file_read_link("/proc/self/exe", NULL);

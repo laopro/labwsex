@@ -24,6 +24,7 @@ void pg_taskbar(GtkWidget *b) {
   ui_switch(b, "24-hour clock", NULL, "bar", "clock_24h", FALSE, FALSE);
   ui_switch(b, "Show the date", NULL, "bar", "show_date", TRUE, FALSE);
   ui_section(b, "Buttons");
+  ui_switch(b, "Compact icons", "Less space between the icons next to the clock, like Windows 10", "bar", "compact", FALSE, FALSE);
   ui_switch(b, "Battery percentage", "Next to the battery icon", "bar", "battery_percent", FALSE, FALSE);
   ui_switch(b, "Always show all icons in the notification area", "Off: you can drag icons into the ^ box to hide them", "bar", "tray_all", FALSE, FALSE);
   ui_switch(b, "Network", "Off: it goes in the ^ box", "bar", "show_network", TRUE, FALSE);

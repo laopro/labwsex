@@ -434,7 +434,8 @@ void text_px_reset(void);
 
 /* draw/desktop_entry.c */
 char *desktop_lookup(const char *app_id, const char *key);
-bool dentry_read(const char *path, const char *lang, const char *lang2, DEntry *e); /* .desktop -> campos (nombre traducido) */
+int name_rank(const char *key); /* que "Name[...]" conviene mas en el idioma del sistema; 0: ninguno */
+bool dentry_read(const char *path, DEntry *e); /* .desktop -> campos (nombre traducido) */
 void dentry_free(DEntry *e);
 char *exec_line(const char *exec, bool term);      /* Exec= lista para sh (term: dentro de la terminal) */
 char *exec_file_line(const char *exec, bool term); /* igual, con el archivo en "$1" */

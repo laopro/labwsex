@@ -139,12 +139,29 @@ static void anim_done(void) {
   if (!anim_more && now_ms() > anim_until) nanim = 0; /* ya no hace falta recordar nada */
   anim_more = false;
 }
-void bar_paint(Surf *f, Ctx *c) {
-  BarData *b = f->data;
-  b->n = 0;
-  fill(c, 0, 0, f->w, f->h, C_BAR);
-  /* derecha, de fuera hacia dentro */
-  int r = f->w;
+/* bandeja del sistema y la flechita ^; devuelve donde termina */
+static int tray_mod(Ctx *c, BarData *b, int r) {
+  int nt = tray_count();
+  if (nt) {
+    int w = tray_width(), x = r - w;
+    tray_paint(c, x, BAR_H);
+    for (int i = 0; i < nt; i++) hit_add(b, x + 9 + i * 26 - 4, 26, K_TRAY, i);
+    r = x - 4;
+  }
+  if (tray_hidden()) { /* la flechita ^ de Windows 10: los demas iconos estan en la cajita */
+    int w = 24, x = r - w;
+    if (tray_box_open()) fill(c, x, 0, w, BAR_H, C_ACTIVE);
+    else if (hover_bg(b, K_TRAYBOX, 0)) fill(c, x, 0, w, BAR_H, C_BAR_HOT);
+    pixman_image_t *img = icon_get(S.bar_top ? "pan-down-symbolic" : "pan-up-symbolic", 16 * c->s, NULL);
+    if (img) icon_draw(c, img, x + 4, (BAR_H - 16) / 2, 16);
+    else text_draw(c, F_NORMAL, x + 7, 0, BAR_H, 0, C_FG, S.bar_top ? "v" : "^");
+    hit_add(b, x, w, K_TRAYBOX, 0);
+    r = x - 2;
+  }
+  return r;
+}
+/* todo lo de la derecha, de fuera hacia dentro; devuelve donde termina */
+static int right_side(Ctx *c, BarData *b, int r) {
   if (S.show_desk) { /* "mostrar escritorio" de Windows 10: una franja angosta al final, sin icono */
     r -= 6;
     fill(c, r, 0, 1, BAR_H, 0xff5a5a5a);
@@ -166,25 +183,11 @@ void bar_paint(Surf *f, Ctx *c) {
     case K_SYS: case K_TEMP: case K_FREQ: r = meters_mod(c, b, r, status_order[k]); break;
     }
   if (mount_count()) r = icon_mod(c, b, r, 10, "drive-removable-media-symbolic", K_DRIVES, false);
-  int nt = tray_count();
-  if (nt) {
-    int w = tray_width(), x = r - w;
-    tray_paint(c, x, BAR_H);
-    for (int i = 0; i < nt; i++) hit_add(b, x + 9 + i * 26 - 4, 26, K_TRAY, i);
-    r = x - 4;
-  }
-  if (tray_hidden()) { /* la flechita ^ de Windows 10: los demas iconos estan en la cajita */
-    int w = 24, x = r - w;
-    if (tray_box_open()) fill(c, x, 0, w, BAR_H, C_ACTIVE);
-    else if (hover_bg(b, K_TRAYBOX, 0)) fill(c, x, 0, w, BAR_H, C_BAR_HOT);
-    pixman_image_t *img = icon_get(S.bar_top ? "pan-down-symbolic" : "pan-up-symbolic", 16 * c->s, NULL);
-    if (img) icon_draw(c, img, x + 4, (BAR_H - 16) / 2, 16);
-    else text_draw(c, F_NORMAL, x + 7, 0, BAR_H, 0, C_FG, S.bar_top ? "v" : "^");
-    hit_add(b, x, w, K_TRAYBOX, 0);
-    r = x - 2;
-  }
-  /* izquierda: Inicio y ventanas */
-  /* boton de Inicio: icono y/o texto a gusto (Settings > Taskbar); sin nada, "Start" */
+  return tray_mod(c, b, r);
+}
+/* boton de Inicio; devuelve su ancho */
+static int start_mod(Ctx *c, BarData *b) {
+  /* icono y/o texto a gusto (Settings > Taskbar); sin nada, "Start" */
   /* una imagen propia ocupa casi todo el alto de la barra; los iconos del tema, como Windows */
   int is = *S.start_icon == '/' && !*S.start_text ? MAX(16, BAR_H - 6) : CLAMP(BAR_H - 10, 16, 32); /* con texto: del tamano del texto */
   /* el boton se ajusta al logo: sin margenes vacios y con su proporcion (hasta 3:1) */
@@ -199,79 +202,94 @@ void bar_paint(Surf *f, Ctx *c) {
   if (si) icon_draw(c, si, stx ? 10 : (sw - lw) / 2, (BAR_H - lh) / 2, MAX(lw, lh));
   if (stx) text_draw(c, F_NORMAL, 10 + (si ? lw + 6 : 0), 0, BAR_H, 0, C_WHITE, stx);
   hit_add(b, 0, sw, K_START, 0);
-  int x = sw + 2, avail = r - x;
-  Slot sl[64];
-  int ns = task_slots(sl, 64), nw = 0, np = 0;
-  if (S.task_group) { /* agrupar: queda el primer boton de cada app */
-    int m = 0;
-    for (int k = 0; k < ns; k++) {
-      bool dup = false;
-      for (int j = 0; j < m && sl[k].w; j++) dup |= sl[j].w && win_same_app(sl[j].w, sl[k].w);
-      if (!dup) sl[m++] = sl[k];
+  return sw;
+}
+enum { PIN_W = 48 };
+/* anclada y cerrada: solo el icono, sin raya */
+static void pin_button(Ctx *c, BarData *b, int p, int x) {
+  if (hover_bg(b, K_PIN, p)) fill(c, x, 0, PIN_W, BAR_H, C_BAR_HOT);
+  pixman_image_t *ic = icon_get(pins[p].icon, 24 * c->s, NULL);
+  if (!ic) ic = icon_get("application-x-executable", 24 * c->s, NULL);
+  icon_draw(c, ic, x + (PIN_W - 24) / 2, (BAR_H - 24) / 2, 24);
+}
+static void task_button(Ctx *c, BarData *b, Win *win, int i, int x, int w) {
+  /* Windows 10: sin fondo; la activa mas clara con raya completa, las demas con raya corta */
+  int gn = S.task_group ? group_count(win) : 1;
+  Win *cur = gn > 1 ? group_active(win) : win; /* la que se muestra: la activa del grupo, o la primera */
+  bool h = hover_bg(b, K_TASK, i) || win == task_drag.w, act = cur->active;
+  if (act) fill(c, x, 0, w, BAR_H, h ? 0xff454545 : C_ACTIVE);
+  else if (h) fill(c, x, 0, w, BAR_H, C_BAR_HOT);
+  if (act) fill(c, x, BAR_H - 2, w, 2, C_ACCENT_HI);
+  else fill(c, gn > 1 ? x : x + 4, BAR_H - 2, gn > 1 ? w : w - 8, 2, C_ACCENT_HI); /* agrupada: raya completa, cortada por las capas */
+  if (gn > 1) { /* varias ventanas: boton "apilado" como Windows 10, una capa por ventana de mas (hasta 2) */
+    int nl = MIN(gn - 1, 2), fw = w - 5 * nl; /* fw: ancho de la capa de enfrente */
+    if (!act && !h) fill(c, x, 0, fw, BAR_H - 2, 0xff262626); /* sin foco tambien se ve como tarjeta, tenue */
+    for (int l = 0; l < nl; l++) {
+      int lx = x + fw + l * 5;
+      fill(c, lx, 0, 2, BAR_H, C_BAR);
+      fill(c, lx + 2, 0, 3, BAR_H - 2, act || h ? (l ? 0xff383838 : 0xff404040) : (l ? 0xff1c1c1c : 0xff222222));
+      fill(c, lx + 2, BAR_H - 2, 3, 2, C_ACCENT_HI);
     }
-    ns = m;
   }
-  for (int k = 0; k < ns; k++) { if (sl[k].w) nw++; else np++; }
+  int is = S.task_labels ? 20 : 24;
+  pixman_image_t *ic = icon_get(win->icon, is * c->s, NULL);
+  if (!ic) ic = icon_get("application-x-executable", is * c->s, NULL);
+  bool lab = S.task_labels && w >= 70;
+  icon_draw(c, ic, lab ? x + 8 : x + (w - is) / 2, (BAR_H - is) / 2, is);
+  if (lab) text_draw(c, F_NORMAL, x + 36, 0, BAR_H - 2, w - 44 - (gn > 1 ? 10 : 0), C_FG, gn > 1 && cur->name ? cur->name : cur->title ? cur->title : "");
+}
+/* agrupar: queda el primer boton de cada app */
+static int group_slots(Slot *sl, int n) {
+  int m = 0;
+  for (int k = 0; k < n; k++) {
+    bool dup = false;
+    for (int j = 0; j < m && sl[k].w; j++) dup |= sl[j].w && win_same_app(sl[j].w, sl[k].w);
+    if (!dup) sl[m++] = sl[k];
+  }
+  return m;
+}
+/* es el boton que se esta arrastrando */
+static bool slot_dragged(const Slot *s) {
+  if (s->w && task_drag.w && task_drag.moved && (s->w == task_drag.w || (S.task_group && win_same_app(s->w, task_drag.w)))) return true;
+  return pin_drag.p >= 0 && pin_drag.moved && s->pin == pin_drag.p;
+}
+/* ventanas y apps ancladas, entre x0 y r */
+static void tasks_paint(Ctx *c, BarData *b, int x0, int r) {
+  Slot sl[64];
+  int ns = task_slots(sl, 64), nw = 0;
+  if (S.task_group) ns = group_slots(sl, ns);
   if (!ns) return;
-  const int PINW = 48, GAP = S.task_labels ? 2 : 0; /* solo iconos: botones pegados, como Windows */
-  int w = !S.task_labels ? PINW : nw ? CLAMP((avail - np * (PINW + GAP)) / nw - GAP, 38, 190) : 0;
+  for (int k = 0; k < ns; k++) nw += sl[k].w != NULL;
+  const int GAP = S.task_labels ? 2 : 0; /* solo iconos: botones pegados, como Windows */
+  int w = !S.task_labels ? PIN_W : nw ? CLAMP((r - x0 - (ns - nw) * (PIN_W + GAP)) / nw - GAP, 38, 190) : 0;
   /* lugar de cada boton; el que se arrastra se dibuja al final, encima */
-  int xs[64], nd = 0, dk = -1, x1 = x;
-  for (int k = 0; k < ns && k < 64; k++) {
-    int bw = sl[k].w ? w : PINW;
-    if (x1 + bw > r) break;
-    xs[k] = x1; nd = k + 1;
-    x1 += bw + GAP;
-    if ((task_drag.w && task_drag.moved && sl[k].w && (sl[k].w == task_drag.w || (S.task_group && win_same_app(sl[k].w, task_drag.w)))) ||
-        (pin_drag.p >= 0 && pin_drag.moved && !sl[k].w && sl[k].pin == pin_drag.p) ||
-        (pin_drag.p >= 0 && pin_drag.moved && sl[k].w && sl[k].pin == pin_drag.p && dk < 0)) dk = k;
+  int xs[64], nd = 0, dk = -1, end = x0;
+  for (int k = 0; k < ns; k++) {
+    int bw = sl[k].w ? w : PIN_W;
+    if (end + bw > r) break;
+    xs[k] = end; nd = k + 1;
+    end += bw + GAP;
+    if (dk < 0 && slot_dragged(&sl[k])) dk = k;
   }
-  int lo = sw + 2, hi = MAX(lo, x1 - GAP);
+  int hi = MAX(x0, end - GAP);
   for (int q = 0; q <= nd; q++) {
     int k = q < nd ? q : dk;
     if (k < 0 || (q < nd && k == dk)) continue;
     Win *win = sl[k].w;
-    int bw = win ? w : PINW, dx = -1;
-    if (k == dk)
-      dx = CLAMP((win && task_drag.w && task_drag.moved ? task_drag.hx + task_drag.cx - task_drag.x0 : pin_drag.hx + pin_drag.cx - pin_drag.x0), lo,
-          hi - bw);
-    const void *key = win ? (const void *)win : (const void *)pins[sl[k].pin].id;
-    int hx = xs[k]; /* donde responde al clic: su lugar real */
-    x = anim_x(b, key, hx, dx);
-    if (!win) { /* anclada y cerrada: solo el icono, sin raya */
-      if (hover_bg(b, K_PIN, sl[k].pin)) fill(c, x, 0, PINW, BAR_H, C_BAR_HOT);
-      pixman_image_t *ic = icon_get(pins[sl[k].pin].icon, 24 * c->s, NULL);
-      if (!ic) ic = icon_get("application-x-executable", 24 * c->s, NULL);
-      icon_draw(c, ic, x + (PINW - 24) / 2, (BAR_H - 24) / 2, 24);
-      hit_add(b, hx, PINW, K_PIN, sl[k].pin);
-      continue;
-    }
-    int i = sl[k].idx;
-    /* Windows 10: sin fondo; la activa mas clara con raya completa, las demas con raya corta */
-    int gn = S.task_group ? group_count(win) : 1;
-    Win *cur = gn > 1 ? group_active(win) : win; /* la que se muestra: la activa del grupo, o la primera */
-    bool h = hover_bg(b, K_TASK, i) || win == task_drag.w, act = cur->active;
-    if (act) fill(c, x, 0, w, BAR_H, h ? 0xff454545 : C_ACTIVE);
-    else if (h) fill(c, x, 0, w, BAR_H, C_BAR_HOT);
-    if (act) fill(c, x, BAR_H - 2, w, 2, C_ACCENT_HI);
-    else fill(c, gn > 1 ? x : x + 4, BAR_H - 2, gn > 1 ? w : w - 8, 2, C_ACCENT_HI); /* agrupada: raya completa, cortada por las capas */
-    if (gn > 1) { /* varias ventanas: boton "apilado" como Windows 10, una capa por ventana de mas (hasta 2) */
-      int nl = MIN(gn - 1, 2), fw = w - 5 * nl; /* fw: ancho de la capa de enfrente */
-      if (!act && !h) fill(c, x, 0, fw, BAR_H - 2, 0xff262626); /* sin foco tambien se ve como tarjeta, tenue */
-      for (int l = 0; l < nl; l++) {
-        int lx = x + fw + l * 5;
-        fill(c, lx, 0, 2, BAR_H, C_BAR);
-        fill(c, lx + 2, 0, 3, BAR_H - 2, act || h ? (l ? 0xff383838 : 0xff404040) : (l ? 0xff1c1c1c : 0xff222222));
-        fill(c, lx + 2, BAR_H - 2, 3, 2, C_ACCENT_HI);
-      }
-    }
-    int is = S.task_labels ? 20 : 24;
-    pixman_image_t *ic = icon_get(win->icon, is * c->s, NULL);
-    if (!ic) ic = icon_get("application-x-executable", is * c->s, NULL);
-    bool lab = S.task_labels && w >= 70;
-    icon_draw(c, ic, lab ? x + 8 : x + (w - is) / 2, (BAR_H - is) / 2, is);
-    if (lab) text_draw(c, F_NORMAL, x + 36, 0, BAR_H - 2, w - 44 - (gn > 1 ? 10 : 0), C_FG, gn > 1 && cur->name ? cur->name : cur->title ? cur->title : "");
-    hit_add(b, hx, w, K_TASK, i);
+    int bw = win ? w : PIN_W, dx = -1;
+    if (k == dk) dx = CLAMP(win && task_drag.w && task_drag.moved ? task_drag.hx + task_drag.cx - task_drag.x0 : pin_drag.hx + pin_drag.cx - pin_drag.x0,
+                            x0, hi - bw);
+    int x = anim_x(b, win ? (const void *)win : (const void *)pins[sl[k].pin].id, xs[k], dx);
+    if (win) task_button(c, b, win, sl[k].idx, x, w);
+    else pin_button(c, b, sl[k].pin, x);
+    hit_add(b, xs[k], bw, win ? K_TASK : K_PIN, win ? sl[k].idx : sl[k].pin); /* responde al clic en su lugar real */
   }
   anim_done();
+}
+void bar_paint(Surf *f, Ctx *c) {
+  BarData *b = f->data;
+  b->n = 0;
+  fill(c, 0, 0, f->w, f->h, C_BAR);
+  int r = right_side(c, b, f->w), x = start_mod(c, b) + 2;
+  tasks_paint(c, b, x, r);
 }

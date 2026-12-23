@@ -75,8 +75,9 @@ static int cap_read(sd_event_source *s, int fd, uint32_t ev, void *u) {
   Cap *c = u;
   char b[4096];
   ssize_t k = read(fd, b, sizeof b);
-  if (k > 0 && c->n + k <= (c->binary ? 8u << 20 : 1u << 20)) {
-    c->out = realloc(c->out, c->n + k + 1);
+  char *out = k > 0 && c->n + k <= (c->binary ? 8u << 20 : 1u << 20) ? realloc(c->out, c->n + k + 1) : NULL;
+  if (out) {
+    c->out = out;
     memcpy(c->out + c->n, b, k);
     c->n += k;
     c->out[c->n] = 0;
@@ -95,8 +96,8 @@ static void capture_start(const char *const argv[], CaptureFn fn, BinaryFn binar
   if (spawn_pipe(argv, &fd) < 0) goto fail;
   fcntl(fd, F_SETFL, O_NONBLOCK);
   Cap *c = calloc(1, sizeof *c);
-  c->fn = fn; c->data = data; c->binary = binary;
-  if (sd_event_add_io(G.ev, NULL, fd, EPOLLIN, cap_read, c) >= 0) return;
+  if (c) *c = (Cap){.fn = fn, .binary = binary, .data = data};
+  if (c && sd_event_add_io(G.ev, NULL, fd, EPOLLIN, cap_read, c) >= 0) return;
   free(c);
   close(fd);
 fail:

@@ -56,14 +56,12 @@ static void on_cmd_switch(GObject *o, GParamSpec *p, gpointer box) {
   if (admin) sh_admin(c, box); else sh_async(c, box);
 }
 GtkWidget *ui_cmd_switch(GtkWidget *box, const char *title, const char *sub, gboolean state, const char *on, const char *off, gboolean admin) {
-  GtkWidget *s = gtk_switch_new(), *l = gtk_label_new(state ? "On" : "Off");
+  GtkWidget *s = gtk_switch_new();
   gtk_switch_set_active(GTK_SWITCH(s), state);
-  gtk_style_context_add_class(gtk_widget_get_style_context(l), "onoff");
   g_object_set_data_full(G_OBJECT(s), "on", g_strdup(on), g_free);
   g_object_set_data_full(G_OBJECT(s), "off", g_strdup(off), g_free);
   g_object_set_data(G_OBJECT(s), "admin", GINT_TO_POINTER(admin));
   g_signal_connect(s, "notify::active", G_CALLBACK(on_cmd_switch), box);
-  g_signal_connect(s, "notify::active", G_CALLBACK(onoff_set), l);
-  ui_row(box, title, sub, ui_hbox(l, s));
+  ui_row(box, title, sub, ui_onoff(s));
   return s;
 }

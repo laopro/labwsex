@@ -6,6 +6,32 @@ char *ini_path, *cfg_dir;
 guint cfg_save_id;
 gboolean cfg_need_apply;
 
+/* abre settings.ini; FALSE: no existe o no se entiende (error dice cual), y todo queda de fabrica */
+gboolean cfg_open(GError **error) {
+  cfg_dir = g_build_filename(g_get_user_config_dir(), "labwc", NULL);
+  ini_path = g_build_filename(cfg_dir, "settings.ini", NULL);
+  cfg_file = g_key_file_new();
+  return g_key_file_load_from_file(cfg_file, ini_path, G_KEY_FILE_KEEP_COMMENTS, error);
+}
+/* settings.ini danado: pregunta si usar el respaldo o empezar de cero, y aparta el malo. FALSE: no se toco nada */
+gboolean cfg_repair(const char *why) {
+  g_autofree char *bak = g_strconcat(ini_path, ".bak", NULL);
+  g_key_file_free(cfg_file);
+  cfg_file = g_key_file_new();
+  gboolean valid = g_key_file_load_from_file(cfg_file, bak, G_KEY_FILE_KEEP_COMMENTS, NULL);
+  if (ui_message(GTK_MESSAGE_WARNING, GTK_BUTTONS_OK_CANCEL, valid ? "Cannot read settings. Use the last backup?" : "Cannot read settings. Use defaults?",
+                 why) != GTK_RESPONSE_OK) return FALSE;
+  g_autofree char *copy = g_strdup_printf("%s.damaged-%" G_GINT64_FORMAT, ini_path, g_get_real_time());
+  if (g_rename(ini_path, copy) != 0) return FALSE;
+  if (!valid) {
+    g_key_file_free(cfg_file);
+    cfg_file = g_key_file_new();
+    g_key_file_set_string(cfg_file, "appearance", "accent", "#0078d4");
+  }
+  cfg_save(NULL);
+  return TRUE;
+}
+
 /* ---------- guardar ---------- */
 gboolean cfg_save(gpointer u) {
   cfg_save_id = 0;

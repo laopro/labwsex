@@ -96,12 +96,13 @@ static void apps_page(GtkWidget *box) {
         if (a) {
           GtkTreeModel *tm = gtk_combo_box_get_model(GTK_COMBO_BOX(b));
           GtkTreeIter it;
-          gboolean ok = gtk_tree_model_get_iter_first(tm, &it);
-          for (int n = 0; ok; n++, ok = gtk_tree_model_iter_next(tm, &it)) {
-            GAppInfo *x = NULL;
+          gboolean more = gtk_tree_model_get_iter_first(tm, &it), found = FALSE;
+          while (more && !found) {
+            g_autoptr(GAppInfo) x = NULL;
             gtk_tree_model_get(tm, &it, 0, &x, -1); /* columna 0: GAppInfo */
-            if (x && G_IS_APP_INFO(x) && !g_strcmp0(g_app_info_get_id(x), ids[j])) { gtk_combo_box_set_active(GTK_COMBO_BOX(b), n); ok = FALSE; }
-            if (x && G_IS_OBJECT(x)) g_object_unref(x);
+            found = x && !g_strcmp0(g_app_info_get_id(x), ids[j]);
+            if (found) gtk_combo_box_set_active_iter(GTK_COMBO_BOX(b), &it);
+            else more = gtk_tree_model_iter_next(tm, &it);
           }
           g_object_unref(a);
           break;

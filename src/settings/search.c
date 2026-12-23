@@ -1,24 +1,12 @@
-/* settings/search.c: buscador de Settings y sus palabras */
+/* settings/search.c: buscador de Settings */
 #include "settings/settings.h"
 
 gboolean page_matches(const char *name) {
   if (!search_query || !*search_query) return TRUE;
-  char *n = g_utf8_casefold(name, -1);
-  GString *hay = g_string_new(n);
-  gboolean ok = TRUE;
-  g_free(n);
-  for (size_t i = 0; i < G_N_ELEMENTS(FIND); i++)
-    if (!strcmp(FIND[i][0], name)) {
-      char *kw = g_utf8_casefold(FIND[i][1], -1);
-      g_string_append_c(hay, ' ');
-      g_string_append(hay, kw);
-      g_free(kw);
-    }
+  g_autofree char *all = g_strdup_printf("%s %s", name, page_words(name)), *hay = g_utf8_casefold(all, -1);
   g_auto(GStrv) words = g_strsplit_set(search_query, " \t", -1);
-  for (int i = 0; words[i]; i++)
-    if (!strstr(hay->str, words[i])) ok = FALSE;
-  g_string_free(hay, TRUE);
-  return ok;
+  for (int i = 0; words[i]; i++) if (!strstr(hay, words[i])) return FALSE;
+  return TRUE;
 }
 void search_changed(GtkSearchEntry *e, gpointer u) {
   g_free(search_query);

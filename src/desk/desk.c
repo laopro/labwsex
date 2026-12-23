@@ -58,15 +58,6 @@ void desk_init(void) {
   free(data);
   mkdirs(D.trash);
   D.db = read_in(G.cfg, "desktop-icons");
-  const char *lc = getenv("LC_ALL");
-  if (!lc || !*lc) lc = getenv("LC_MESSAGES");
-  if (!lc || !*lc) lc = getenv("LANG");
-  if (lc && *lc && strcmp(lc, "C") && strcmp(lc, "POSIX")) {
-    snprintf(D.lang, sizeof D.lang, "%s", lc);
-    D.lang[strcspn(D.lang, ".@")] = 0;
-    snprintf(D.lang2, sizeof D.lang2, "%.*s", (int)strcspn(D.lang, "_"), D.lang);
-    if (!strcmp(D.lang, D.lang2)) D.lang2[0] = 0;
-  }
   uint32_t m = IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_CLOSE_WRITE | IN_ATTRIB;
   sd_event_add_inotify(G.ev, NULL, D.dir, m, on_dir, NULL);
   sd_event_add_inotify(G.ev, NULL, D.trash, IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO, on_dir, NULL);

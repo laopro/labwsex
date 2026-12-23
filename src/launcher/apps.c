@@ -29,10 +29,10 @@ App *app_new(void) {
   }
   return &L.apps[L.napps++];
 }
-static void load_desktop(const char *path, const char *id, const char *lang, const char *lang2) {
+static void load_desktop(const char *path, const char *id) {
   for (int i = 0; i < L.napps; i++) if (!strcmp(L.apps[i].id, id)) return; /* el del usuario gana */
   DEntry e;
-  if (!dentry_read(path, lang, lang2, &e)) return;
+  if (!dentry_read(path, &e)) return;
   if (e.app && !e.hidden && !e.nodisplay && e.name && e.exec && (!e.only || desktop_match(e.only)) && !(e.not && desktop_match(e.not))) {
     App *a = app_new();
     if (!a) { dentry_free(&e); return; }
@@ -66,7 +66,7 @@ int expire_apps(sd_event_source *src, uint64_t t, void *data) {
   malloc_trim(0);
   return 0;
 }
-static void scan_dir(const char *dir, const char *lang, const char *lang2) {
+static void scan_dir(const char *dir) {
   DIR *d = opendir(dir);
   if (d && app_watch >= 0 && inotify_add_watch(app_watch, dir, IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO |
       IN_CLOSE_WRITE | IN_ATTRIB | IN_MOVE_SELF | IN_DELETE_SELF) < 0) {
@@ -79,7 +79,7 @@ static void scan_dir(const char *dir, const char *lang, const char *lang2) {
     if (n < 9 || strcmp(e->d_name + n - 8, ".desktop")) continue;
     char p[1024];
     snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
-    load_desktop(p, e->d_name, lang, lang2);
+    load_desktop(p, e->d_name);
   }
   if (d) closedir(d);
 }
@@ -89,25 +89,15 @@ void load_apps(void) {
   if (L.apps && app_watch >= 0 && read(app_watch, events, sizeof events) < 0 && errno == EAGAIN) return;
   release_apps();
   app_watch = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
-  const char *lc = getenv("LC_MESSAGES");
-  if (!lc || !*lc) lc = getenv("LC_ALL");
-  if (!lc || !*lc) lc = getenv("LANG");
-  char lang[16] = "", lang2[8] = "";
-  if (lc) {
-    snprintf(lang, sizeof lang, "%s", lc);
-    lang[strcspn(lang, ".@")] = 0;
-    snprintf(lang2, sizeof lang2, "%s", lang);
-    lang2[strcspn(lang2, "_")] = 0;
-  }
   char *home = xdg_dir("XDG_DATA_HOME", ".local/share");
   char *ud = path_join(home, "applications");
-  scan_dir(ud, lang, lang2);
+  scan_dir(ud);
   free(ud); free(home);
   char *buf = data_dirs(false), *sv;
   for (char *t = strtok_r(buf, ":", &sv); t; t = strtok_r(NULL, ":", &sv)) {
     char p[1024];
     snprintf(p, sizeof p, "%s/applications", t);
-    scan_dir(p, lang, lang2);
+    scan_dir(p);
   }
   free(buf);
   load_settings();

@@ -38,7 +38,6 @@ struct DeskState {
   Item *last; uint64_t last_ms; /* doble clic */
   Item *drag; int ox, oy, gx0, gy0; bool moving;
   uint32_t serial; /* del clic: para empezar a arrastrar hacia otras apps */
-  char lang[16], lang2[8];
 };
 struct RenameState {
   Item *it;

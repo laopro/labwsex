@@ -85,8 +85,7 @@ static int bt_got(sd_bus_message *m, void *u, sd_bus_error *e) {
 }
 void bt_ensure(const char *path) {
   if (bta.busy) return; /* ya se esta encargando (de uno a la vez) */
-  if (!path || path == bta.path || !*path) path = bta.path; /* bt_ensure_later pasa bta.path: no copiarlo sobre si mismo */
-  else {
+  if (path && *path && path != bta.path) { /* bt_ensure_later pasa bta.path: no copiarlo sobre si mismo */
     if (strcmp(bta.path, path)) { bta.tries = 0; bta.name[0] = 0; }
     snprintf(bta.path, sizeof bta.path, "%s", path);
   }
