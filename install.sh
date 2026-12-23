@@ -69,7 +69,7 @@ if [ $PKGS = 1 ]; then
     PM=pacman
     LIST="$CORE cliphist wtype brightnessctl playerctl libnotify btop thunar tumbler ffmpegthumbnailer python
       networkmanager bluez bluez-utils pipewire wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
-      udisks2 gvfs polkit upower power-profiles-daemon papirus-icon-theme noto-fonts xdg-user-dirs
+      udisks2 gvfs polkit upower power-profiles-daemon papirus-icon-theme noto-fonts noto-fonts-emoji xdg-user-dirs
       base-devel pkgconf gtk3 libpulse json-glib wayland fcft pixman systemd-libs libxkbcommon pam libjpeg-turbo
      "
     # pipewire-pulse choca con pulseaudio: solo si no esta pulseaudio
@@ -93,7 +93,7 @@ if [ $PKGS = 1 ]; then
     PM=dnf
     LIST="$CORE cliphist wtype brightnessctl playerctl libnotify btop Thunar tumbler ffmpegthumbnailer python3
       NetworkManager-tui bluez pipewire-pulseaudio wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
-      udisks2 gvfs polkit upower power-profiles-daemon papirus-icon-theme google-noto-sans-fonts xdg-user-dirs
+      udisks2 gvfs polkit upower power-profiles-daemon papirus-icon-theme google-noto-sans-fonts google-noto-color-emoji-fonts xdg-user-dirs
       gcc make pkgconf-pkg-config gtk3-devel pulseaudio-utils json-glib-devel wayland-devel fcft-devel pixman-devel systemd-devel libxkbcommon-devel zlib-devel pam-devel libjpeg-turbo-devel
       fontconfig-devel"
     got() { rpm -q --whatprovides "$1" >/dev/null 2>&1; }
@@ -103,7 +103,7 @@ if [ $PKGS = 1 ]; then
     PM=apt
     LIST="labwc foot swaylock grim slurp wl-clipboard wlr-randr cliphist wtype brightnessctl playerctl libnotify-bin btop
       thunar tumbler ffmpegthumbnailer python3 network-manager bluez pipewire-pulse wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr
-      xdg-desktop-portal-gtk udisks2 gvfs polkitd upower power-profiles-daemon papirus-icon-theme fonts-noto-core xdg-user-dirs
+      xdg-desktop-portal-gtk udisks2 gvfs polkitd upower power-profiles-daemon papirus-icon-theme fonts-noto-core fonts-noto-color-emoji xdg-user-dirs
       build-essential pkg-config libgtk-3-dev qt6-gtk-platformtheme pulseaudio-utils libjson-glib-dev libwayland-dev libfcft-dev libpixman-1-dev libsystemd-dev libxkbcommon-dev zlib1g-dev libpam0g-dev libjpeg-dev libgtk-3-bin
       libfontconfig-dev"
     got() { dpkg -s "$1" >/dev/null 2>&1; }

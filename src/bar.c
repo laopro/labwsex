@@ -635,7 +635,7 @@ static void start_menu(Surf *bar, int x, int w) { /* como Win+X en Windows, con 
   it[n++] = MI("File Explorer", X_FILES);
   it[n++] = MI("Search", X_SEARCH);
   it[n++] = MSEP;
-  it[n++] = (MItem){strdup("Shut down or sign out"), 0, false, false, false, false, true};
+  it[n++] = (MItem){strdup("Shut down or sign out"), 0, true, .submenu = true};
   it[n++] = (MItem){strdup("Lock"), X_LOCK, true, .indent = 1};
   it[n++] = (MItem){strdup("Sleep"), X_SLEEP, true, .indent = 1};
   if (can_hibernate()) it[n++] = (MItem){strdup("Hibernate"), X_HIB, true, .indent = 1};
@@ -647,8 +647,10 @@ static void start_menu(Surf *bar, int x, int w) { /* como Win+X en Windows, con 
   menu_show(bar, x, w, it, n, x_action, NULL, NULL);
 }
 static void empty_menu(Surf *bar, int x) { /* clic derecho en una parte vacia de la barra */
-  MItem *it = calloc(4, sizeof *it);
+  MItem *it = calloc(5, sizeof *it);
   int n = 0;
+  it[n++] = MI("Show the desktop", X_DESK);
+  it[n++] = MSEP;
   it[n++] = MI("Task Manager", X_TASKS);
   it[n++] = MSEP;
   it[n++] = MI("Taskbar settings", X_TASKBAR);
@@ -1287,7 +1289,6 @@ static void xkb_env(void) {
 }
 /* Bluetooth encendido o apagado (BlueZ): se pregunta al iniciar y luego solo se escuchan sus cambios */
 static int bt_on = -1; /* -1: sin adaptador / sin BlueZ */
-int bar_bt(void) { return bt_on; }
 static char bt_path[96];
 static void bt_set(int on) {
   if (on == bt_on) return;
@@ -1410,13 +1411,6 @@ void layout_pick(int i) {
 }
 /* pantalla de bloqueo: el idioma actual y pasar al siguiente con un clic */
 const char *bar_layout_name(void) { return nlayouts > 1 ? layout_s : ""; }
-void bar_layout_next(void) {
-  if (nlayouts < 2) return;
-  int c = 0;
-  for (int i = 0; i < nlayouts; i++) if (!strcmp(layouts[i], layout_s)) c = i;
-  layout_pick((c + 1) % nlayouts);
-  timer_after(800, layout_later, NULL); /* labwc tarda en recargar: volver a mirar */
-}
 const char *layout_code(int i) { return i >= 0 && i < nlayouts ? layouts[i] : NULL; }
 static void layout_menu(Surf *bar, int x, int w) {
   layouts_load();
@@ -2014,7 +2008,7 @@ static void bar_paint(Surf *f, Ctx *c) {
   int tw = stx ? text_width(c, F_NORMAL, stx) : 0;
   int sw = stx ? 10 + lw + (si ? 6 : 0) + tw + 12 : MAX(BAR_H, lw + 6); /* solo el logo: boton cuadrado del alto de la barra */
   /* Windows 10: el boton de Inicio no tiene fondo; gris al pasar o con el menu abierto */
-  if (hot(b, K_START, 0) || launcher_open()) fill(c, 0, 0, sw, BAR_H, launcher_open() ? C_ACTIVE : C_HOVER);
+  if (hot(b, K_START, 0) || launcher_start()) fill(c, 0, 0, sw, BAR_H, launcher_start() ? C_ACTIVE : C_HOVER);
   if (si) icon_draw(c, si, stx ? 10 : (sw - lw) / 2, (BAR_H - lh) / 2, MAX(lw, lh));
   if (stx) text_draw(c, F_NORMAL, 10 + (si ? lw + 6 : 0), 0, BAR_H, 0, C_WHITE, stx);
   hit_add(b, 0, sw, K_START, 0);

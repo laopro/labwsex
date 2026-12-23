@@ -757,8 +757,7 @@ static void ow_clear(void) {
 static bool ow_load(const char *id) {
   const char *dd = getenv("XDG_DATA_DIRS");
   char dirs[2048], *sv;
-  const char *xh = getenv("XDG_DATA_HOME");
-  char *home = xh && *xh ? strdup(xh) : path_join(G.home, ".local/share");
+  char *home = xdg_dir("XDG_DATA_HOME", ".local/share");
   snprintf(dirs, sizeof dirs, "%s:%s", home, dd && *dd ? dd : "/usr/local/share:/usr/share");
   free(home);
   for (char *d = strtok_r(dirs, ":", &sv); d; d = strtok_r(NULL, ":", &sv)) {
@@ -798,9 +797,9 @@ static void ow_find(const char *mime) {
   ow_from(ma, "[Default Applications]", mime);
   ow_from(ma, "[Added Associations]", mime);
   free(ma); free(cfg);
-  const char *dd = getenv("XDG_DATA_DIRS"), *xh = getenv("XDG_DATA_HOME");
+  const char *dd = getenv("XDG_DATA_DIRS");
   char dirs[2048], *sv;
-  char *home = xh && *xh ? strdup(xh) : path_join(G.home, ".local/share");
+  char *home = xdg_dir("XDG_DATA_HOME", ".local/share");
   snprintf(dirs, sizeof dirs, "%s:%s", home, dd && *dd ? dd : "/usr/local/share:/usr/share");
   free(home);
   for (char *d = strtok_r(dirs, ":", &sv); d; d = strtok_r(NULL, ":", &sv)) {
@@ -1283,8 +1282,7 @@ void desk_init(void) {
   free(s);
   if (!D.dir || !strcmp(D.dir, G.home)) { free(D.dir); D.dir = path_join(G.home, "Desktop"); }
   mkdirs(D.dir);
-  const char *dh = getenv("XDG_DATA_HOME");
-  char *data = dh && *dh ? strdup(dh) : path_join(G.home, ".local/share");
+  char *data = xdg_dir("XDG_DATA_HOME", ".local/share");
   D.trash = path_join(data, "Trash/files");
   free(data);
   mkdirs(D.trash);

@@ -1,5 +1,6 @@
 """End-to-end tests without package installs, system services or a live session."""
 import os
+from xml.etree import ElementTree
 from pathlib import Path
 import subprocess
 import tempfile
@@ -44,12 +45,17 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     # Update Alt+Tab in a locally customized rc.xml without replacing its other settings.
     rc = root/"rc.xml"
     text = rc.read_text().replace('preview="no" outlines="no"', 'preview="yes" outlines="yes"')
+    text = "".join(line for line in text.splitlines(True) if 'key="W-period"' not in line)  # an rc.xml from before the emoji panel
+    text = text.replace('labwc-msg emoji', 'my-own-command')  # the user already uses Win+;
     text = text.replace('</labwc_config>', '  <theme>personal-theme</theme>\n</labwc_config>')
     rc.write_text(text)
     run("install.sh", "--update")
     updated_rc = rc.read_text()
     assert 'preview="no" outlines="no"' in updated_rc
     assert '<theme>personal-theme</theme>' in updated_rc
+    assert updated_rc.count('key="W-period"') == 1 and updated_rc.count('labwc-msg emoji') == 1
+    assert updated_rc.count('key="W-semicolon"') == 1 and 'my-own-command' in updated_rc
+    ElementTree.fromstring(updated_rc)
     assert not (root/"rc.xml.labwc-new").exists()
     before = original.read_bytes()
     assert before != b"old\n"

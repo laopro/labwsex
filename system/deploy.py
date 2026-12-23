@@ -268,8 +268,14 @@ def restart_old_shell():
     print("Restarted the taskbar with the new version.")
 
 
-def merge_alttab(current, template):
-    """Update labwsex's Alt+Tab pieces while keeping the rest of a user's rc.xml."""
+def merge_rc(current, template):
+    """Update labwsex's Alt+Tab pieces and add its new shortcuts, keeping the rest of a user's rc.xml."""
+    for key in ("W-period", "W-semicolon"):  # the emoji panel, unless the user gave that key another use
+        bind = re.search(rf'[ \t]*<keybind\b(?=[^>]*\bkey="{key}")[^>]*>.*?</keybind>\n?', template, re.S)
+        if bind and not re.search(rf'\bkey="{key}"', current, re.I) and "</keyboard>" in current:
+            i = current.rindex("</keyboard>")
+            i = current.rfind("\n", 0, i) + 1 or i
+            current = current[:i] + bind.group(0) + current[i:]
     keybind = re.search(r'<keybind\b(?=[^>]*\bkey="A-Tab")[^>]*>.*?</keybind>', template, re.S)
     if not keybind:
         return current
@@ -396,10 +402,10 @@ def install(stage, updating, pixman, tty):
                               (path == ROOT / "environment" and not pixman)):
             continue
         before = snapshot(path)
-        merge_rc = updating and path == ROOT / "rc.xml" and before is not None
-        if merge_rc:
+        merging_rc = updating and path == ROOT / "rc.xml" and before is not None
+        if merging_rc:
             old_rc = path.read_text()
-            new_rc = merge_alttab(old_rc, src.read_text())
+            new_rc = merge_rc(old_rc, src.read_text())
             if new_rc != old_rc:
                 merged = stage / "merged-rc.xml"
                 merged.write_text(new_rc)
@@ -408,13 +414,13 @@ def install(stage, updating, pixman, tty):
         original, installed = managed.get(name, (before, None))
         if before == after:
             continue
-        local = before and installed and before != installed and not merge_rc
+        local = before and installed and before != installed and not merging_rc
         legacy_owned = before and hashes.get(name) == before[0]
         foreign = before and not installed and not legacy_owned and ROOT not in path.parents and STATE not in path.parents
         legacy_edit = updating and before and not installed and ROOT in path.parents and not legacy_owned
         if path.parent == ROOT / "bin" or path == ROOT / "VERSION" or ROOT / "src" in path.parents:
             legacy_edit = False
-        if merge_rc:  # only the Alt+Tab pieces changed: the user's own rc.xml stays, so it is safe to write
+        if merging_rc:  # only labwsex's own pieces changed: the user's own rc.xml stays, so it is safe to write
             foreign = legacy_edit = False
         if path == HOME / ".local/bin/labwsex" and updating and path.is_file() and b"github.com/laopro/labwsex" in path.read_bytes():
             foreign = False

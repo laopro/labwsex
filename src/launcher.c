@@ -15,7 +15,7 @@
 #include <unistd.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
-enum { L_APPS = 1, L_POWER, L_SHUTDOWN, L_CLIP };
+enum { L_APPS = 1, L_POWER, L_SHUTDOWN, L_CLIP, L_EMOJI };
 
 typedef struct {
   char *id, *name, *generic, *exec, *icon, *keywords, *path; /* path: su .desktop (acciones del clic derecho) */
@@ -68,6 +68,7 @@ static struct {
 #define CLIP_HEAD 44
 
 bool launcher_open(void) { return L.open; }
+bool launcher_start(void) { return L.open && L.mode == L_APPS; }
 bool launcher_owns(Surf *f) { return L.open && f == &L.surf; }
 
 static int rows_visible(void) { return L.mode == L_APPS ? S.menu_rows : L.mode == L_CLIP ? MAX(3, S.clip_rows * 2 / 3) : MAX(1, L.nidx); }
@@ -82,8 +83,8 @@ static int list_y(void) { return L.mode == L_CLIP ? CLIP_HEAD : PAD + (has_searc
 #define EDGE 6
 static int start_rows(void) { return L.rows ? L.rows : MAX(S.menu_rows, 8); }
 static int tiles_w(void) { return L.npins ? 2 * PAD + TCOLS * TILE + (TCOLS - 1) * TGAP : 0; }
-static int width(void) { return L.mode == L_SHUTDOWN ? 440 : L.mode == L_APPS ? S.menu_width + tiles_w() : L.mode == L_CLIP ? W_CLIP : W_POWER; }
-static int height(void) { return L.mode == L_SHUTDOWN ? 304 : L.mode == L_APPS ? 2 * PAD + start_rows() * SROW : list_y() + rows_visible() * row_h() + PAD; }
+static int width(void) { return L.mode == L_EMOJI ? emoji_w() : L.mode == L_SHUTDOWN ? 440 : L.mode == L_APPS ? S.menu_width + tiles_w() : L.mode == L_CLIP ? W_CLIP : W_POWER; }
+static int height(void) { return L.mode == L_EMOJI ? emoji_h() : L.mode == L_SHUTDOWN ? 304 : L.mode == L_APPS ? 2 * PAD + start_rows() * SROW : list_y() + rows_visible() * row_h() + PAD; }
 
 /* ================= apps (.desktop) ================= */
 static bool list_has(const char *list, const char *word) { /* "a;b;c" contiene word */
@@ -169,8 +170,7 @@ static void scan_dir(const char *dir, const char *lang, const char *lang2) {
   if (d) closedir(d);
 }
 static char *counts_path(void) {
-  const char *c = getenv("XDG_CACHE_HOME");
-  char *base = c && *c ? strdup(c) : path_join(G.home, ".cache");
+  char *base = xdg_dir("XDG_CACHE_HOME", ".cache");
   char *dir = path_join(base, "labwc-shell");
   mkdir(dir, 0700);
   char *p = path_join(dir, "launch-counts");
@@ -229,8 +229,7 @@ static void load_apps(void) {
     snprintf(lang2, sizeof lang2, "%s", lang);
     lang2[strcspn(lang2, "_")] = 0;
   }
-  const char *dh = getenv("XDG_DATA_HOME");
-  char *home = dh && *dh ? strdup(dh) : path_join(G.home, ".local/share");
+  char *home = xdg_dir("XDG_DATA_HOME", ".local/share");
   char *ud = path_join(home, "applications");
   scan_dir(ud, lang, lang2);
   free(ud); free(home);
@@ -369,8 +368,7 @@ static const char *const PWR[][3] = {
 
 /* ================= portapapeles ================= */
 static char *clip_dir(const char *sub, bool cache) {
-  const char *x = getenv(cache ? "XDG_CACHE_HOME" : "XDG_DATA_HOME");
-  char *base = x && *x ? strdup(x) : path_join(G.home, cache ? ".cache" : ".local/share");
+  char *base = cache ? xdg_dir("XDG_CACHE_HOME", ".cache") : xdg_dir("XDG_DATA_HOME", ".local/share");
   char *d = path_join(base, "labwc-clip"), *r = sub ? path_join(d, sub) : strdup(d);
   free(base); free(d);
   return r;
@@ -587,7 +585,7 @@ static void refilter(void) {
 }
 
 /* ================= dibujo ================= */
-static void draw_icon(Ctx *c, const char *name, int x, int y, int px) {
+static void app_icon(Ctx *c, const char *name, int x, int y, int px) {
   if (!name || !*name) name = "application-x-executable";
   pixman_image_t *img = icon_get(name, px * c->s, NULL);
   if (!img) img = icon_get("application-x-executable", px * c->s, NULL);
@@ -627,8 +625,7 @@ static void draw_fit(Ctx *c, pixman_image_t *img, int x, int y, int bw, int bh) 
 #define CARD_HOT 0xff3d3d3d
 static void clip_paint(Surf *f, Ctx *c) { /* Win+V de Windows 10: titulo, "Clear all" y una tarjeta por elemento */
   fill(c, 0, 0, f->w, f->h, 0xff262626);
-  fill(c, 0, 0, f->w, 1, C_BORDER); fill(c, 0, f->h - 1, f->w, 1, C_BORDER);
-  fill(c, 0, 0, 1, f->h, C_BORDER); fill(c, f->w - 1, 0, 1, f->h, C_BORDER);
+  frame(c, 0, 0, f->w, f->h, C_BORDER);
   int w = f->w - 2 * PAD;
   if (L.q[0]) { draw_icon(c, "system-search-symbolic", PAD + 2, (CLIP_HEAD - 16) / 2, 16); text_draw(c, F_NORMAL, PAD + 26, 0, CLIP_HEAD, w - 110, C_FG, L.q); }
   else text_draw(c, F_BOLD, PAD + 2, 0, CLIP_HEAD, w - 100, C_FG, "Clipboard");
@@ -709,7 +706,7 @@ static void shutdown_paint(Ctx *c) {
     uint32_t r = 0x00 + (0x1a - 0x00) * t / 255, g = 0x2b + (0x6e - 0x2b) * t / 255, b = 0x6e + (0xd6 - 0x6e) * t / 255;
     fill(c, x, SD_TB, 1, SD_BAN, 0xff000000 | r << 16 | g << 8 | b);
   }
-  draw_icon(c, S.start_icon[0] ? S.start_icon : "start-here", 24, SD_TB + (SD_BAN - 32) / 2, 32);
+  app_icon(c, S.start_icon[0] ? S.start_icon : "start-here", 24, SD_TB + (SD_BAN - 32) / 2, 32);
   text_draw(c, F_BOLD, 66, SD_TB, SD_BAN, SD_W - 90, C_WHITE, "labwsex");
   draw_icon(c, "computer", 20, SD_CY - 26, 32);
   text_draw(c, F_NORMAL, SD_CX, SD_CY - 30, 26, SD_CW, INK, "What do you want the computer to do?");
@@ -742,11 +739,9 @@ static void l_paint(Surf *f, Ctx *c) {
   if (L.mode == L_SHUTDOWN) { shutdown_paint(c); return; }
   if (L.mode == L_APPS) { start_paint(f, c); return; }
   if (L.mode == L_CLIP) { clip_paint(f, c); return; }
+  if (L.mode == L_EMOJI) { emoji_paint(f, c, L.q); return; }
   fill(c, 0, 0, f->w, f->h, C_BG);
-  fill(c, 0, 0, f->w, 1, C_BORDER);
-  fill(c, 0, f->h - 1, f->w, 1, C_BORDER);
-  fill(c, 0, 0, 1, f->h, C_BORDER);
-  fill(c, f->w - 1, 0, 1, f->h, C_BORDER);
+  frame(c, 0, 0, f->w, f->h, C_BORDER);
   int y = PAD, w = f->w - 2 * PAD;
   if (has_search()) {
     fill(c, PAD, y, w, SEARCH_H, C_ACCENT);              /* caja de texto de Windows 10: recta, borde de color al escribir */
@@ -775,7 +770,7 @@ static void l_paint(Surf *f, Ctx *c) {
     } else if (hot) fill(c, PAD, ry, w, rh, C_HOVER);
     if (L.mode == L_APPS) {
       App *a = &L.apps[i];
-      draw_icon(c, a->icon, PAD + 10, ry + (rh - 24) / 2, 24);
+      app_icon(c, a->icon, PAD + 10, ry + (rh - 24) / 2, 24);
       text_draw(c, F_NORMAL, PAD + 44, ry, rh, w - 54, C_FG, a->name);
     } else if (L.mode == L_CLIP) {
       Clip *k = &L.clips[i];
@@ -783,11 +778,11 @@ static void l_paint(Surf *f, Ctx *c) {
         clip_thumb(k, 40 * c->s);
         if (k->thumb) icon_draw(c, k->thumb, PAD + 8, ry + (rh - 40) / 2, 40);
         else draw_icon(c, "image-x-generic", PAD + 16, ry + (rh - 24) / 2, 24);
-      } else draw_icon(c, k->pin ? "pin" : "edit-paste", PAD + 16, ry + (rh - 24) / 2, 24);
+      } else app_icon(c, k->pin ? "pin" : "edit-paste", PAD + 16, ry + (rh - 24) / 2, 24);
       if (k->pin) text_draw(c, F_BOLD, PAD + 58, ry + 4, 18, w - 68, C_ACCENT_HI, "Pinned");
       text_draw(c, F_NORMAL, PAD + 58, k->pin ? ry + 20 : ry, k->pin ? rh - 24 : rh, w - 68, C_FG, k->text);
     } else {
-      draw_icon(c, PWR[i][1], PAD + 10, ry + (rh - 24) / 2, 24);
+      app_icon(c, PWR[i][1], PAD + 10, ry + (rh - 24) / 2, 24);
       text_draw(c, F_NORMAL, PAD + 44, ry, rh, w - 54, C_FG, PWR[i][0]);
     }
   }
@@ -1044,7 +1039,7 @@ static void tile_paint(Ctx *c, int t, int x, int y, bool hot) {
     fill(c, x, y, TILE, 1, 0xff7a7a7a); fill(c, x, y + TILE - 1, TILE, 1, 0xff7a7a7a);
     fill(c, x, y, 1, TILE, 0xff7a7a7a); fill(c, x + TILE - 1, y, 1, TILE, 0xff7a7a7a);
   }
-  draw_icon(c, a->icon, x + (TILE - 32) / 2, y + 22, 32);
+  app_icon(c, a->icon, x + (TILE - 32) / 2, y + 22, 32);
   text_draw(c, F_NORMAL, x + 6, y + TILE - 26, 22, TILE - 12, C_WHITE, a->name);
 }
 static void tile_cell(int x, int y, int *c, int *r) { /* casilla bajo el centro del mosaico que se arrastra */
@@ -1290,11 +1285,11 @@ static void search_paint(Surf *f, Ctx *c) {
     if (i == Q.sel) fill(c, 0, y, left, rh, 0xff3d3d3d);
     else if (Q.hot == 20 + i) fill(c, 0, y, left, rh, C_HOVER);
     if (!i) { /* la mejor: grande, con su tipo debajo */
-      draw_icon(c, match_icon(m), 20, y + 16, 32);
+      app_icon(c, match_icon(m), 20, y + 16, 32);
       text_draw(c, F_NORMAL, 66, y + 10, 24, left - 80, C_FG, match_name(m));
       text_draw(c, F_NORMAL, 66, y + 32, 22, left - 80, 0xffa6a6a6, types[m->kind]);
     } else {
-      draw_icon(c, match_icon(m), 20, y + 8, 24);
+      app_icon(c, match_icon(m), 20, y + 8, 24);
       text_draw(c, F_NORMAL, 58, y, rh, left - 90, C_FG, match_name(m));
       if (i == Q.sel || Q.hot == 20 + i) text_draw(c, F_NORMAL, left - 26, y, rh, 16, 0xffa6a6a6, "›");
     }
@@ -1303,7 +1298,7 @@ static void search_paint(Surf *f, Ctx *c) {
     Match *m = &Q.items[Q.sel];
     int x = left, pw = w - x, cx = x + pw / 2;
     fill(c, x, TABH, pw, h - TABH - BOXH, C_BTN);
-    draw_icon(c, match_icon(m), cx - 32, TABH + 28, 64);
+    app_icon(c, match_icon(m), cx - 32, TABH + 28, 64);
     const char *name = match_name(m);
     char loc[300] = "";
     if (m->path) { /* "Location: ~/Documents" como Windows */
@@ -1327,7 +1322,7 @@ static void search_paint(Surf *f, Ctx *c) {
     for (int i = 0; i < action_count(m) && TABH + PREV_ACT + (i + 1) * ACT_H <= h - BOXH; i++) {
       int y = TABH + PREV_ACT + i * ACT_H;
       if (Q.hot == 10 + i) fill(c, x, y, pw, ACT_H, C_MENU_HOT);
-      draw_icon(c, icons[i], x + 24, y + 12, 16);
+      app_icon(c, icons[i], x + 24, y + 12, 16);
       text_draw(c, F_NORMAL, x + 52, y, ACT_H, pw - 64, C_FG, actions[i]);
     }
   }
@@ -1378,7 +1373,7 @@ static void start_paint(Surf *f, Ctx *c) {
       App *a = &L.apps[L.ent[e].app];
       if ((L.kbd || L.q[0]) && e == L.sel) fill(c, lx + 4, ry, lw - 8, SROW, C_ACTIVE);
       else if (hot) fill(c, lx + 4, ry, lw - 8, SROW, C_HOVER);
-      draw_icon(c, a->icon, lx + 12, ry + (SROW - 24) / 2, 24);
+      app_icon(c, a->icon, lx + 12, ry + (SROW - 24) / 2, 24);
       text_draw(c, F_NORMAL, lx + 46, ry, SROW, lw - 56, C_FG, a->name);
     }
     pixman_image_set_clip_region32(c->img, NULL);
@@ -1407,7 +1402,7 @@ static void start_paint(Surf *f, Ctx *c) {
   for (int i = 0; i < R_N; i++) {
     int y = rail_y(i);
     if (L.hz == Z_RAIL && L.hi == i) fill(c, 0, y, RAIL_W, 48, C_HOVER);
-    draw_icon(c, RAIL[i], (RAIL_W - 16) / 2, y + 16, 16);
+    app_icon(c, RAIL[i], (RAIL_W - 16) / 2, y + 16, 16);
   }
   /* menu chico */
   if (L.pop_n) {
@@ -1418,7 +1413,7 @@ static void start_paint(Surf *f, Ctx *c) {
       int y = L.pop_y + 1 + k * SROW;
       if (L.hz == Z_POP && L.hi == k) fill(c, L.pop_x + 1, y, w - 2, SROW, C_MENU_HOT);
       int inset = L.pop_app < 0 ? 46 : 14;
-      if (L.pop_app < 0) draw_icon(c, PWR[L.pop_id[k]][1], L.pop_x + 13, y + 9, 18);
+      if (L.pop_app < 0) app_icon(c, PWR[L.pop_id[k]][1], L.pop_x + 13, y + 9, 18);
       text_draw(c, F_NORMAL, L.pop_x + inset, y, SROW, w - inset - 10, C_FG, L.pop_lbl[k]);
     }
   }
@@ -1627,6 +1622,7 @@ void launcher_key(uint32_t sym, const char *utf8) {
   }
   if (!L.open) return;
   if (L.mode == L_APPS) { start_key(sym, utf8); return; }
+  if (L.mode == L_EMOJI && sym != XKB_KEY_Escape) { emoji_key(&L.surf, sym, utf8, L.q, sizeof L.q); return; }
   size_t n = strlen(L.q);
   switch (sym) {
   case XKB_KEY_Escape: launcher_close(); return;
@@ -1686,6 +1682,7 @@ static void l_motion(Surf *f, int x, int y) {
     return;
   }
   if (L.mode == L_APPS) { start_motion(x, y); return; }
+  if (L.mode == L_EMOJI) { emoji_motion(f, x, y); return; }
   int r = row_at(y);
   if (L.mode == L_CLIP && y < CLIP_HEAD && x > f->w - PAD - 80 && L.nclips) r = -2; /* "Clear all" */
   bool side = L.hx >= f->w - PAD - 34;
@@ -1703,6 +1700,7 @@ static void l_leave(Surf *f) {
     return;
   }
   if (L.mode == L_APPS) { if (L.hz != Z_POP && L.hz) { L.hz = Z_NONE; surf_dirty(f); } return; }
+  if (L.mode == L_EMOJI) { emoji_leave(f); return; }
   if (L.hover >= 0) { L.hover = -1; surf_dirty(f); }
 }
 static void l_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
@@ -1723,6 +1721,7 @@ static void l_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
     return;
   }
   if (L.mode == L_APPS) { start_press(x, y, button); return; }
+  if (L.mode == L_EMOJI) { if (button == BTN_LEFT) emoji_press(f, x, y, L.q); return; }
   if (L.mode == L_CLIP && y < CLIP_HEAD && x > f->w - PAD - 80 && L.nclips && button == 0x110) { clip_clear_all(); return; }
   int r = row_at(y);
   if (r < 0) return;
@@ -1732,6 +1731,7 @@ static void l_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   if (button == 0x110) run_selected_app();
 }
 static void l_release(Surf *f, int x, int y, uint32_t button) {
+  if (L.mode == L_EMOJI) emoji_release();
   if (L.mode == L_APPS && !L.q[0]) start_release(x, y);
 }
 static void l_scroll_px(Surf *f, int x, int y, double px) {
@@ -1746,6 +1746,12 @@ static void l_scroll_px(Surf *f, int x, int y, double px) {
       L.acc -= 56 * d;
       search_move(d);
     }
+    return;
+  }
+  if (L.mode == L_EMOJI) { /* por renglones de 40 px */
+    L.acc += px;
+    int d = (int)(L.acc / 20);
+    if (d) { L.acc -= 20 * d; emoji_scroll(f, x, y, d); }
     return;
   }
   if (L.mode != L_APPS) { /* Win+V y apagar: igual de fino */
@@ -1777,6 +1783,7 @@ static void l_scroll(Surf *f, int x, int y, int dir) {
     return;
   }
   if (L.mode == L_APPS) { start_wheel(x, y, dir); return; }
+  if (L.mode == L_EMOJI) { emoji_scroll(f, x, y, dir); return; }
   int t = CLAMP(L.top + dir * 3, 0, MAX(0, L.nidx - rows_visible()));
   if (t != L.top) { L.top = t; L.off = 0; L.hover = row_at(y); surf_dirty(f); }
 }
@@ -1786,7 +1793,7 @@ static void l_closed(Surf *f) { launcher_close(); }
 static int close_later(sd_event_source *s, uint64_t t, void *u) { launcher_close(); return 0; }
 void launcher_focus_lost(struct wl_surface *s) {
   /* se fue el foco (clic en otra ventana): cerrar, como fuzzel */
-  if (L.open && s && s == L.surf.s) timer_after(0, close_later, NULL);
+  if (L.open && s && (s == L.surf.s || emoji_has_keys(s))) timer_after(0, close_later, NULL);
 }
 
 void launcher_close(void) {
@@ -1801,6 +1808,7 @@ void launcher_close(void) {
     if (!app_expiry) release_apps();
   }
   clips_free();
+  if (L.mode == L_EMOJI) emoji_free();
   free(L.ent); L.ent = NULL; L.nent = 0;
   free(L.pins); L.pins = NULL; L.npins = 0;
   free(L.idx);
@@ -1829,11 +1837,12 @@ static void open_mode(int mode) {
   if (mode == L_APPS) { load_apps(); load_pins(); start_build(); }
   else if (mode == L_CLIP) {
     load_clips(); /* como Windows 10: sin buscador ni ayuda; escribir igual filtra */
-  } else if (mode == L_SHUTDOWN) {
+  } else if (mode == L_EMOJI) { emoji_open(); L.acc = 0; }
+  else if (mode == L_SHUTDOWN) {
     snprintf(L.msg, sizeof L.msg, "What do you want to do?");
     L.sel = 99;
   }
-  if (mode != L_APPS) refilter();
+  if (mode != L_APPS && mode != L_EMOJI) refilter();
   if (mode == L_SHUTDOWN) { power_focus = 2; power_hover = 0; power_list = false; L.sel = L.nidx - 1; L.top = 0; L.off = 0; } /* "Shut down" marcado */
   L.open = true;
   surf_init(&L.surf);
@@ -1847,10 +1856,10 @@ static void open_mode(int mode) {
   L.surf.closed = l_closed;
   uint32_t edge = S.bar_top ? ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP : ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM;
   uint32_t anchor = mode == L_SHUTDOWN ? 0
-                    : mode == L_POWER ? edge | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT
+                    : mode != L_APPS ? edge | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT
                                       : edge | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT;
   surf_layer(&L.surf, NULL, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, anchor, width(), height(), 0, "labwc-launcher");
-  zwlr_layer_surface_v1_set_keyboard_interactivity(L.surf.ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
+  zwlr_layer_surface_v1_set_keyboard_interactivity(L.surf.ls, mode == L_EMOJI ? ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE : ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
   wl_surface_commit(L.surf.s);
   kb_acquire();
   bar_set_layer();
@@ -1870,7 +1879,7 @@ void shell_command(const char *what) {
   if (!strncmp(what, "task ", 5) || !strcmp(what, "up") || !strcmp(what, "alttab") || !strcmp(what, "showdesk")) { bar_key(what); return; }
   if (!strncmp(what, "pane ", 5)) { snip_close(); launcher_close(); menu_close(); bar_key(what); return; }
   int mode = !strcmp(what, "menu") || !strcmp(what, "start") ? L_APPS : !strcmp(what, "power") ? L_POWER
-             : !strcmp(what, "shutdown") ? L_SHUTDOWN : !strcmp(what, "clip") ? L_CLIP : 0;
+             : !strcmp(what, "shutdown") ? L_SHUTDOWN : !strcmp(what, "clip") ? L_CLIP : !strcmp(what, "emoji") ? L_EMOJI : 0;
   bool was = L.open, same = L.open && L.mode == mode;
   bool any = was || pane_open() || snip_open();
   if (!strcmp(what, "snip")) { snip_start(false); return; }

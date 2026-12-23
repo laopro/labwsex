@@ -78,12 +78,9 @@ static void bg_free(LS *l) {
  * decodifica la foto y la memoria es cache de disco. Al final del archivo va de que foto salio (KEYN bytes). */
 #define KEYN 512
 static char *bg_file(int W, int H) {
-  const char *x = getenv("XDG_CACHE_HOME");
-  char *base = x && *x ? strdup(x) : path_join(G.home, ".cache"), *dir = path_join(base, "labwc-shell"), nm[48];
-  mkdir(base, 0700); mkdir(dir, 0700);
+  char nm[48];
   snprintf(nm, sizeof nm, "lock-%dx%d", W, H);
-  char *p = path_join(dir, nm);
-  free(base); free(dir);
+  char *p = cache_file(nm);
   return p;
 }
 static bool bg_map(LS *l, int W, int H, const char *key) {

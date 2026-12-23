@@ -28,6 +28,16 @@ char *path_join(const char *a, const char *b) {
   if (asprintf(&r, "%s/%s", a, b) < 0) abort();
   return r;
 }
+char *xdg_dir(const char *var, const char *def) {
+  const char *x = getenv(var);
+  return x && *x ? strdup(x) : path_join(G.home, def);
+}
+char *cache_file(const char *name) {
+  char *base = xdg_dir("XDG_CACHE_HOME", ".cache"), *dir = path_join(base, "labwc-shell"), *p = path_join(dir, name);
+  mkdir(base, 0700); mkdir(dir, 0700);
+  free(base); free(dir);
+  return p;
+}
 char *read_file(const char *path, size_t *len) {
   FILE *f = fopen(path, "re");
   if (!f) return NULL;

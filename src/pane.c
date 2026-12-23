@@ -73,7 +73,7 @@ int pane_kind(void) { return P.open ? P.kind : 0; }
 /* ---------- filas ---------- */
 static int row_h(int k) {
   switch (k) {
-  case R_TITLE: return P.kind == PANE_CAL ? 60 : P.kind == PANE_PROJ ? 68 : 32;
+  case R_TITLE: return P.kind == PANE_CAL ? 60 : P.kind == PANE_PROJ ? 68 : P.kind == PANE_BAT ? 48 : 32;
   case R_TEXT: return 24;
   case R_LINK: return P.kind == PANE_CAL ? 30 : 24;
   case R_SLIDER: return 38;
@@ -1350,20 +1350,13 @@ static void draw_switch(Ctx *c, int x, int y, bool on) {
     fill_round(c, x + 5, y + 5, 10, 10, 5, 0xffcccccc);
   }
 }
-static void draw_icon(Ctx *c, const char *name, int x, int y, int px) {
-  pixman_image_t *img = icon_get(name, px * c->s, NULL);
-  if (img) icon_draw(c, img, x, y, px);
-}
 static int slider_x0(Row *r) { return PAD + (r->icon[0] ? 30 : 2); }
 static int slider_w(Row *r) { return PW - PAD - VAL_W - 4 - slider_x0(r); }
 
 static void pane_paint(Surf *f, Ctx *c) {
   /* mismo color que la barra; borde fino solo en los lados que no tocan la barra */
   fill(c, 0, 0, f->w, f->h, P.kind == PANE_CAL ? C_BTN : C_BG);
-  fill(c, 0, 0, 1, f->h, C_BORDER);
-  fill(c, f->w - 1, 0, 1, f->h, C_BORDER);
-  if (S.bar_top) fill(c, 0, f->h - 1, f->w, 1, C_BORDER);
-  else fill(c, 0, 0, f->w, 1, C_BORDER);
+  frame(c, 0, S.bar_top ? -1 : 0, f->w, f->h + 1, C_BORDER);
   for (int i = 0; i < P.n; i++) {
     Row *r = &P.r[i];
     int y = row_y(i), h = r->h, w = f->w - 2 * PAD;
@@ -1373,6 +1366,11 @@ static void pane_paint(Surf *f, Ctx *c) {
     case R_TITLE: {
       if (P.kind == PANE_PROJ) { text_px(c, 23, true, 24, y, h, C_WHITE, r->text); break; }
       int tx = PAD;
+      if (P.kind == PANE_BAT && r->icon[0]) { /* porcentaje grande, como en Windows 10 */
+        draw_icon(c, r->icon, PAD, y + 4, 40);
+        text_px(c, 30, true, PAD + 50, y, h, C_WHITE, r->text);
+        break;
+      }
       if (r->icon[0]) { draw_icon(c, r->icon, PAD, y + (h - 20) / 2, 20); tx += 28; }
       if (P.kind == PANE_CAL && i == 0)
         cal_clock(c, y);
@@ -1442,6 +1440,11 @@ static void pane_paint(Surf *f, Ctx *c) {
       if (!r->muted) fill(c, x0, cy - 1, fx - x0, 2, C_ACCENT);
       fill_round(c, fx - 4, cy - 12, 8, 24, 4, r->muted ? 0xff999999 : i == P.drag ? C_WHITE : C_ACCENT);
       char t[16];
+      if (P.kind == PANE_VOL && !r->muted) { /* solo el numero, grande */
+        snprintf(t, sizeof t, "%d", r->val);
+        text_px(c, 20, false, PW - PAD - text_px_width(c, 20, false, t), y, h, C_FG, t);
+        break;
+      }
       snprintf(t, sizeof t, r->muted ? "Muted" : "%d%%", r->val);
       text_draw(c, F_NORMAL, PW - PAD - VAL_W + 6, y, h, VAL_W, r->muted ? C_DIM : C_FG, t);
       break;
@@ -1673,7 +1676,7 @@ static void rebuild(void) {
 void pane_close(void) {
   if (!P.open) return;
   P.clock_timer = sd_event_source_disable_unref(P.clock_timer);
-  if (P.kind == PANE_CAL) text_px_reset();
+  text_px_reset(); /* letra grande del reloj, la bateria y el volumen */
   P.open = false;
   P.drag = P.hover = -1;
   P.asking[0] = 0;

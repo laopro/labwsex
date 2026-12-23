@@ -40,6 +40,14 @@ static void rect_px(pixman_image_t *img, int x, int y, int w, int h, uint32_t ar
   pixman_image_fill_boxes((argb >> 24) == 255 ? PIXMAN_OP_SRC : PIXMAN_OP_OVER, img, &c, 1, &b);
 }
 void fill(Ctx *c, int x, int y, int w, int h, uint32_t argb) { rect_px(c->img, x * c->s, y * c->s, w * c->s, h * c->s, argb); }
+void frame(Ctx *c, int x, int y, int w, int h, uint32_t argb) { /* marco de 1 px */
+  fill(c, x, y, w, 1, argb); fill(c, x, y + h - 1, w, 1, argb);
+  fill(c, x, y, 1, h, argb); fill(c, x + w - 1, y, 1, h, argb);
+}
+void draw_icon(Ctx *c, const char *name, int x, int y, int px) {
+  pixman_image_t *img = icon_get(name, px * c->s, NULL);
+  if (img) icon_draw(c, img, x, y, px);
+}
 void fill_round(Ctx *c, int x, int y, int w, int h, int r, uint32_t argb) {
   int s = c->s, X = x * s, Y = y * s, W = w * s, H = h * s, R = r * s;
   for (int i = 0; i < R; i++) {
@@ -94,8 +102,9 @@ static void known_add(FcFontSet *all, int i) {
   FcCharSet *cs, *t, *w;
   if (FcPatternGetCharSet(all->fonts[i], FC_CHARSET, 0, &cs) != FcResultMatch) return;
   w = FcCharSetCopy(cs);
+  bool col = is_color(all->fonts[i]); /* la de color solo cede letras a otra de color que vaya antes */
   for (int j = 0; j < all->nfont && w; j++) /* fcft prefiere la fuente a color para los emoji, aunque vaya despues */
-    if ((j < i || (j > i && is_color(all->fonts[j]))) && FcPatternGetCharSet(all->fonts[j], FC_CHARSET, 0, &cs) == FcResultMatch && FcCharSetIntersectCount(w, cs)) {
+    if (j != i && (is_color(all->fonts[j]) ? j < i || !col : j < i && !col) && FcPatternGetCharSet(all->fonts[j], FC_CHARSET, 0, &cs) == FcResultMatch && FcCharSetIntersectCount(w, cs)) {
       t = FcCharSetSubtract(w, cs);
       FcCharSetDestroy(w);
       w = t;
@@ -148,11 +157,7 @@ static bool mini_apply(FcPattern *look, const char *saved) { /* mini nueva con l
 /* Que fuente toco la ultima vez (~/.cache/labwc-shell/fonts): arrancar sin leer todas las del sistema. Vale mientras no
  * cambien las fuentes ni la configuracion de fontconfig. */
 static char *fonts_file(void) {
-  const char *x = getenv("XDG_CACHE_HOME");
-  char *base = x && *x ? strdup(x) : path_join(G.home, ".cache"), *dir = path_join(base, "labwc-shell"), *p = path_join(dir, "fonts");
-  mkdir(base, 0700); mkdir(dir, 0700);
-  free(base); free(dir);
-  return p;
+  return cache_file("fonts");
 }
 static void fonts_key(char *out, size_t n) {
   static const char *const sys[] = {"/etc/fonts", "/etc/fonts/conf.d", "/etc/fonts/fonts.conf", "/etc/fonts/local.conf", "/var/cache/fontconfig", "/usr/share/fonts", "/usr/local/share/fonts"};
@@ -262,6 +267,18 @@ static void fonts_load(const char *s) { /* busca en el sistema las letras de s q
   text_px_reset();
   malloc_trim(0);
 }
+static void fonts_need(const char *s);
+/* soltar las fuentes de respaldo (emoji, simbolos): se vuelven a buscar si hacen falta */
+void fonts_shrink(void) {
+  if (mini_off || !mini || nface <= 2) return;
+  while (nface) FcPatternDestroy(face[--nface]);
+  if (known) { FcCharSetDestroy(known); known = NULL; }
+  mini = NULL; /* fonts_need arma la nueva desde el cache y suelta esta */
+  fonts_reset();
+  text_px_reset();
+  fonts_need("");
+  malloc_trim(0);
+}
 static void fonts_need(const char *s) { /* antes de medir o dibujar s */
   if (mini_off) return;
   if (!mini && !fonts_restore()) { fonts_load("…"); if (mini_off) return; }
@@ -325,6 +342,40 @@ static void glyphs(pixman_image_t *img, struct fcft_font *f, int x, int base, co
     x += g->advance.x;
     prev = cp;
   }
+}
+/* un emoji (aunque sean varias letras unidas: banderas, familias, tonos de piel) centrado en su casilla */
+static struct { struct fcft_font *f; int px; } emoji_f;
+void emoji_font_reset(void) { if (emoji_f.f) fcft_destroy(emoji_f.f); emoji_f.f = NULL; }
+void emoji_draw(Ctx *c, int px, int x, int y, int w, int h, uint32_t argb, const char *s) {
+  uint32_t cp[16];
+  size_t n = 0;
+  const struct fcft_glyph *one, *const *g = NULL;
+  size_t ng = 0;
+  fonts_need(s);
+  px *= c->s;
+  if (emoji_f.f && emoji_f.px != px) emoji_font_reset();
+  if (!emoji_f.f) { emoji_f.f = font_open(px, false); emoji_f.px = px; }
+  if (!emoji_f.f) return;
+  for (const char *p = s; *p && n < 16;) cp[n++] = utf8_next(&p);
+  if (n > 1 && fcft_capabilities() & FCFT_CAPABILITY_GRAPHEME_SHAPING) {
+    const struct fcft_grapheme *gr = fcft_rasterize_grapheme_utf32(emoji_f.f, n, cp, FCFT_SUBPIXEL_NONE);
+    if (gr) { g = (const struct fcft_glyph *const *)gr->glyphs; ng = gr->count; }
+  }
+  if (!ng && n && (one = fcft_rasterize_char_utf32(emoji_f.f, cp[0], FCFT_SUBPIXEL_NONE))) { g = &one; ng = 1; }
+  if (!ng) return;
+  int tw = 0, pen = 0;
+  for (size_t i = 0; i < ng; i++) tw += i + 1 < ng ? g[i]->advance.x : g[i]->x + g[i]->width;
+  tw -= g[0]->x;
+  pixman_color_t col = color(argb);
+  pixman_image_t *src = pixman_image_create_solid_fill(&col);
+  int X = x * c->s + (w * c->s - tw) / 2 - g[0]->x, Y = y * c->s;
+  for (size_t i = 0; i < ng; i++) {
+    int gy = Y + (h * c->s - g[i]->height) / 2;
+    pixman_image_composite32(PIXMAN_OP_OVER, g[i]->is_color_glyph ? g[i]->pix : src, g[i]->is_color_glyph ? NULL : g[i]->pix, c->img, 0, 0, 0, 0,
+                             X + pen + g[i]->x, gy, g[i]->width, g[i]->height);
+    pen += g[i]->advance.x;
+  }
+  pixman_image_unref(src);
 }
 /* texto centrado verticalmente en [y, y+h); se corta con "…" si pasa de maxw */
 int text_draw(Ctx *c, FontKind k, int x, int y, int h, int maxw, uint32_t argb, const char *s) {
@@ -478,6 +529,23 @@ static pixman_image_t *load_svg(const char *path, int px) {
   }
   nsvgDelete(img);
   return out;
+}
+/* icono de linea: trazos SVG en un cuadro de 20x20, de un color */
+void icon_stroke(Ctx *c, const char *body, int x, int y, int px, uint32_t argb) {
+  char svg[900];
+  snprintf(svg, sizeof svg, "<svg width='20' height='20' fill='none' stroke='#%06x' stroke-width='1.1' stroke-linecap='round' stroke-linejoin='round'>%s</svg>", argb & 0xffffff, body);
+  NSVGimage *img = nsvgParse(svg, "px", 96);
+  NSVGrasterizer *r = nsvgCreateRasterizer();
+  int n = px * c->s;
+  uint8_t *rgba = calloc((size_t)n * n, 4);
+  if (img && r && rgba) {
+    nsvgRasterize(r, img, 0, 0, n / 20.0f, rgba, n, n, n * 4);
+    pixman_image_t *im = from_rgba(rgba, n, n, n);
+    if (im) { pixman_image_composite32(PIXMAN_OP_OVER, im, NULL, c->img, 0, 0, 0, 0, x * c->s, y * c->s, n, n); pixman_image_unref(im); }
+  }
+  free(rgba);
+  if (r) nsvgDeleteRasterizer(r);
+  if (img) nsvgDelete(img);
 }
 pixman_image_t *icon_load_file(const char *path, int px) {
   if (!path || px <= 0 || px > 4096) return NULL;
@@ -695,21 +763,45 @@ static Theme *theme_load(const char *name) {
     char *all = NULL;
     if (asprintf(&all, "%s,%s", dl ? dl : "", sl ? sl : "") < 0) all = NULL;
     char *save, *tok;
+    int cap = 0;
     for (tok = all ? strtok_r(all, ",", &save) : NULL; tok; tok = strtok_r(NULL, ",", &save)) {
-      if (!*tok) continue;
-      char *v;
-      IDir d = {strdup(tok), 0, 0, 0, 1, 2, 'T'};
-      if ((v = ini_get(index, tok, "Size"))) { d.size = atoi(v); free(v); }
-      if (!d.size) { free(d.path); continue; }
-      d.min = d.max = d.size;
-      if ((v = ini_get(index, tok, "Scale"))) { d.scale = atoi(v); free(v); }
-      if ((v = ini_get(index, tok, "Type"))) { d.type = *v; free(v); }
-      if ((v = ini_get(index, tok, "MinSize"))) { d.min = atoi(v); free(v); }
-      if ((v = ini_get(index, tok, "MaxSize"))) { d.max = atoi(v); free(v); }
-      if ((v = ini_get(index, tok, "Threshold"))) { d.thr = atoi(v); free(v); }
-      t->dirs = realloc(t->dirs, sizeof(IDir) * (t->ndirs + 1));
-      t->dirs[t->ndirs++] = d;
+      if (t->ndirs == cap) t->dirs = realloc(t->dirs, sizeof(IDir) * (cap += 64));
+      t->dirs[t->ndirs++] = (IDir){strdup(tok), 0, 0, 0, 1, 2, 'T'};
     }
+    /* una sola pasada: hicolor trae cientos de carpetas, y buscar cada dato desde el principio costaba ~180 ms */
+    IDir *d = NULL;
+    int at = 0;
+    for (const char *l = index; *l; l += strcspn(l, "\n"), l += *l == '\n') {
+      if (*l == '[') { /* casi siempre vienen en el mismo orden que la lista */
+        size_t n = strcspn(++l, "]\n");
+        d = NULL;
+        for (int k = 0; k < t->ndirs && !d; k++) {
+          IDir *q = &t->dirs[(at + k) % t->ndirs];
+          if (!strncmp(q->path, l, n) && !q->path[n]) { d = q; at = (at + k + 1) % t->ndirs; }
+        }
+        continue;
+      }
+      size_t kn = strcspn(l, " =\n");
+      const char *v = l + kn + strspn(l + kn, " =");
+      if (!d) continue;
+#define KEY(k) (kn == sizeof k - 1 && !strncmp(l, k, kn))
+      if (KEY("Size")) d->size = atoi(v);
+      else if (KEY("Scale")) d->scale = atoi(v);
+      else if (KEY("Type")) d->type = *v;
+      else if (KEY("MinSize")) d->min = atoi(v);
+      else if (KEY("MaxSize")) d->max = atoi(v);
+      else if (KEY("Threshold")) d->thr = atoi(v);
+#undef KEY
+    }
+    int kept = 0;
+    for (int i = 0; i < t->ndirs; i++) {
+      IDir q = t->dirs[i];
+      if (!q.size) { free(q.path); continue; }
+      if (!q.min) q.min = q.size;
+      if (!q.max) q.max = q.size;
+      t->dirs[kept++] = q;
+    }
+    t->ndirs = kept;
     free(all); free(dl); free(sl);
     char *inh = ini_get(index, "Icon Theme", "Inherits");
     for (tok = inh ? strtok_r(inh, ",", &save) : NULL; tok; tok = strtok_r(NULL, ",", &save)) {
@@ -813,13 +905,8 @@ static bool paths_read;
 static char *path_cached(const char *key) {
   if (!paths_read) {
     paths_read = true;
-    const char *x = getenv("XDG_CACHE_HOME");
-    char *base = x && *x ? strdup(x) : path_join(G.home, ".cache"), *dir = path_join(base, "labwc-shell");
-    mkdir(base, 0700);
-    mkdir(dir, 0700);
-    paths_file = path_join(dir, "icon-paths");
+    paths_file = cache_file("icon-paths");
     paths = read_file(paths_file, NULL);
-    free(base); free(dir);
   }
   size_t kl = strlen(key);
   for (const char *p = paths; p && *p;) {

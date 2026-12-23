@@ -76,7 +76,6 @@ extern struct Settings S;
 void settings_load(void);
 void night_apply(void);                          /* luz nocturna segun S.night (misc.c) */
 void settings_set(const char *section, const char *key, const char *val);
-int bar_bt(void);                                /* -1 sin Bluetooth, 0 apagado, 1 prendido */
 
 typedef struct Output Output;
 void night_output_gone(Output *o);
@@ -212,15 +211,20 @@ void capture(const char *const argv[], CaptureFn fn, void *data);
 bool proc_running(const char *comm);
 char *read_file(const char *path, size_t *len);
 char *path_join(const char *a, const char *b);
+char *xdg_dir(const char *var, const char *def); /* carpeta XDG o la de siempre dentro de HOME */
+char *cache_file(const char *name);               /* ~/.cache/labwc-shell/NAME; crea la carpeta */
 void panel(const char *what);
 sd_event_source *timer_after(uint64_t ms, sd_event_time_handler_t fn, void *data);
 
 /* draw.c */
 void draw_init(void);
 void fill(Ctx *c, int x, int y, int w, int h, uint32_t argb);
+void frame(Ctx *c, int x, int y, int w, int h, uint32_t argb);
+void draw_icon(Ctx *c, const char *name, int x, int y, int px);
 void fill_round(Ctx *c, int x, int y, int w, int h, int r, uint32_t argb);
 typedef enum { F_NORMAL, F_BOLD } FontKind; /* la negrita se simula: una fuente menos en memoria */
 void fonts_reset(void);
+void fonts_shrink(void); /* fuera las de respaldo que ya no se usan */
 void icons_reset(void);
 int text_width(Ctx *c, FontKind k, const char *s);
 int text_draw(Ctx *c, FontKind k, int x, int y, int h, int maxw, uint32_t argb, const char *s);
@@ -294,9 +298,26 @@ void kb_acquire(void);
 void kb_release(void);
 bool kb_ctrl(void);
 bool kb_shift(void);
+/* emoji.c: panel de emojis (Win+.), dentro del lanzador */
+void emoji_draw(Ctx *c, int px, int x, int y, int w, int h, uint32_t argb, const char *s); /* draw.c */
+void emoji_font_reset(void);
+void icon_stroke(Ctx *c, const char *body, int x, int y, int px, uint32_t argb);
+int emoji_w(void);
+int emoji_h(void);
+void emoji_open(void);
+void emoji_free(void);
+bool emoji_has_keys(struct wl_surface *s); /* es la superficie que le guarda el teclado */
+void emoji_paint(Surf *f, Ctx *c, const char *q);
+void emoji_key(Surf *f, uint32_t sym, const char *utf8, char *q, size_t cap);
+void emoji_motion(Surf *f, int x, int y);
+void emoji_leave(Surf *f);
+void emoji_release(void);
+void emoji_press(Surf *f, int x, int y, char *q);
+void emoji_scroll(Surf *f, int x, int y, int rows);
 /* launcher.c: menu Inicio, menu de energia y Win+V (reemplaza a fuzzel) */
 void shell_command(const char *what);
 bool launcher_open(void);
+bool launcher_start(void); /* abierto y es el menu Inicio */
 void launcher_close(void);
 void launcher_key(uint32_t sym, const char *utf8);
 void launcher_focus_lost(struct wl_surface *s);
@@ -393,7 +414,6 @@ void lock_tick(void);
 void lock_trim(void); /* 3 s sin dibujar: soltar el fondo */
 void lock_dirty(void);
 const char *bar_layout_name(void); /* bar.c: "US", "LATAM"... (vacio con un solo idioma) */
-void bar_layout_next(void);
 void lock_power_menu(void);          /* el boton de encendido estando bloqueado */
 void power_key(void);               /* misc.c: lo que diga Settings > Power */
 void lock_output_gone(Output *o);

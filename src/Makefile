@@ -13,7 +13,7 @@ PROTOS = wlr-foreign-toplevel:wlr-foreign-toplevel-management-unstable-v1 wlr-la
          ext-session-lock:ext-session-lock-v1
 GEN_H = $(foreach p,$(PROTOS),$(word 1,$(subst :, ,$(p))).h)
 GEN_C = $(GEN_H:.h=.c)
-SRC = main.c conf.c draw.c bar.c tray.c notify.c mount.c misc.c pane.c launcher.c screens.c snip.c desk.c preview.c lock.c
+SRC = main.c conf.c draw.c bar.c tray.c notify.c mount.c misc.c pane.c launcher.c screens.c snip.c desk.c preview.c lock.c emoji.c
 
 all: ../bin/labwc-shell ../bin/labwc-settings ../bin/labwc-msg
 
@@ -25,7 +25,7 @@ all: ../bin/labwc-shell ../bin/labwc-settings ../bin/labwc-msg
 # labwc-settings: ajustes graficos (GTK, solo mientras esta abierto)
 ../bin/labwc-settings: settings.c keyboard.h
 	@mkdir -p ../bin
-	$(CC) $(FLAGS) $(shell pkg-config --cflags $(PKGS)) $(LINK) $< -o $@ $(shell pkg-config --libs $(PKGS))
+	$(CC) $(FLAGS) $(shell pkg-config --cflags $(PKGS)) $(LINK) $< -o $@ $(shell pkg-config --libs $(PKGS)) -lm
 
 define proto
 $(1).h: protocol/$(2).xml
@@ -35,7 +35,7 @@ $(1).c: protocol/$(2).xml
 endef
 $(foreach p,$(PROTOS),$(eval $(call proto,$(word 1,$(subst :, ,$(p))),$(word 2,$(subst :, ,$(p))))))
 
-../bin/labwc-shell: $(SRC) shell.h $(GEN_H) $(GEN_C)
+../bin/labwc-shell: $(SRC) shell.h emoji.h $(GEN_H) $(GEN_C)
 	@mkdir -p ../bin
 	$(CC) $(FLAGS) $(shell pkg-config --cflags $(SPKGS)) $(LINK) $(SRC) $(GEN_C) -o $@ $(shell pkg-config --libs $(SPKGS)) -lfcft -lpam -lz -lm
 
