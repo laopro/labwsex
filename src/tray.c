@@ -415,13 +415,13 @@ static int box_at(int x, int y) {
   return (x - 4) / CELL < cols && i < n ? i : -1;
 }
 static void box_paint(Surf *f, Ctx *c) {
-  fill(c, 0, 0, f->w, f->h, 0xff7a7a7a);
-  fill(c, 1, 1, f->w - 2, f->h - 2, C_MENU);
+  fill(c, 0, 0, f->w, f->h, C_BORDER);
+  fill(c, 1, 1, f->w - 2, f->h - 2, C_BG);
   int n = tray_hidden(), cols = box_cols(n), px = 18 * c->s;
   for (int i = 0; i < n; i++) {
     Item *it = nth(i, false);
     int x = 4 + i % cols * CELL, y = 4 + i / cols * CELL;
-    if (i == F.hover) fill(c, x, y, CELL, CELL, C_MENU_HOT);
+    if (i == F.hover) fill(c, x, y, CELL, CELL, C_HOVER);
     if (F.moved && i == F.down) continue; /* se esta arrastrando */
     pixman_image_t *img = it ? item_img(it, px) : vkind(i) ? bar_stat_img(vkind(i), px) : NULL;
     if (img) icon_draw(c, img, x + (CELL - 18) / 2, y + (CELL - 18) / 2, 18);

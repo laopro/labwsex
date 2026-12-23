@@ -101,17 +101,17 @@ check:checked, check:indeterminate { background: $A; border-color: $A; color: #f
 radio { border: 2px solid #ffffff; background: transparent; background-image: none; box-shadow: none; }
 radio:checked { border-color: $A; color: $A; background: transparent; }
 popover > contents, popover.menu > contents, menu, .menu, .context-menu, .csd menu, .csd .menu {
-  background: #2b2b2b; border: 1px solid #a0a0a0; border-radius: 0; box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.4); padding: 2px 0; }
+  background: #2b2b2b; border: 1px solid #5a5a5a; border-radius: 0; box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.4); padding: 2px 0; }
 popover > arrow { background: none; border: none; }
 popover modelbutton, menuitem { border-radius: 0; padding: 3px 24px 3px 32px; min-height: 18px; color: #ffffff; }
-popover separator, menu separator, .menu separator { margin: 4px 1px; background: #808080; }
+popover separator, menu separator, .menu separator { margin: 4px 1px; background: #5a5a5a; }
 popover modelbutton:hover, popover modelbutton:selected, menuitem:hover { background: #414141; color: #ffffff; }
 menubar { background: #191919; box-shadow: none; padding: 0; border: none; }
 menubar > menuitem, menubar > item { padding: 4px 8px; }
 menubar > menuitem:hover, menubar > item:hover, menubar > item:selected { background: #414141; box-shadow: none; }
 separator { background: #555555; min-height: 1px; min-width: 1px; }
 dialog.alert .heading, .message-dialog .titlebar label, messagedialog .title, dialog .title-2, .title-2 { font-weight: normal; }
-tooltip, tooltip.background { background: #2b2b2b; border: 1px solid #767676; border-radius: 0; color: #ffffff; box-shadow: none; }
+tooltip, tooltip.background { background: #2b2b2b; border: 1px solid #5a5a5a; border-radius: 0; color: #ffffff; box-shadow: none; }
 scrollbar slider { border-radius: 0; }
 switch { border-radius: 14px; }
 switch slider { border-radius: 50%; }
@@ -195,17 +195,17 @@ check:checked, check:indeterminate { background: $A; border-color: $A; color: #f
 radio { border: 2px solid #ffffff; background: transparent; background-image: none; box-shadow: none; }
 radio:checked { border-color: $A; color: $A; background: transparent; }
 popover > contents, popover.menu > contents, menu, .menu, .context-menu, .csd menu, .csd .menu {
-  background: #2b2b2b; border: 1px solid #a0a0a0; border-radius: 0; box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.4); padding: 2px 0; }
+  background: #2b2b2b; border: 1px solid #5a5a5a; border-radius: 0; box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.4); padding: 2px 0; }
 popover > arrow { background: none; border: none; }
 popover modelbutton, menuitem { border-radius: 0; padding: 3px 24px 3px 32px; min-height: 18px; color: #ffffff; }
-popover separator, menu separator, .menu separator { margin: 4px 1px; background: #808080; }
+popover separator, menu separator, .menu separator { margin: 4px 1px; background: #5a5a5a; }
 popover modelbutton:hover, popover modelbutton:selected, menuitem:hover { background: #414141; color: #ffffff; }
 menubar { background: #191919; box-shadow: none; padding: 0; border: none; }
 menubar > menuitem, menubar > item { padding: 4px 8px; }
 menubar > menuitem:hover, menubar > item:hover, menubar > item:selected { background: #414141; box-shadow: none; }
 separator { background: #555555; min-height: 1px; min-width: 1px; }
 dialog.alert .heading, .message-dialog .titlebar label, messagedialog .title, dialog .title-2, .title-2 { font-weight: normal; }
-tooltip, tooltip.background { background: #2b2b2b; border: 1px solid #767676; border-radius: 0; color: #ffffff; box-shadow: none; }
+tooltip, tooltip.background { background: #2b2b2b; border: 1px solid #5a5a5a; border-radius: 0; color: #ffffff; box-shadow: none; }
 scrollbar slider { border-radius: 0; }
 switch { border-radius: 14px; }
 switch slider { border-radius: 50%; }

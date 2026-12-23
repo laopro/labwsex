@@ -30,24 +30,25 @@
 /* colores (ARGB) iguales a los del estilo anterior */
 /* colores de Windows 10 en modo oscuro */
 #define C_BAR 0xff000000 /* negro como la barra de Windows 10 oscuro */
-#define C_BG 0xff1f1f1f
+/* un solo juego de grises para todo lo que se abre: menus, paneles, globos, avisos (el del menu de Windows 10 oscuro) */
+#define C_BG 0xff2b2b2b
 #define C_FG 0xfff2f2f2
-#define C_DIM 0xff8a8a8a
+#define C_DIM 0xffa0a0a0
 #define C_ACCENT S.accent
 #define C_ACCENT_HI S.accent_hi
-#define C_BTN 0xff2b2b2b
-#define C_BTN_LINE 0xff5a5a5a
-#define C_HOVER 0xff2f2f2f
+#define C_LINK S.link          /* enlaces y texto de color */
+#define C_BTN 0xff3a3a3a       /* botones, tarjetas y mosaicos sobre C_BG */
+#define C_BTN_LINE 0xff6a6a6a
+#define C_HOVER 0xff414141     /* al pasar el mouse */
+#define C_BAR_HOT 0xff2f2f2f   /* lo mismo, pero sobre la barra negra */
 #define C_ACTIVE 0xff3a3a3a
-#define C_MENU 0xff2b2b2b
-#define C_MENU_HOT 0xff414141
-#define C_BORDER 0xff454545
+#define C_BORDER 0xff5a5a5a    /* marcos y separadores */
 #define C_RED 0xffe81123
 #define C_WHITE 0xffffffff
 
 /* ~/.config/labwc/settings.ini (lo escribe labwc-settings) */
 struct Settings {
-  uint32_t accent, accent_hi;
+  uint32_t accent, accent_hi, link;
   int bar_h, font_px;
   bool night;
   bool bar_top, bar_all, clock24, show_date, show_bt, show_net, show_vol, show_bat, show_layout, show_power, show_desk, task_labels, task_thumbnails, task_group, bat_pct, tray_all, bar_compact; /* bar_compact: iconos de la derecha juntos (Settings > Personalization) */

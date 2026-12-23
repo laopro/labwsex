@@ -173,15 +173,15 @@ static int tb_hit(Surf *f, int x, int y) {
 }
 static void toolbar(Ctx *c, Surf *f) {
   int tx = (f->w - TB_W) / 2;
-  fill(c, tx, TB_Y, TB_W, TB_H, 0xff2b2b2b);
-  box(c, tx, TB_Y, TB_W, TB_H, 0xff3f3f3f);
+  fill(c, tx, TB_Y, TB_W, TB_H, C_BG);
+  box(c, tx, TB_Y, TB_W, TB_H, C_BORDER);
   for (int i = 0; i <= M_CLOSE; i++) {
     int bx = tx + btn_x(i);
-    if (i == mode && i < M_FULL) fill(c, bx + 1, TB_Y + 1, BTN - 2, TB_H - 2, 0xff454545);
-    if (i == P.hbtn) fill(c, bx + 1, TB_Y + 1, BTN - 2, TB_H - 2, i == M_CLOSE ? 0xffc42b1c : 0xff505050);
+    if (i == mode && i < M_FULL) fill(c, bx + 1, TB_Y + 1, BTN - 2, TB_H - 2, C_HOVER);
+    if (i == P.hbtn) fill(c, bx + 1, TB_Y + 1, BTN - 2, TB_H - 2, i == M_CLOSE ? C_RED : C_HOVER);
     glyph(c, i, bx + (BTN - 20) / 2, TB_Y + (TB_H - 20) / 2);
   }
-  fill(c, tx + btn_x(M_CLOSE) - SEP / 2 - 1, TB_Y + 10, 1, TB_H - 20, 0xff5a5a5a);
+  fill(c, tx + btn_x(M_CLOSE) - SEP / 2 - 1, TB_Y + 10, 1, TB_H - 20, C_BORDER);
   if (mode == M_WIN && P.wbusy) text_draw(c, F_NORMAL, tx, TB_Y + TB_H + 6, 24, TB_W, C_WHITE, "Finding windows...");
 }
 static void dim_outside(Ctx *c, Surf *f, int x, int y, int w, int h, uint32_t dim) {
@@ -205,7 +205,7 @@ static void paint(Surf *f, Ctx *c) {
     char t[32];
     snprintf(t, sizeof t, "%d × %d", w * s->w / f->w, h * s->h / f->h);
     int ly = y + h + 8 + 26 <= f->h ? y + h + 8 : MAX(0, y - 34);
-    label(c, CLAMP(x + w - 110, 0, f->w - 110), ly, 110, 26, C_MENU, t);
+    label(c, CLAMP(x + w - 110, 0, f->w - 110), ly, 110, 26, C_BG, t);
     return;
   }
   if (mode == M_WIN && P.hwin >= 0 && P.wr[P.hwin].s == s) { /* la ventana bajo el raton, clara */

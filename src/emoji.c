@@ -222,13 +222,10 @@ static uint32_t mix(uint32_t a, uint32_t b, int t) { /* t de 255 de a sobre b */
   for (int k = 0; k < 24; k += 8) r |= (((a >> k & 255) * t + (b >> k & 255) * (255 - t)) / 255) << k;
   return r;
 }
-#define E_HEAD 0xff101010
-#define E_BODY 0xff323232
 #define TONE_X(f, i) ((f)->w - 48 - (6 - (i)) * 20) /* a la derecha del titulo, en People */
 void emoji_paint(Surf *f, Ctx *c, const char *q) {
   char b[160];
-  fill(c, 0, 0, f->w, HEAD, E_HEAD);
-  fill(c, 0, HEAD, f->w, f->h - HEAD, E_BODY);
+  fill(c, 0, 0, f->w, f->h, C_BG);
   bool people = E.page == P_FIRST + 1;
   if (E.page != P_SEARCH) snprintf(b, sizeof b, people ? "Emoji - Keep typing" : "Emoji - Keep typing to find an emoji");
   else if (!*q) snprintf(b, sizeof b, "Keep typing to find an emoji");
@@ -247,8 +244,8 @@ void emoji_paint(Surf *f, Ctx *c, const char *q) {
   for (int r = 0; r < ROWS; r++) for (int k = 0; k < COLS; k++) {
     int i = (E.top + r) * COLS + k, x = SIDE + k * CELL, y = HEAD + 2 + r * CELL;
     if (i >= E.nvis) break;
-    if (i == E.sel) fill(c, x, y, CELL, CELL, mix(C_ACCENT, E_BODY, 140));
-    else if (i == E.hot) fill(c, x, y, CELL, CELL, 0xff484848);
+    if (i == E.sel) fill(c, x, y, CELL, CELL, mix(C_ACCENT, C_BG, 140));
+    else if (i == E.hot) fill(c, x, y, CELL, CELL, C_HOVER);
     char t[48];
     emoji_draw(c, 24, x, y, CELL, CELL, C_FG, text_of(E.vis[i], t));
   }
@@ -258,8 +255,8 @@ void emoji_paint(Surf *f, Ctx *c, const char *q) {
   }
   for (int i = 0; i < NCAT + 2; i++) {
     int x = SIDE + i * CELL;
-    if (i == E.hotcat) fill(c, x, CATS_Y, CELL, CELL, 0xff484848);
-    icon_stroke(c, CAT_ICON[i], x + 10, CATS_Y + 9, 20, i == E.page ? C_ACCENT_HI : C_WHITE);
+    if (i == E.hotcat) fill(c, x, CATS_Y, CELL, CELL, C_HOVER);
+    icon_stroke(c, CAT_ICON[i], x + 10, CATS_Y + 9, 20, i == E.page ? C_LINK : C_WHITE);
     if (i == E.page) fill(c, x + 12, CATS_Y + CELL - 5, 16, 2, C_ACCENT_HI);
   }
   frame(c, 0, 0, f->w, f->h, C_BORDER);
@@ -270,8 +267,8 @@ void emoji_paint(Surf *f, Ctx *c, const char *q) {
     if (!n) return;
     int w = MIN(text_width(c, F_NORMAL, n) + 18, f->w - 4), cx = SIDE + (E.hotcat >= 0 ? E.hotcat : E.hot % COLS) * CELL + CELL / 2;
     int y = E.hotcat >= 0 ? CATS_Y - 30 : HEAD + 2 + (E.hot / COLS - E.top) * CELL - 30, x = CLAMP(cx - w / 2, 2, f->w - w - 2);
-    fill(c, x, y, w, 28, 0xff5a5a5a);
-    fill(c, x + 1, y + 1, w - 2, 26, C_MENU);
+    fill(c, x, y, w, 28, C_BORDER);
+    fill(c, x + 1, y + 1, w - 2, 26, C_BG);
     text_draw(c, F_NORMAL, x + 9, y, 28, w - 16, C_FG, n);
   }
 }

@@ -230,12 +230,12 @@ static void action_rect(Note *n, int k, int nact, int *x, int *w) {
 static void paint_note(Ctx *c, Note *n, int y, int w, int idx) {
   bool over = idx == hover_note;
   fill(c, 0, y, w, n->h, C_BORDER);
-  fill(c, 1, y + 1, w - 2, n->h - 2, over && hover_act == -1 ? 0xff2b2b2b : C_BG);
+  fill(c, 1, y + 1, w - 2, n->h - 2, over && hover_act == -1 ? 0xff333333 : C_BG);
   int lh = font_line(c, F_NORMAL);
   text_draw(c, F_NORMAL, PAD - 4, y + 6, HEAD - 10, w - PAD - X_W, 0xffc0c0c0, app_label(n));
   if (over) { /* x de cerrar, solo al pasar el raton (como Windows) */
     int bx = w - X_W - 2, by = y + 4, bs = HEAD - 8;
-    if (hover_act == ACT_X) fill(c, bx, by, X_W - 4, bs, 0xff3d3d3d);
+    if (hover_act == ACT_X) fill(c, bx, by, X_W - 4, bs, C_HOVER);
     int cx = bx + (X_W - 4) / 2, cy = by + bs / 2;
     for (int k = -4; k <= 4; k++) { fill(c, cx + k, cy + k, 1, 1, C_FG); fill(c, cx + k, cy - k, 1, 1, C_FG); }
   }
@@ -253,7 +253,7 @@ static void paint_note(Ctx *c, Note *n, int y, int w, int idx) {
     ty += lh;
   }
   if (n->value >= 0) {
-    fill(c, tx, ty + 4, tw, 4, 0xff3a3a3a);
+    fill(c, tx, ty + 4, tw, 4, C_BORDER);
     fill(c, tx, ty + 4, tw * CLAMP(n->value, 0, 100) / 100, 4, C_ACCENT);
   }
   int nact = 0, k = 0;
@@ -263,7 +263,7 @@ static void paint_note(Ctx *c, Note *n, int y, int w, int idx) {
     int ax, aw, ay = y + n->h - PAD - BTN_H;
     action_rect(n, k, nact, &ax, &aw);
     bool hot = over && hover_act == i;
-    fill(c, ax, ay, aw, BTN_H, hot ? 0xff575757 : 0xff3c3c3c);
+    fill(c, ax, ay, aw, BTN_H, hot ? 0xff4a4a4a : C_BTN);
     int tw2 = text_width(c, F_NORMAL, n->actions[2 * i + 1]);
     text_draw(c, F_NORMAL, ax + MAX(6, (aw - tw2) / 2), ay, BTN_H, aw - 12, C_WHITE, n->actions[2 * i + 1]);
     k++;
@@ -338,7 +338,7 @@ static void glyph_draw(Ctx *c, int ox, int oy, uint32_t argb) {
 static void osd_paint(Surf *f, Ctx *c) {
   for (Note *n = notes; n; n = n->next) {
     if (!n->osd) continue;
-    fill(c, 0, 0, f->w, f->h, 0xff1f1f1f);
+    fill(c, 0, 0, f->w, f->h, C_BG);
     int cx = f->w / 2;
     if (n->value < 0) { /* microfono: solo el icono */
       pixman_image_t *ic = note_icon(n, 20 * c->s);
@@ -348,7 +348,7 @@ static void osd_paint(Surf *f, Ctx *c) {
     bool off = n->summary && strstr(n->summary, "Muted");
     /* barra gruesa que se llena desde abajo, con el tope blanco (como la imagen de Windows 10) */
     int v = CLAMP(n->value, 0, 100), bw = 10, top = 22, len = 82, y = top + len - len * v / 100;
-    fill(c, cx - bw / 2, top, bw, len, 0xff4d4d4d);
+    fill(c, cx - bw / 2, top, bw, len, C_BORDER);
     fill(c, cx - bw / 2, y, bw, top + len - y, off ? 0xff8a8a8a : C_ACCENT);
     int ty = CLAMP(y - 5, top - 5, top + len - 5);
     fill(c, cx - bw / 2, ty, bw, 10, 0xffffffff);

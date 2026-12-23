@@ -597,7 +597,7 @@ static void drop(Item *t) {
 /* ---------- cambiar nombre (como Windows: el nombre sin la extension ya seleccionado) ---------- */
 static void rename_end(void);
 static void box_paint(Surf *f, Ctx *c) {
-  fill(c, 0, 0, f->w, f->h, 0xff7a7a7a);
+  fill(c, 0, 0, f->w, f->h, C_BORDER);
   fill(c, 1, 1, f->w - 2, f->h - 2, C_WHITE);
   int a = MIN(R.a, R.b), b = MAX(R.a, R.b), lh = f->h - 2;
   char tmp[256];

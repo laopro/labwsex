@@ -126,14 +126,14 @@ static void cell(int i, int *x, int *tw, int *th) {
 static void xbox(int i, int *x, int *y) { int cx, tw, th; cell(i, &cx, &tw, &th); *x = cx + P.cw - XB - 2; *y = 4; }
 static void paint(Surf *f, Ctx *c) {
   int sc = c->s;
-  fill(c, 0, 0, f->w, f->h, 0xff5a5a5a);
-  fill(c, 1, 1, f->w - 2, f->h - 2, 0xff2b2b2b);
+  fill(c, 0, 0, f->w, f->h, C_BORDER);
+  fill(c, 1, 1, f->w - 2, f->h - 2, C_BG);
   for (int i = 0; i < P.n; i++) {
     It *t = &P.it[i];
     int cx, tw, th;
     cell(i, &cx, &tw, &th);
     bool hot = i == P.hover;
-    if (hot) fill(c, cx, 4, P.cw, f->h - 8, 0xff3d3d3d);
+    if (hot) fill(c, cx, 4, P.cw, f->h - 8, C_HOVER);
     pixman_image_t *ic = t->icon ? icon_get(t->icon, 16 * sc, NULL) : NULL;
     int tx = cx + PAD;
     if (ic) { icon_draw(c, ic, tx, 4 + (HEAD - 4 - 16) / 2, 16); tx += 22; }
@@ -141,7 +141,7 @@ static void paint(Surf *f, Ctx *c) {
     if (hot) { /* la X: roja al pasar por ella */
       int bx, by;
       xbox(i, &bx, &by);
-      if (P.xhot) fill(c, bx, by, XB, XB - 4, 0xffe81123);
+      if (P.xhot) fill(c, bx, by, XB, XB - 4, C_RED);
       int s = 9 * sc, x0 = (bx + XB / 2) * sc - s / 2, y0 = (by + (XB - 4) / 2) * sc - s / 2, wpx = MAX(1, sc);
       pixman_color_t col = {0xffff, 0xffff, 0xffff, 0xffff};
       pixman_image_t *src = pixman_image_create_solid_fill(&col);

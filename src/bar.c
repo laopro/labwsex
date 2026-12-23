@@ -259,15 +259,15 @@ static int item_y(MList *l, int i) {
 }
 static void list_paint(Surf *f, Ctx *c) {
   MList *l = f == &M.sub.surf ? &M.sub : &M.top;
-  fill(c, 0, 0, f->w, f->h, 0xff7a7a7a);  /* borde fino gris claro, como Windows 10 */
-  fill(c, 1, 1, f->w - 2, f->h - 2, C_MENU);
+  fill(c, 0, 0, f->w, f->h, C_BORDER);
+  fill(c, 1, 1, f->w - 2, f->h - 2, C_BG);
   for (int i = 0; i < l->n; i++) {
     MItem *it = &l->items[i];
     int y = item_y(l, i);
-    if (it->sep) { fill(c, 30, y + 4, f->w - 38, 1, 0xff5a5a5a); continue; }
+    if (it->sep) { fill(c, 30, y + 4, f->w - 38, 1, C_BORDER); continue; }
     bool hot = (i == l->hover || (l == &M.top && i == M.owner)) && it->enabled && !it->header;
-    if (hot) fill(c, 3, y, f->w - 6, ITEM_H, C_MENU_HOT); /* Windows 10: gris al pasar, no color */
-    uint32_t col = hot ? C_WHITE : (!it->enabled || it->header) ? C_DIM : C_FG;
+    if (hot) fill(c, 3, y, f->w - 6, ITEM_H, C_HOVER); /* Windows 10: gris al pasar, no color */
+    uint32_t col = hot ? C_WHITE : it->header ? C_DIM : !it->enabled ? 0xff7a7a7a : C_FG;
     if (it->toggle && it->checked) text_draw(c, F_NORMAL, 10, y, ITEM_H, 0, col, "✓");
     if (it->icon) { pixman_image_t *ic = icon_get(it->icon, 16 * c->s, NULL); if (ic) icon_draw(c, ic, 10, y + (ITEM_H - 16) / 2, 16); }
     text_draw(c, it->header ? F_BOLD : F_NORMAL, 32 + it->indent * 12, y, ITEM_H, f->w - 48 - it->indent * 12 - (it->submenu ? 16 : 0), col, it->label);
@@ -1720,7 +1720,7 @@ static int text_mod(Ctx *c, BarData *b, int right, int pad, const char *s, int k
   int w = text_width(c, F_NORMAL, s) + 2 * pad, x = right - w;
   if (bg) fill(c, x, 0, w, BAR_H, bg);
   else if (shown(kind)) fill(c, x, 0, w, BAR_H, C_ACTIVE);
-  else if (hot(b, kind, 0)) fill(c, x, 0, w, BAR_H, C_HOVER);
+  else if (hot(b, kind, 0)) fill(c, x, 0, w, BAR_H, C_BAR_HOT);
   text_draw(c, F_NORMAL, x + pad, 0, BAR_H, 0, C_FG, s);
   hit_add(b, x, w, kind, 0);
   return S.bar_compact ? x : x - 4; /* compacto: pegados, como los de Windows 10 */
@@ -1734,7 +1734,7 @@ static int clock_mod(Ctx *c, BarData *b, int right) {
   const char *d = sep + 2;
   int tw = text_width(c, F_NORMAL, t), dw = text_width(c, F_NORMAL, d), w = MAX(tw, dw) + 18, x = right - w, h = BAR_H / 2;
   if (shown(K_CLOCK)) fill(c, x, 0, w, BAR_H, C_ACTIVE);
-  else if (hot(b, K_CLOCK, 0)) fill(c, x, 0, w, BAR_H, C_HOVER);
+  else if (hot(b, K_CLOCK, 0)) fill(c, x, 0, w, BAR_H, C_BAR_HOT);
   text_draw(c, F_NORMAL, x + (w - tw) / 2, 2, h, 0, C_FG, t);
   text_draw(c, F_NORMAL, x + (w - dw) / 2, h - 2, h, 0, C_FG, d);
   hit_add(b, x, w, K_CLOCK, 0);
@@ -1744,7 +1744,7 @@ static int clock_mod(Ctx *c, BarData *b, int right) {
 static int notif_mod(Ctx *c, BarData *b, int right) {
   int w = 40, x = right - w, bx = x + 12, by = (BAR_H - 14) / 2, unread = notify_unread();
   if (shown(K_NOTIF)) fill(c, x, 0, w, BAR_H, C_ACTIVE);
-  else if (hot(b, K_NOTIF, 0)) fill(c, x, 0, w, BAR_H, C_HOVER);
+  else if (hot(b, K_NOTIF, 0)) fill(c, x, 0, w, BAR_H, C_BAR_HOT);
   uint32_t col = C_WHITE;
   if (unread) fill(c, bx, by, 16, 11, col);
   else {
@@ -1838,7 +1838,7 @@ static int meters_mod(Ctx *c, BarData *b, int right, int kind) {
   for (int i = lo; i <= hi; i++) if (S.meter[i]) tot += meter_w(c, i);
   if (!tot) return right;
   int x = right, x0 = right - tot;
-  if (b->hk == kind) fill(c, x0, 0, tot, BAR_H, C_HOVER);
+  if (b->hk == kind) fill(c, x0, 0, tot, BAR_H, C_BAR_HOT);
   bool gap = sdrag_gap(kind);
   for (int i = hi; i >= lo; i--) {
     if (!S.meter[i]) continue;
@@ -1857,8 +1857,8 @@ static int meters_mod(Ctx *c, BarData *b, int right, int kind) {
 }
 static int icon_mod(Ctx *c, BarData *b, int right, int pad, const char *icon, int kind, bool line) {
   int w = 16 + 2 * pad, x = right - w;
-  if (hot(b, kind, 0)) fill(c, x, 0, w, BAR_H, C_HOVER);
-  if (line) fill(c, x, 0, 1, BAR_H, C_BORDER);
+  if (hot(b, kind, 0)) fill(c, x, 0, w, BAR_H, C_BAR_HOT);
+  if (line) fill(c, x, 0, 1, BAR_H, 0xff454545);
   pixman_image_t *img = icon_get(icon, 16 * c->s, NULL);
   if (img) icon_draw(c, img, x + pad, (BAR_H - 16) / 2, 16);
   else text_draw(c, F_NORMAL, x + 4, 0, BAR_H, w - 8, C_FG, kind == K_NOTIF ? "!" : "▯");
@@ -1922,7 +1922,7 @@ static int status_mod(Ctx *c, BarData *b, int right, char ic[2][48], const char 
   int ip = S.bar_compact ? 5 : 8, tw = text && *text ? text_width(c, F_NORMAL, text) + (S.bar_compact ? 4 : 6) : 0, w = is + tw + 2 * ip, x = right - w;
   if (bg) fill(c, x, 0, w, BAR_H, bg);
   else if (shown(kind)) fill(c, x, 0, w, BAR_H, C_ACTIVE);
-  else if (hot(b, kind, 0)) fill(c, x, 0, w, BAR_H, C_HOVER);
+  else if (hot(b, kind, 0)) fill(c, x, 0, w, BAR_H, C_BAR_HOT);
   bool gap = sdrag.kind == kind && sdrag.moved; /* se esta arrastrando: queda el hueco, como Windows */
   if (!gap) icon_draw(c, img, x + ip, (BAR_H - is) / 2, is);
   if (tw && !gap) text_draw(c, F_NORMAL, x + ip + is + (S.bar_compact ? 4 : 6), 0, BAR_H, 0, C_FG, text);
@@ -1962,7 +1962,7 @@ static void bar_paint(Surf *f, Ctx *c) {
   if (S.show_desk) { /* "mostrar escritorio" de Windows 10: una franja angosta al final, sin icono */
     r -= 6;
     fill(c, r, 0, 1, BAR_H, 0xff5a5a5a);
-    if (hot(b, K_DESK, 0)) fill(c, r + 1, 0, 5, BAR_H, C_HOVER);
+    if (hot(b, K_DESK, 0)) fill(c, r + 1, 0, 5, BAR_H, C_BAR_HOT);
     hit_add(b, r, 6, K_DESK, 0);
   }
   r = notif_mod(c, b, r);
@@ -1989,7 +1989,7 @@ static void bar_paint(Surf *f, Ctx *c) {
   if (tray_hidden()) { /* la flechita ^ de Windows 10: los demas iconos estan en la cajita */
     int w = 24, x = r - w;
     if (tray_box_open()) fill(c, x, 0, w, BAR_H, C_ACTIVE);
-    else if (hot(b, K_TRAYBOX, 0)) fill(c, x, 0, w, BAR_H, C_HOVER);
+    else if (hot(b, K_TRAYBOX, 0)) fill(c, x, 0, w, BAR_H, C_BAR_HOT);
     pixman_image_t *img = icon_get(S.bar_top ? "pan-down-symbolic" : "pan-up-symbolic", 16 * c->s, NULL);
     if (img) icon_draw(c, img, x + 4, (BAR_H - 16) / 2, 16);
     else text_draw(c, F_NORMAL, x + 7, 0, BAR_H, 0, C_FG, S.bar_top ? "v" : "^");
@@ -2008,7 +2008,7 @@ static void bar_paint(Surf *f, Ctx *c) {
   int tw = stx ? text_width(c, F_NORMAL, stx) : 0;
   int sw = stx ? 10 + lw + (si ? 6 : 0) + tw + 12 : MAX(BAR_H, lw + 6); /* solo el logo: boton cuadrado del alto de la barra */
   /* Windows 10: el boton de Inicio no tiene fondo; gris al pasar o con el menu abierto */
-  if (hot(b, K_START, 0) || launcher_start()) fill(c, 0, 0, sw, BAR_H, launcher_start() ? C_ACTIVE : C_HOVER);
+  if (hot(b, K_START, 0) || launcher_start()) fill(c, 0, 0, sw, BAR_H, launcher_start() ? C_ACTIVE : C_BAR_HOT);
   if (si) icon_draw(c, si, stx ? 10 : (sw - lw) / 2, (BAR_H - lh) / 2, MAX(lw, lh));
   if (stx) text_draw(c, F_NORMAL, 10 + (si ? lw + 6 : 0), 0, BAR_H, 0, C_WHITE, stx);
   hit_add(b, 0, sw, K_START, 0);
@@ -2050,7 +2050,7 @@ static void bar_paint(Surf *f, Ctx *c) {
     int hx = xs[k]; /* donde responde al clic: su lugar real */
     x = anim_x(b, key, hx, dx);
     if (!win) { /* anclada y cerrada: solo el icono, sin raya */
-      if (hot(b, K_PIN, sl[k].pin)) fill(c, x, 0, PINW, BAR_H, C_HOVER);
+      if (hot(b, K_PIN, sl[k].pin)) fill(c, x, 0, PINW, BAR_H, C_BAR_HOT);
       pixman_image_t *ic = icon_get(tpins[sl[k].pin].icon, 24 * c->s, NULL);
       if (!ic) ic = icon_get("application-x-executable", 24 * c->s, NULL);
       icon_draw(c, ic, x + (PINW - 24) / 2, (BAR_H - 24) / 2, 24);
@@ -2063,7 +2063,7 @@ static void bar_paint(Surf *f, Ctx *c) {
     Win *cur = gn > 1 ? group_active(win) : win; /* la que se muestra: la activa del grupo, o la primera */
     bool h = hot(b, K_TASK, i) || win == drag.w, act = cur->active;
     if (act) fill(c, x, 0, w, BAR_H, h ? 0xff454545 : C_ACTIVE);
-    else if (h) fill(c, x, 0, w, BAR_H, C_HOVER);
+    else if (h) fill(c, x, 0, w, BAR_H, C_BAR_HOT);
     if (act) fill(c, x, BAR_H - 2, w, 2, C_ACCENT_HI);
     else fill(c, gn > 1 ? x : x + 4, BAR_H - 2, gn > 1 ? w : w - 8, 2, C_ACCENT_HI); /* agrupada: raya completa, cortada por las capas */
     if (gn > 1) { /* varias ventanas: boton "apilado" como Windows 10, una capa por ventana de mas (hasta 2) */

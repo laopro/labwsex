@@ -464,7 +464,7 @@ static void cal_paint(Ctx *c, int y) {
   char s[64];
   strftime(s, sizeof s, "%B %Y", &tm);
   bool hot = P.hover >= 0 && P.r[P.hover].k == R_CAL;
-  text_draw(c, F_NORMAL, 24, y, CAL_HEAD, PW - 140, hot && P.hpart == 3 ? C_ACCENT_HI : C_FG, s);
+  text_draw(c, F_NORMAL, 24, y, CAL_HEAD, PW - 140, hot && P.hpart == 3 ? C_LINK : C_FG, s);
   for (int b = 0; b < 2; b++) { /* flechas: mes anterior (arriba) y siguiente (abajo) */
     int bx = PW - PAD - 96 + b * 48;
     if (hot && P.hpart == b + 1) fill(c, bx, y + 4, 48, CAL_HEAD - 8, C_HOVER);
@@ -505,7 +505,7 @@ static void cal_paint(Ctx *c, int y) {
     bool selected = P.selected_date ? P.selected_date == (yy * 12 + mm) * 100 + day && in : is_today;
     if (selected || (hot && P.hpart == k + 10)) {
       fill(c, cx + 1, cy + 1, cw - 2, CAL_CELL - 2, selected ? C_ACCENT_HI : 0xff888888);
-      fill(c, cx + 3, cy + 3, cw - 6, CAL_CELL - 6, C_BTN);
+      fill(c, cx + 3, cy + 3, cw - 6, CAL_CELL - 6, C_BG);
     }
     if (is_today) fill(c, cx + 4, cy + 4, cw - 8, CAL_CELL - 8, C_ACCENT);
     char n[4];
@@ -1355,7 +1355,7 @@ static int slider_w(Row *r) { return PW - PAD - VAL_W - 4 - slider_x0(r); }
 
 static void pane_paint(Surf *f, Ctx *c) {
   /* mismo color que la barra; borde fino solo en los lados que no tocan la barra */
-  fill(c, 0, 0, f->w, f->h, P.kind == PANE_CAL ? C_BTN : C_BG);
+  fill(c, 0, 0, f->w, f->h, C_BG);
   frame(c, 0, S.bar_top ? -1 : 0, f->w, f->h + 1, C_BORDER);
   for (int i = 0; i < P.n; i++) {
     Row *r = &P.r[i];
@@ -1378,13 +1378,13 @@ static void pane_paint(Surf *f, Ctx *c) {
         text_draw(c, F_BOLD, tx, y, h, w - (tx - PAD) - 70, C_FG, r->text);
       if (r->sub[0]) { /* enlace a la derecha ("Clear all") */
         int lw = text_width(c, F_NORMAL, r->sub);
-        text_draw(c, F_NORMAL, PW - PAD - lw, y, h, lw, hot ? C_FG : C_ACCENT_HI, r->sub);
+        text_draw(c, F_NORMAL, PW - PAD - lw, y, h, lw, hot ? C_FG : C_LINK, r->sub);
       }
       break;
     }
     case R_LINK: {
       int left = P.kind == PANE_CAL || P.kind == PANE_LANG || P.kind == PANE_PROJ ? 24 : PAD;
-      text_draw(c, F_NORMAL, left, y, h, PW - 2 * left, hot ? C_FG : C_ACCENT_HI, r->text);
+      text_draw(c, F_NORMAL, left, y, h, PW - 2 * left, hot ? C_FG : C_LINK, r->text);
       break;
     }
     case R_HEAD: { /* dispositivo de sonido: clic despliega la lista, con flecha como en Windows 10 */
@@ -1422,7 +1422,7 @@ static void pane_paint(Surf *f, Ctx *c) {
     case R_TEXT: text_draw(c, F_NORMAL, PAD, y, h, w, C_DIM, r->text); break;
     case R_CAL: cal_paint(c, y); break;
     case R_SEP:
-      if (P.kind == PANE_CAL) fill(c, 1, y + h / 2, PW - 2, 1, 0xff515151);
+      if (P.kind == PANE_CAL) fill(c, 1, y + h / 2, PW - 2, 1, C_BORDER);
       else fill(c, PAD, y + h / 2, w, 1, C_BORDER);
       break;
     case R_TOGGLE:
@@ -1459,7 +1459,7 @@ static void pane_paint(Surf *f, Ctx *c) {
       break;
     case R_ITEM: {
       if (P.kind == PANE_LANG || P.kind == PANE_PROJ) {
-        if (r->on || (hot && !r->off)) fill(c, 1, y, PW - 2, h, r->on ? C_ACCENT : C_MENU_HOT);
+        if (r->on || (hot && !r->off)) fill(c, 1, y, PW - 2, h, r->on ? C_ACCENT : C_HOVER);
         if (P.kind == PANE_LANG) {
           text_draw(c, F_NORMAL, 20, y, h, 48, C_WHITE, r->icon);
           text_draw(c, F_NORMAL, 78, y + 9, 23, PW - 90, C_WHITE, r->text);

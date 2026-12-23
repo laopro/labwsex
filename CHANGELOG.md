@@ -7,6 +7,7 @@ This is the first numbered development build. Existing installations may show a 
 ### Desktop
 - Emoji panel like the one in Windows 10 (Win+. or Win+;). Drag it by its header. Fonts loaded for it are released when it closes.
 - Icon themes are read in a single pass, so Start opens with much less CPU the first time it meets a new icon.
+- Every menu, panel, tooltip and notification shares one set of colors, taken from the Windows 10 dark context menu. Links are easier to read.
 - The battery panel shows a large percentage, the clipboard opens next to the tray, and the taskbar menu has "Show the desktop".
 - Settings draws its own icons, which makes it start with less CPU. GTK menus highlight in gray and GTK 4 menus have a single border.
 - Choose applications to launch when signing in to labwc. Graphical polkit prompts are optional.

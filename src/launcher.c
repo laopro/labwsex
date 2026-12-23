@@ -621,17 +621,15 @@ static void draw_fit(Ctx *c, pixman_image_t *img, int x, int y, int bw, int bh) 
   pixman_image_composite32(PIXMAN_OP_OVER, img, NULL, c->img, 0, 0, 0, 0, x * S, y * S + (bh * S - dh) / 2, dw, dh);
   pixman_image_set_transform(img, NULL);
 }
-#define CARD 0xff333333
-#define CARD_HOT 0xff3d3d3d
 static void clip_paint(Surf *f, Ctx *c) { /* Win+V de Windows 10: titulo, "Clear all" y una tarjeta por elemento */
-  fill(c, 0, 0, f->w, f->h, 0xff262626);
+  fill(c, 0, 0, f->w, f->h, C_BG);
   frame(c, 0, 0, f->w, f->h, C_BORDER);
   int w = f->w - 2 * PAD;
   if (L.q[0]) { draw_icon(c, "system-search-symbolic", PAD + 2, (CLIP_HEAD - 16) / 2, 16); text_draw(c, F_NORMAL, PAD + 26, 0, CLIP_HEAD, w - 110, C_FG, L.q); }
   else text_draw(c, F_BOLD, PAD + 2, 0, CLIP_HEAD, w - 100, C_FG, "Clipboard");
   if (L.nclips) {
     int cw = text_width(c, F_NORMAL, "Clear all");
-    text_draw(c, F_NORMAL, f->w - PAD - cw - 2, 0, CLIP_HEAD, cw + 4, L.hover == -2 ? C_FG : C_ACCENT_HI, "Clear all");
+    text_draw(c, F_NORMAL, f->w - PAD - cw - 2, 0, CLIP_HEAD, cw + 4, L.hover == -2 ? C_FG : C_LINK, "Clear all");
   }
   int y = list_y(), rh = row_h();
   if (!L.nidx) {
@@ -646,7 +644,7 @@ static void clip_paint(Surf *f, Ctx *c) { /* Win+V de Windows 10: titulo, "Clear
     int i = L.idx[L.top + r], ry = y + r * rh - L.off, ch = rh - 6;
     bool sel = L.top + r == L.sel, hot = L.top + r == L.hover;
     Clip *k = &L.clips[i];
-    fill(c, PAD, ry, w, ch, hot || sel ? CARD_HOT : CARD);
+    fill(c, PAD, ry, w, ch, hot || sel ? C_HOVER : C_BTN);
     if (sel && L.kbd) { /* elegido con el teclado: marco blanco, como Windows */
       fill(c, PAD, ry, w, 2, C_WHITE); fill(c, PAD, ry + ch - 2, w, 2, C_WHITE);
       fill(c, PAD, ry, 2, ch, C_WHITE); fill(c, PAD + w - 2, ry, 2, ch, C_WHITE);
@@ -659,7 +657,7 @@ static void clip_paint(Surf *f, Ctx *c) { /* Win+V de Windows 10: titulo, "Clear
     } else text2(c, tx, ry + (ch - 40) / 2, tw, C_FG, k->text);
     /* "..." arriba a la derecha (menu) y el alfiler si esta anclado */
     bool mh = hot && L.hx >= PAD + w - 34;
-    if (mh) fill(c, PAD + w - 34, ry + 4, 30, 24, 0xff4a4a4a);
+    if (mh) fill(c, PAD + w - 34, ry + 4, 30, 24, C_BORDER);
     text_draw(c, F_BOLD, PAD + w - 28, ry + 4, 24, 24, C_FG, "···");
     if (k->pin) draw_icon(c, "pin-symbolic", PAD + w - 26, ry + ch - 24, 16);
   }
@@ -693,7 +691,7 @@ static void shutdown_paint(Ctx *c) {
   const char *const detail[] = {"Locks your session.", "Keeps your session in memory and uses less power.",
     "Saves your session to disk and turns off the PC.", "Closes your apps and signs you out.",
     "Closes all apps and restarts the PC.", "Closes all apps and turns off the PC."};
-  const uint32_t INK = C_FG, FACE = C_MENU, BLUE = S.accent; /* oscuro, con la barra de titulo de las demas ventanas */
+  const uint32_t INK = C_FG, FACE = C_BG, BLUE = S.accent; /* oscuro, con la barra de titulo de las demas ventanas */
   int id = L.idx[L.sel];
   sd_box(c, 0, 0, SD_W, SD_H, C_BORDER, FACE);
   fill(c, 1, 1, SD_W - 2, SD_TB - 1, 0xff202020);
@@ -720,13 +718,13 @@ static void shutdown_paint(Ctx *c) {
     int x = SD_W - 16 - (2 - i) * SD_BW - (1 - i) * 8;
     const char *label = i ? "Cancel" : "OK";
     bool hov = power_hover == i + 2, foc = power_focus == i + 2;
-    sd_box(c, x, SD_BY, SD_BW, SD_BH, hov || foc ? BLUE : C_BTN_LINE, hov ? 0xff454545 : 0xff333333);
-    if (foc) sd_box(c, x + 1, SD_BY + 1, SD_BW - 2, SD_BH - 2, BLUE, hov ? 0xff454545 : 0xff333333); /* el boton con el foco: borde azul doble */
+    sd_box(c, x, SD_BY, SD_BW, SD_BH, hov || foc ? BLUE : C_BTN_LINE, hov ? C_HOVER : C_BTN);
+    if (foc) sd_box(c, x + 1, SD_BY + 1, SD_BW - 2, SD_BH - 2, BLUE, hov ? C_HOVER : C_BTN); /* el boton con el foco: borde azul doble */
     text_draw(c, F_NORMAL, x + (SD_BW - text_width(c, F_NORMAL, label)) / 2, SD_BY, SD_BH, SD_BW - 4, INK, label);
   }
   if (power_list) { /* la lista abierta: la opcion elegida del color de acento */
     int y0 = SD_CY + SD_CH;
-    sd_box(c, SD_CX, y0, SD_CW, L.nidx * SD_IH + 2, 0xff8a8a8a, C_MENU);
+    sd_box(c, SD_CX, y0, SD_CW, L.nidx * SD_IH + 2, 0xff8a8a8a, C_BG);
     for (int i = 0; i < L.nidx; i++) {
       int y = y0 + 1 + i * SD_IH;
       bool on = power_hover >= 10 ? power_hover == i + 10 : i == L.sel;
@@ -779,7 +777,7 @@ static void l_paint(Surf *f, Ctx *c) {
         if (k->thumb) icon_draw(c, k->thumb, PAD + 8, ry + (rh - 40) / 2, 40);
         else draw_icon(c, "image-x-generic", PAD + 16, ry + (rh - 24) / 2, 24);
       } else app_icon(c, k->pin ? "pin" : "edit-paste", PAD + 16, ry + (rh - 24) / 2, 24);
-      if (k->pin) text_draw(c, F_BOLD, PAD + 58, ry + 4, 18, w - 68, C_ACCENT_HI, "Pinned");
+      if (k->pin) text_draw(c, F_BOLD, PAD + 58, ry + 4, 18, w - 68, C_LINK, "Pinned");
       text_draw(c, F_NORMAL, PAD + 58, k->pin ? ry + 20 : ry, k->pin ? rh - 24 : rh, w - 68, C_FG, k->text);
     } else {
       app_icon(c, PWR[i][1], PAD + 10, ry + (rh - 24) / 2, 24);
@@ -1034,7 +1032,7 @@ static int start_hit(int x, int y, int *idx) {
 static const char GRID[] = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 static void tile_paint(Ctx *c, int t, int x, int y, bool hot) {
   App *a = &L.apps[L.pins[t].app];
-  fill(c, x, y, TILE, TILE, hot ? 0xff404040 : 0xff333333); /* gris neutro; al pasar, mas claro con borde */
+  fill(c, x, y, TILE, TILE, hot ? C_HOVER : C_BTN); /* gris neutro; al pasar, mas claro con borde */
   if (hot) {
     fill(c, x, y, TILE, 1, 0xff7a7a7a); fill(c, x, y + TILE - 1, TILE, 1, 0xff7a7a7a);
     fill(c, x, y, 1, TILE, 0xff7a7a7a); fill(c, x + TILE - 1, y, 1, TILE, 0xff7a7a7a);
@@ -1275,15 +1273,15 @@ static void search_paint(Surf *f, Ctx *c) {
     text_draw(c, F_NORMAL, x + 14, 0, TABH, tw - 14, on || Q.hot == i + 1 ? C_FG : 0xffa6a6a6, tabs[i]);
     if (on) fill(c, x + 14, TABH - 5, tw - 28, 3, S.accent);
   }
-  fill(c, 0, TABH - 1, w, 1, 0xff333333);
+  fill(c, 0, TABH - 1, w, 1, C_BORDER);
   int ys[64], n = layout(ys);
   if (!Q.n) text_draw(c, F_NORMAL, 20, TABH + 8, HDR, left - 30, C_DIM, Q.pending ? "Searching…" : "No results");
   for (int k = 0; k < n; k++) {
     int i = Q.top + k, y = ys[k], rh = i ? ROW : BEST;
     Match *m = &Q.items[i];
     if (has_hdr(i)) text_draw(c, F_BOLD, 20, y - HDR + 6, HDR - 6, left - 30, C_FG, i ? sect[m->kind] : "Best match");
-    if (i == Q.sel) fill(c, 0, y, left, rh, 0xff3d3d3d);
-    else if (Q.hot == 20 + i) fill(c, 0, y, left, rh, C_HOVER);
+    if (i == Q.sel) fill(c, 0, y, left, rh, C_HOVER);
+    else if (Q.hot == 20 + i) fill(c, 0, y, left, rh, C_BTN);
     if (!i) { /* la mejor: grande, con su tipo debajo */
       app_icon(c, match_icon(m), 20, y + 16, 32);
       text_draw(c, F_NORMAL, 66, y + 10, 24, left - 80, C_FG, match_name(m));
@@ -1297,7 +1295,7 @@ static void search_paint(Surf *f, Ctx *c) {
   if (left < w && Q.n) { /* vista previa: de arriba abajo, un tono mas claro */
     Match *m = &Q.items[Q.sel];
     int x = left, pw = w - x, cx = x + pw / 2;
-    fill(c, x, TABH, pw, h - TABH - BOXH, C_BTN);
+    fill(c, x, TABH, pw, h - TABH - BOXH, 0xff333333);
     app_icon(c, match_icon(m), cx - 32, TABH + 28, 64);
     const char *name = match_name(m);
     char loc[300] = "";
@@ -1310,7 +1308,7 @@ static void search_paint(Surf *f, Ctx *c) {
     const char *sub = m->path ? loc : types[m->kind];
     text_draw(c, F_BOLD, x + MAX(16, (pw - text_width(c, F_BOLD, name)) / 2), TABH + 104, 28, pw - 32, C_FG, name);
     text_draw(c, F_NORMAL, x + MAX(16, (pw - text_width(c, F_NORMAL, sub)) / 2), TABH + 132, 24, pw - 32, 0xffa6a6a6, sub);
-    fill(c, x + 20, TABH + 172, pw - 40, 1, 0xff404040);
+    fill(c, x + 20, TABH + 172, pw - 40, 1, C_BORDER);
     const char *actions[] = {"Open", "Open file location", "Properties"};
     const char *icons[] = {"document-open", "folder", "document-properties"};
     if (m->app && !m->app->setting) {
@@ -1321,7 +1319,7 @@ static void search_paint(Surf *f, Ctx *c) {
     }
     for (int i = 0; i < action_count(m) && TABH + PREV_ACT + (i + 1) * ACT_H <= h - BOXH; i++) {
       int y = TABH + PREV_ACT + i * ACT_H;
-      if (Q.hot == 10 + i) fill(c, x, y, pw, ACT_H, C_MENU_HOT);
+      if (Q.hot == 10 + i) fill(c, x, y, pw, ACT_H, C_HOVER);
       app_icon(c, icons[i], x + 24, y + 12, 16);
       text_draw(c, F_NORMAL, x + 52, y, ACT_H, pw - 64, C_FG, actions[i]);
     }
@@ -1408,10 +1406,10 @@ static void start_paint(Surf *f, Ctx *c) {
   if (L.pop_n) {
     int w = 180, h = L.pop_n * SROW + 2;
     fill(c, L.pop_x, L.pop_y, w, h, C_BORDER);
-    fill(c, L.pop_x + 1, L.pop_y + 1, w - 2, h - 2, C_MENU);
+    fill(c, L.pop_x + 1, L.pop_y + 1, w - 2, h - 2, C_BG);
     for (int k = 0; k < L.pop_n; k++) {
       int y = L.pop_y + 1 + k * SROW;
-      if (L.hz == Z_POP && L.hi == k) fill(c, L.pop_x + 1, y, w - 2, SROW, C_MENU_HOT);
+      if (L.hz == Z_POP && L.hi == k) fill(c, L.pop_x + 1, y, w - 2, SROW, C_HOVER);
       int inset = L.pop_app < 0 ? 46 : 14;
       if (L.pop_app < 0) app_icon(c, PWR[L.pop_id[k]][1], L.pop_x + 13, y + 9, 18);
       text_draw(c, F_NORMAL, L.pop_x + inset, y, SROW, w - inset - 10, C_FG, L.pop_lbl[k]);

@@ -65,9 +65,9 @@ static uint32_t color(const char *s, const char *k, uint32_t def) {
   unsigned c;
   return v && *v == '#' && strlen(v) >= 7 && sscanf(v + 1, "%6x", &c) == 1 ? 0xff000000u | c : def;
 }
-static uint32_t lighten(uint32_t c) {
+static uint32_t lighten(uint32_t c, int part) { /* part/18 del camino hacia el blanco */
   uint32_t r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
-  r += (255 - r) / 9; g += (255 - g) / 9; b += (255 - b) / 9;
+  r += (255 - r) * part / 18; g += (255 - g) * part / 18; b += (255 - b) * part / 18;
   return 0xff000000u | r << 16 | g << 8 | b;
 }
 
@@ -83,7 +83,8 @@ void settings_load(void) {
   }
   free(p);
   S.accent = color("appearance", "accent", 0xff0078d4);
-  S.accent_hi = lighten(S.accent);
+  S.accent_hi = lighten(S.accent, 2);
+  S.link = lighten(S.accent, 8); /* texto: con el acento tal cual casi no se leia sobre el gris */
   S.font_px = num("appearance", "font_px", 13, 10, 20);
   const char *pos = get("bar", "position");
   S.bar_top = pos && !strcmp(pos, "top");
