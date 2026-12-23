@@ -70,7 +70,8 @@ static void call(GDBusConnection *c, const char *s, const char *o, const char *i
 static const GDBusInterfaceVTable VT = {call, NULL, NULL, {0}};
 static void on_bus(GDBusConnection *c, const char *name, gpointer u) {
   GDBusNodeInfo *n = g_dbus_node_info_new_for_xml(
-      "<node><interface name='io.labwsex.Thunar'><method name='Undo'><arg type='b' direction='in'/><arg type='b' direction='out'/></method></interface></node>", NULL);
+      "<node><interface name='io.labwsex.Thunar'>"
+      "<method name='Undo'><arg type='b' direction='in'/><arg type='b' direction='out'/></method></interface></node>", NULL);
   g_dbus_connection_register_object(c, "/io/labwsex/Thunar", n->interfaces[0], &VT, NULL, NULL, NULL);
   g_dbus_node_info_unref(n);
 }

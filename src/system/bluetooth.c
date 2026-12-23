@@ -141,7 +141,8 @@ static int bluez_owner(sd_bus_message *m, void *u, sd_bus_error *e) {
 }
 void bluetooth_init(void) {
   if (!G.sys) return;
-  sd_bus_add_match(G.sys, NULL, "type='signal',sender='org.bluez',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',arg0='org.bluez.Device1'",
+  sd_bus_add_match(G.sys, NULL, "type='signal',sender='org.bluez',interface='org.freedesktop.DBus.Properties',"
+      "member='PropertiesChanged',arg0='org.bluez.Device1'",
                    bt_changed, NULL);
   sd_bus_add_match(G.sys, NULL, "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.bluez'", bluez_owner, NULL);
   bt_agent();

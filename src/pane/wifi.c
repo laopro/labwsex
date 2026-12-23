@@ -36,7 +36,11 @@ static void wifi_listed(const char *out, int status, void *token) {
   free(copy);
   for (int i = 0; i < wifi_nnets; i++) /* en uso primero, luego por senal */
     for (int j = i + 1; j < wifi_nnets; j++)
-      if (wifi_nets[j].use > wifi_nets[i].use || (wifi_nets[j].use == wifi_nets[i].use && wifi_nets[j].signal > wifi_nets[i].signal)) { Net t = wifi_nets[i]; wifi_nets[i] = wifi_nets[j]; wifi_nets[j] = t; }
+      if (wifi_nets[j].use > wifi_nets[i].use || (wifi_nets[j].use == wifi_nets[i].use && wifi_nets[j].signal > wifi_nets[i].signal)) {
+        Net t = wifi_nets[i];
+        wifi_nets[i] = wifi_nets[j];
+        wifi_nets[j] = t;
+      }
   pane_rebuild();
   if (wifi_rescan) { wifi_rescan = false; wifi_scan(true); }
 }

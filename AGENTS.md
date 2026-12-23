@@ -66,7 +66,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - En reposo no se hace nada: eventos (inotify, D-Bus, Wayland), no sondeos. Un temporizador vive solo mientras se necesita.
 - Lo grande (iconos, listas, buffers, fuentes) se suelta al cerrar. Ningun proceso extra residente. Sin animaciones nuevas.
 - Medir con PSS (`/proc/PID/smaps_rollup`), nunca sumando RSS.
-- Colores solo con `C_*`. Texto de la interfaz en ingles; comentarios en espanol sin acentos, y solo para el porque.
+- Lineas de 160 letras como mucho. Colores solo con `C_*`. Texto de la interfaz en ingles; comentarios en espanol sin acentos, y solo para el porque.
 - Todo lo que venga de fuera (D-Bus, archivos, portapapeles) puede ser enorme o estar mal: acotarlo.
 - Borrar archivos del usuario es siempre ir a la Papelera. Nunca pisar uno que ya existe.
 - No se escriben los archivos de GTK de otros escritorios ni ajustes de KDE.

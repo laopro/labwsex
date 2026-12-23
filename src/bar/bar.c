@@ -52,7 +52,9 @@ void tasks_init(void) {
   wl_list_init(&wins);
   last_min = NULL;
   bt_watch();
-  if (G.sys) sd_bus_match_signal(G.sys, NULL, NMS, "/org/freedesktop/NetworkManager", "org.freedesktop.DBus.Properties", "PropertiesChanged", wifi_changed, NULL);
+  if (G.sys)
+    sd_bus_match_signal(G.sys, NULL, NMS, "/org/freedesktop/NetworkManager", "org.freedesktop.DBus.Properties", "PropertiesChanged", wifi_changed,
+        NULL);
   timer_after(2000, session_restore, NULL); /* BlueZ y NetworkManager ya respondieron */
   if (G.ftm) zwlr_foreign_toplevel_manager_v1_add_listener(G.ftm, &FTM_EV, NULL);
   layouts_load();

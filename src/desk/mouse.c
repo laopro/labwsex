@@ -120,7 +120,8 @@ static void band_update(void) {
     band.shown = true;
     surf_init(&band.s);
     band.s.paint = band_paint;
-    surf_layer(&band.s, D.out, ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT, w, h, 0, "desktop-select");
+    surf_layer(&band.s, D.out, ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT, w, h, 0,
+        "desktop-select");
     struct wl_region *none = wl_compositor_create_region(G.comp);
     wl_surface_set_input_region(band.s.s, none); /* los eventos siguen yendo al fondo */
     wl_region_destroy(none);

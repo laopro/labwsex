@@ -54,7 +54,8 @@ static int sound_nbts;
   "info=$(LC_ALL=C pactl list cards | awk -v c=\"$c\" '/^Card #/{f=0} $0==\"\\tName: \"c{f=1} f')\n" \
   "case $(printf '%s\\n' \"$info\" | sed -n 's/^\\tActive Profile: //p') in a2dp-sink*|headset-head-unit*) ;; *)\n" \
   "  p=$(printf '%s\\n' \"$info\" | awk '/^\\t\\ta2dp-sink[^:]*: / && !/available: no/{sub(/^\\t\\t/,\"\");sub(/: .*/,\"\");print;exit}')\n" \
-  "  [ -z \"$p\" ] && p=$(printf '%s\\n' \"$info\" | awk '/^\\t\\theadset-head-unit[^:]*: / && !/available: no/{sub(/^\\t\\t/,\"\");sub(/: .*/,\"\");print;exit}')\n" \
+  "  [ -z \"$p\" ] && p=$(printf '%s\\n' \"$info\" | " \
+  "awk '/^\\t\\theadset-head-unit[^:]*: / && !/available: no/{sub(/^\\t\\t/,\"\");sub(/: .*/,\"\");print;exit}')\n" \
   "  [ -n \"$p\" ] && pactl set-card-profile \"$c\" \"$p\" ;; esac\n" \
   "i=0; while :; do s=$(pactl list short sinks | awk -v a=\"bluez_output.$1\" 'index($2,a)==1{print $2;exit}')\n" \
   "  [ -n \"$s\" ] && break; i=$((i+1)); [ $i -gt 30 ] && exit 2; sleep .2; done\n" \
@@ -121,7 +122,8 @@ static void read_cards(const char *text) {
 /* la tele o monitor conectado al puerto que usa este dispositivo */
 static const char *tv_of(const Dev *d) {
   for (int i = 0; i < sound_nouts; i++)
-    if (sound_outs[i].tv[0] && sound_outs[i].active && !strcmp(sound_outs[i].port, d->port) && strstr(d->name, sound_outs[i].card + 10)) return sound_outs[i].tv;
+    if (sound_outs[i].tv[0] && sound_outs[i].active && !strcmp(sound_outs[i].port, d->port) && strstr(d->name, sound_outs[i].card + 10))
+      return sound_outs[i].tv;
   return NULL;
 }
 /* cambia el perfil de la tarjeta y deja esa salida como predeterminada */

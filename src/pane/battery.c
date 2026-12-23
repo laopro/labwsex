@@ -38,9 +38,15 @@ void battery_rows(void) {
     bool chg = st && !strcmp(st, "Charging");
     int m = battery_minutes(chg), hh = m / 60, mm = m % 60;
     if (st && !strcmp(st, "Full")) snprintf(sub, sizeof sub, "Fully charged");
-    else if (chg && m > 0) { if (hh) snprintf(sub, sizeof sub, "Charging · %d h %d min until full", hh, mm); else snprintf(sub, sizeof sub, "Charging · %d min until full", mm); }
+    else if (chg && m > 0) {
+      if (hh) snprintf(sub, sizeof sub, "Charging · %d h %d min until full", hh, mm);
+      else snprintf(sub, sizeof sub, "Charging · %d min until full", mm);
+    }
     else if (chg) snprintf(sub, sizeof sub, "Charging");
-    else if (st && !strcmp(st, "Discharging") && m > 0) { if (hh) snprintf(sub, sizeof sub, "%d h %d min remaining", hh, mm); else snprintf(sub, sizeof sub, "%d min remaining", mm); }
+    else if (st && !strcmp(st, "Discharging") && m > 0) {
+      if (hh) snprintf(sub, sizeof sub, "%d h %d min remaining", hh, mm);
+      else snprintf(sub, sizeof sub, "%d min remaining", mm);
+    }
     else snprintf(sub, sizeof sub, "%s", st && !strcmp(st, "Discharging") ? "On battery" : "Plugged in");
     Row *r = row_add(R_TITLE, 0, t, NULL);
     snprintf(r->icon, sizeof r->icon, "%s", chg ? "battery-good-charging-symbolic" : "battery-good-symbolic");

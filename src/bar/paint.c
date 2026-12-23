@@ -73,7 +73,11 @@ static int meters_mod(Ctx *c, BarData *b, int right, int kind) {
     x -= w;
     hit_add(b, x, w, kind, i);
     if (gap) continue;
-    if (i >= 3) { if (*meter_val[i]) text_draw(c, F_NORMAL, x + (S.bar_compact ? 5 : 6), 0, BAR_H, 0, i == 3 && meter_v[3] >= 86 ? C_RED : C_FG, meter_val[i]); continue; } /* rojo desde 90 °C */
+    /* rojo desde 90 °C */
+    if (i >= 3) {
+      if (*meter_val[i]) text_draw(c, F_NORMAL, x + (S.bar_compact ? 5 : 6), 0, BAR_H, 0, i == 3 && meter_v[3] >= 86 ? C_RED : C_FG, meter_val[i]);
+      continue;
+    }
     int bh = BAR_H - 10, by = 5, fh = bh * meter_v[i] / 100;
     int p = S.bar_compact ? 5 : 6;
     fill(c, x + p, by, 6, bh, 0xff3a3a3a);
@@ -153,7 +157,8 @@ void bar_paint(Surf *f, Ctx *c) {
   status_order_load();
   for (int k = NSTAT - 1; k >= 0; k--) /* de derecha a izquierda, en el orden que dejo el usuario */
     switch (status_order[k]) {
-    case K_BAT: if (have_bat && S.show_bat) r = status_mod(c, b, r, bat_icon, S.bat_pct ? bat_pct_text : NULL, bat_text, K_BAT, 0); break; /* poca carga: solo cambia el icono */
+    /* poca carga: solo cambia el icono */
+    case K_BAT: if (have_bat && S.show_bat) r = status_mod(c, b, r, bat_icon, S.bat_pct ? bat_pct_text : NULL, bat_text, K_BAT, 0); break;
     case K_LAYOUT: if (*layout_text && S.show_layout) r = text_mod(c, b, r, S.bar_compact ? 7 : 9, layout_text, K_LAYOUT, 0); break;
     case K_VOL: if (S.show_vol) r = status_mod(c, b, r, vol_icon, NULL, vol_text, K_VOL, 0); break;
     case K_BT: if (S.show_bt) r = status_mod(c, b, r, bt_icon[bt_on == 1], NULL, "BT", K_BT, 0); break;
@@ -227,7 +232,9 @@ void bar_paint(Surf *f, Ctx *c) {
     if (k < 0 || (q < nd && k == dk)) continue;
     Win *win = sl[k].w;
     int bw = win ? w : PINW, dx = -1;
-    if (k == dk) dx = CLAMP((win && task_drag.w && task_drag.moved ? task_drag.hx + task_drag.cx - task_drag.x0 : pin_drag.hx + pin_drag.cx - pin_drag.x0), lo, hi - bw);
+    if (k == dk)
+      dx = CLAMP((win && task_drag.w && task_drag.moved ? task_drag.hx + task_drag.cx - task_drag.x0 : pin_drag.hx + pin_drag.cx - pin_drag.x0), lo,
+          hi - bw);
     const void *key = win ? (const void *)win : (const void *)pins[sl[k].pin].id;
     int hx = xs[k]; /* donde responde al clic: su lugar real */
     x = anim_x(b, key, hx, dx);

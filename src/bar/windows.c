@@ -172,7 +172,8 @@ static void win_on_state(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, str
     if (!any) none_ms = now_ms();
   }
   if (w->min && !was_min && (was_active || last_lost == w)) { last_min = w; min_ms = now_ms(); }
-  else if (last_min && last_min != w && w->active && !was_active && now_ms() - min_ms > 500) last_min = NULL; /* ya tocaste otra ventana (el enfoque automatico justo al minimizar no cuenta) */
+  /* ya tocaste otra ventana (el enfoque automatico justo al minimizar no cuenta) */
+  else if (last_min && last_min != w && w->active && !was_active && now_ms() - min_ms > 500) last_min = NULL;
   else if (last_min == w && !w->min) last_min = NULL;
   if (w->active && w->app_id) { /* Win+V lo usa para pegar con el atajo correcto */
     static char *last;
@@ -241,7 +242,8 @@ static void win_on_closed(void *d, struct zwlr_foreign_toplevel_handle_v1 *h) {
   bar_dirty_all();
 }
 static void win_on_parent(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct zwlr_foreign_toplevel_handle_v1 *p) {}
-static const struct zwlr_foreign_toplevel_handle_v1_listener WIN_EV = {win_on_title, win_on_app_id, win_on_output_enter, win_on_output_leave, win_on_state, win_on_done, win_on_closed, win_on_parent};
+static const struct zwlr_foreign_toplevel_handle_v1_listener WIN_EV = {win_on_title, win_on_app_id, win_on_output_enter, win_on_output_leave,
+    win_on_state, win_on_done, win_on_closed, win_on_parent};
 static void win_on_new(void *d, struct zwlr_foreign_toplevel_manager_v1 *m, struct zwlr_foreign_toplevel_handle_v1 *h) {
   Win *w = calloc(1, sizeof *w);
   w->h = h;
@@ -275,5 +277,6 @@ void win_alttab_key(void) { /* Alt+Tab avisa al empezar (labwc no lo repite mien
   if (!marks) return;
   uint64_t now = now_ms();
   if (!a && !marks_dead_ms) { desk_restore = true; desk_restore_ms = now; } /* al elegir una, vuelven las demas */
-  else if (a && a == from_desk && now - from_desk_ms < 500 && marks_dead_ms && now - marks_dead_ms < 500) { marks_dead_ms = 0; restore_hidden(a); } /* toque tan rapido que ya eligio */
+  /* toque tan rapido que ya eligio */
+  else if (a && a == from_desk && now - from_desk_ms < 500 && marks_dead_ms && now - marks_dead_ms < 500) { marks_dead_ms = 0; restore_hidden(a); }
 }

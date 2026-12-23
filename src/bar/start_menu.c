@@ -47,7 +47,10 @@ void start_context_action(int id, void *u) {
   case X_DND: notif_dnd_toggle(); break;
   case X_CLEAR: notif_clear_all(); break;
   default:
-    if (id >= X_HIDEM0 && id < X_HIDEM0 + 5) { static const char *const k[] = {"meter_ram", "meter_cpu", "meter_net", "meter_temp", "meter_freq"}; settings_set("bar", k[id - X_HIDEM0], "false"); }
+    if (id >= X_HIDEM0 && id < X_HIDEM0 + 5) {
+      static const char *const k[] = {"meter_ram", "meter_cpu", "meter_net", "meter_temp", "meter_freq"};
+      settings_set("bar", k[id - X_HIDEM0], "false");
+    }
   }
 }
 void start_context_menu(Surf *bar, int x, int w) { /* como Win+X en Windows, con lo que hay aqui */

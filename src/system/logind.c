@@ -20,7 +20,8 @@ long backlight_get(char *dev, size_t n, long *max) {
   return cur;
 }
 void backlight_set(const char *dev, long v) {
-  sd_bus_call_method_async(G.sys, NULL, LOGIND "/session/auto", "org.freedesktop.login1.Session", "SetBrightness", NULL, NULL, "ssu", "backlight", dev, (uint32_t)v);
+  sd_bus_call_method_async(G.sys, NULL, LOGIND "/session/auto", "org.freedesktop.login1.Session", "SetBrightness", NULL, NULL, "ssu", "backlight",
+      dev, (uint32_t)v);
 }
 int logind_call(const char *method, sd_bus_message **r) {
   return G.sys ? sd_bus_call_method(G.sys, LOGIND, "org.freedesktop.login1.Manager", method, NULL, r, "") : -1;

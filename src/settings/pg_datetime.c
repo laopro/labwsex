@@ -15,7 +15,8 @@ void pg_datetime(GtkWidget *b) {
   ui_text_row(b, t);
   g_free(t); g_date_time_unref(now);
   char *ntp = g_strstrip(sh_out("timedatectl show -p NTP --value"));
-  ui_cmd_switch(b, "Set time automatically", "Uses an internet time server", !strcmp(ntp, "yes"), "timedatectl set-ntp true", "timedatectl set-ntp false", TRUE);
+  ui_cmd_switch(b, "Set time automatically", "Uses an internet time server", !strcmp(ntp, "yes"), "timedatectl set-ntp true",
+      "timedatectl set-ntp false", TRUE);
   g_free(ntp);
   char *cur = g_strstrip(sh_out("timedatectl show -p Timezone --value")), *all = sh_out("timedatectl list-timezones");
   GtkWidget *c = gtk_combo_box_text_new();

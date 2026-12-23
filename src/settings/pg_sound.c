@@ -6,7 +6,8 @@ static JsonArray *pa_list(const char *what, JsonParser **keep) {
   g_free(c);
   JsonParser *p = json_parser_new();
   JsonArray *a = NULL;
-  if (*out && json_parser_load_from_data(p, out, -1, NULL) && json_parser_get_root(p) && JSON_NODE_HOLDS_ARRAY(json_parser_get_root(p))) a = json_node_get_array(json_parser_get_root(p));
+  if (*out && json_parser_load_from_data(p, out, -1, NULL) && json_parser_get_root(p) && JSON_NODE_HOLDS_ARRAY(json_parser_get_root(p)))
+    a = json_node_get_array(json_parser_get_root(p));
   g_free(out);
   *keep = p;
   return a;

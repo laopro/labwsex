@@ -21,7 +21,9 @@ void power_do(const char *what) {
     if (can_sth) m = "SuspendThenHibernate";
   }
   if (!strcmp(m, "Hibernate") && !can_hibernate()) m = "Suspend";
-  if (G.sys) sd_bus_call_method_async(G.sys, NULL, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", m, NULL, NULL, "b", 0);
+  if (G.sys)
+    sd_bus_call_method_async(G.sys, NULL, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", m, NULL, NULL, "b",
+        0);
 }
 
 /* el boton de encendido no apaga de golpe: abre el menu de Alt+F4 (rc.xml: XF86PowerOff), o el de la pantalla de bloqueo */

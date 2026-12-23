@@ -36,6 +36,7 @@ void monitor_lines(const char *file, const char *head, gboolean (*stale)(const c
 static gboolean same_monitor(const char *line, const char *tag) { return strstr(line, tag) != NULL; }
 void monitor_save(Mon *m) {
   char *tag = g_strdup_printf("--output %s ", m->name), *c = monitor_cmd(m, m->mode, m->scale);
-  monitor_lines("monitors", "#!/bin/sh\n# Pantallas de esta compu (Settings > Display). La barra aplica cada linea al conectarse esa pantalla.\n", same_monitor, tag, c);
+  monitor_lines("monitors", "#!/bin/sh\n# Pantallas de esta compu (Settings > Display). La barra aplica cada linea al conectarse esa pantalla.\n",
+      same_monitor, tag, c);
   g_free(c); g_free(tag);
 }

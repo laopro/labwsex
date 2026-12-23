@@ -33,7 +33,10 @@ static void global(void *d, struct wl_registry *r, uint32_t name, const char *if
   if (IS(wl_compositor)) G.comp = BIND(wl_compositor, 4);
   else if (IS(wl_shm)) { G.shm = BIND(wl_shm, 1); wl_shm_add_listener(G.shm, &SHM_EV, NULL); }
   else if (IS(zwlr_layer_shell_v1)) G.layer = BIND(zwlr_layer_shell_v1, 4);
-  else if (IS(xdg_wm_base)) { G.wm = BIND(xdg_wm_base, 3); /* 3: un popup puede cambiar de tamano (reposition) */ xdg_wm_base_add_listener(G.wm, &WM_EV, NULL); }
+  else if (IS(xdg_wm_base)) {
+    G.wm = BIND(xdg_wm_base, 3); /* 3: un popup puede cambiar de tamano (reposition) */
+    xdg_wm_base_add_listener(G.wm, &WM_EV, NULL);
+  }
   else if (IS(wp_viewporter)) G.vp = BIND(wp_viewporter, 1);
   else if (IS(zwlr_foreign_toplevel_manager_v1)) G.ftm = BIND(zwlr_foreign_toplevel_manager_v1, 3);
   else if (!strcmp(iface, "zwlr_output_power_manager_v1")) G.opm_name = name;

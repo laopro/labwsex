@@ -88,7 +88,8 @@ static int mounted_cb(sd_bus_message *m, void *u, sd_bus_error *e) {
     }
     if (!strstr(msg, "Not authorized") && !strstr(msg, "already mounted"))
       notify_local("drive-removable-media", c->name,
-                   strstr(msg, "dirty") || strstr(msg, "hibernat") ? "Windows did not shut down fully. Turn off Fast Startup in Windows to open it here." : msg);
+                   strstr(msg, "dirty") || strstr(msg, "hibernat")
+                       ? "Windows did not shut down fully. Turn off Fast Startup in Windows to open it here." : msg);
   }
   free(c->obj); free(c->name); free(c->type); free(c);
   return 0;

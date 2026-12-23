@@ -74,6 +74,7 @@ void pg_startup(GtkWidget *b) {
   gtk_box_pack_start(GTK_BOX(b), line, FALSE, FALSE, 0);
   ui_section(b, "Administrator prompts");
   if (auth_agent())
-    ui_switch(b, "Graphical authentication", "Start a polkit agent at sign-in. Leave off if another agent already runs.", "startup", "authentication", FALSE, FALSE);
+    ui_switch(b, "Graphical authentication", "Start a polkit agent at sign-in. Leave off if another agent already runs.", "startup", "authentication",
+        FALSE, FALSE);
   else ui_text_row(b, "Install a polkit agent such as lxqt-policykit to enable graphical prompts.");
 }

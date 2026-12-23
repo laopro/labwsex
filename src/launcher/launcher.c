@@ -28,7 +28,9 @@ int start_rows(void) { /* 14 renglones: lo mismo que mide la busqueda */
 }
 static int tiles_w(void) { return L.npins ? 2 * PAD + TCOLS * TILE + (TCOLS - 1) * TGAP : 0; }
 int launcher_width(void) { return L.mode == L_SHUTDOWN ? 440 : L.mode == L_APPS ? S.menu_width + tiles_w() : L.mode == L_CLIP ? W_CLIP : W_POWER; }
-int launcher_height(void) { return L.mode == L_SHUTDOWN ? 304 : L.mode == L_APPS ? 2 * PAD + start_rows() * SROW : list_y() + rows_visible() * launcher_row_h() + PAD; }
+int launcher_height(void) {
+  return L.mode == L_SHUTDOWN ? 304 : L.mode == L_APPS ? 2 * PAD + start_rows() * SROW : list_y() + rows_visible() * launcher_row_h() + PAD;
+}
 
 /* ================= menu de energia ================= */
 const char *const power_items[][3] = {

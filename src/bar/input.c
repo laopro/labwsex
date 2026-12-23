@@ -161,11 +161,26 @@ void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
     else if (left) { pin_drag.p = h->idx; pin_drag.x0 = pin_drag.cx = x; pin_drag.hx = h->x; pin_drag.moved = false; } /* abre al soltar si no se arrastro */
     else pin_launch(h->idx);
     break;
-  case K_TRAY: tray_drag.idx = h->idx; tray_drag.hx = h->x; tray_drag.button = button; tray_drag.x0 = x; tray_drag.y0 = G.py; tray_drag.moved = false; break; /* se usa al soltar: arrastrar arriba lo manda a la cajita */
+  /* se usa al soltar: arrastrar arriba lo manda a la cajita */
+  case K_TRAY:
+    tray_drag.idx = h->idx;
+    tray_drag.hx = h->x;
+    tray_drag.button = button;
+    tray_drag.x0 = x;
+    tray_drag.y0 = G.py;
+    tray_drag.moved = false;
+    break;
   case K_TRAYBOX: if (left) tray_box(f, h->x, h->w); break;
   case K_DRIVES: mount_menu(f, h->x, h->w); break;
   case K_NET: case K_BT: case K_VOL: case K_LAYOUT: case K_BAT: case K_SYS: case K_TEMP: case K_FREQ: /* al soltar: abre su panel, o se acomodo arrastrando */
-    if (left) { status_drag.kind = h->kind; status_drag.x0 = x; status_drag.hx = h->x; status_drag.hw = h->w; status_drag.moved = false; status_drag.last = K_NONE; }
+    if (left) {
+      status_drag.kind = h->kind;
+      status_drag.x0 = x;
+      status_drag.hx = h->x;
+      status_drag.hw = h->w;
+      status_drag.moved = false;
+      status_drag.last = K_NONE;
+    }
     else if (button == BTN_RIGHT) status_menu(f, is_meter(h->kind) ? K_METER : h->kind, h->idx, h->x, h->w);
     break;
   case K_POWER: if (left) launcher_toggle(L_POWER, false); break;
@@ -181,7 +196,8 @@ void bar_release(Surf *f, int x, int y, uint32_t button) {
     status_drag.kind = K_NONE;
     if (button != BTN_LEFT) return;
     if (status_drag.moved) { drag_icon(NULL, NULL); bar_dirty_all(); }
-    if (status_drag.moved && k != K_LAYOUT && !is_meter(k) && (S.bar_top ? y > BAR_H : y < 0)) { bar_stat_set(k, false); return; } /* soltado arriba: a la cajita ^ */
+    /* soltado arriba: a la cajita ^ */
+    if (status_drag.moved && k != K_LAYOUT && !is_meter(k) && (S.bar_top ? y > BAR_H : y < 0)) { bar_stat_set(k, false); return; }
     if (status_drag.moved) { status_order_save(); return; }
     if (k == K_LAYOUT) layout_menu(f, status_drag.hx, status_drag.hw);
     else if (is_meter(k)) spawn_sh(TERM_SH "btop");
@@ -216,7 +232,13 @@ void bar_release(Surf *f, int x, int y, uint32_t button) {
   if (moved) { if (pin_of(w->desk) >= 0) pins_save(); bar_dirty_all(); return; }
   if (S.task_group && group_count(w) > 1) { /* como Windows: el clic muestra las miniaturas del grupo */
     group_hover_cancel();
-    if (!preview_is_open() || group_hover.w != w) { group_hover.w = w; group_hover.bar = f; group_hover.x = task_drag.hx; group_hover.wd = task_drag.hw; group_hover_open(); }
+    if (!preview_is_open() || group_hover.w != w) {
+      group_hover.w = w;
+      group_hover.bar = f;
+      group_hover.x = task_drag.hx;
+      group_hover.wd = task_drag.hw;
+      group_hover_open();
+    }
     return;
   }
   group_hover_cancel(); preview_close(); /* la imagen ya no vale */

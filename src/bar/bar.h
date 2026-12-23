@@ -1,7 +1,9 @@
 #pragma once
 #include "shell.h"
 
-enum { K_NONE, K_START, K_TASK, K_PIN, K_METER, K_TRAY, K_DRIVES, K_NET, K_BT, K_VOL, K_LAYOUT, K_BAT, K_CLOCK, K_POWER, K_NOTIF, K_DESK, K_TRAYBOX, K_SYS, K_TEMP, K_FREQ, K_NKIND }; /* K_SYS: RAM, CPU y red juntas */
+/* K_SYS: RAM, CPU y red juntas */
+enum { K_NONE, K_START, K_TASK, K_PIN, K_METER, K_TRAY, K_DRIVES, K_NET, K_BT, K_VOL, K_LAYOUT, K_BAT, K_CLOCK, K_POWER, K_NOTIF, K_DESK, K_TRAYBOX,
+    K_SYS, K_TEMP, K_FREQ, K_NKIND };
 typedef struct { int x, w, kind, idx; } Hit;
 typedef struct { Hit hit[96]; int n, hk, hi; } BarData;
 /* ---------- ventanas ---------- */

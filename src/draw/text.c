@@ -35,14 +35,18 @@ static int glyphs(pixman_image_t *img, struct fcft_font *f, int x, int base, con
     if (!g) continue;
     long kx = 0;
     if (prev && fcft_kerning(f, prev, cp, &kx, NULL)) x += kx;
-    if (img) pixman_image_composite32(PIXMAN_OP_OVER, g->is_color_glyph ? g->pix : src, g->is_color_glyph ? NULL : g->pix, img, 0, 0, 0, 0, x + g->x, base - g->y, g->width, g->height);
+    if (img)
+      pixman_image_composite32(PIXMAN_OP_OVER, g->is_color_glyph ? g->pix : src, g->is_color_glyph ? NULL : g->pix, img, 0, 0, 0, 0, x + g->x,
+          base - g->y, g->width, g->height);
     x += g->advance.x;
     prev = cp;
   }
   return x;
 }
 int width_px(struct fcft_font *f, const char *s, const char *end) { return glyphs(NULL, f, 0, 0, s, end, NULL); }
-void font_glyphs(pixman_image_t *img, struct fcft_font *f, int x, int base, const char *s, const char *end, pixman_image_t *src) { glyphs(img, f, x, base, s, end, src); }
+void font_glyphs(pixman_image_t *img, struct fcft_font *f, int x, int base, const char *s, const char *end, pixman_image_t *src) {
+  glyphs(img, f, x, base, s, end, src);
+}
 int text_width(Ctx *c, FontKind k, const char *s) {
   fonts_need(s);
   struct fcft_font *f = font(k, c->s);

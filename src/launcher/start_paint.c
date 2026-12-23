@@ -58,7 +58,8 @@ void start_paint(Surf *f, Ctx *c) {
     pixman_region32_fini(&clip);
     if (!L.nent) text_draw(c, F_NORMAL, lx + 14, y, SROW, lw - 28, C_DIM, "No matches");
     if (L.nent > start_list_rows()) {
-      int lh = start_list_rows() * SROW, th = MAX(16, lh * start_list_rows() / L.nent), ty = y + (lh - th) * (L.top * SROW + L.off) / MAX(1, (L.nent - start_list_rows()) * SROW);
+      int lh = start_list_rows() * SROW, th = MAX(16, lh * start_list_rows() / L.nent),
+          ty = y + (lh - th) * (L.top * SROW + L.off) / MAX(1, (L.nent - start_list_rows()) * SROW);
       fill_round(c, lx + lw - 5, ty, 3, th, 1, C_BTN_LINE);
     }
   }

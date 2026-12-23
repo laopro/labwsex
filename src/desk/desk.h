@@ -10,7 +10,9 @@ typedef struct Item {
   Surf surf;  /* primero: los eventos llegan con el Surf */
   char *file; /* nombre dentro de la carpeta; NULL = Papelera */
   char *label, *icon, *icon2, *exec, *url;
-  bool dir, app, term, sel, hover, keep, was, thumb; /* thumb: imagen/video/PDF, se intenta su miniatura */ /* was: seleccionado antes de encerrar con el raton */
+  /* thumb: imagen/video/PDF, se intenta su miniatura */
+  /* was: seleccionado antes de encerrar con el raton */
+  bool dir, app, term, sel, hover, keep, was, thumb;
   pixman_image_t *thumbnail;
   struct timespec thumb_ctime;
   ino_t thumb_ino;

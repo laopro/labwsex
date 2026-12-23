@@ -60,7 +60,10 @@ bool desk_key(uint32_t sym, const char *u) {
   else if (sym == XKB_KEY_Escape) select_only(NULL);
   else if (kb_ctrl() && (sym == XKB_KEY_c || sym == XKB_KEY_C || sym == XKB_KEY_x || sym == XKB_KEY_X)) copy_selected(sym == XKB_KEY_x || sym == XKB_KEY_X);
   else if (kb_ctrl() && (sym == XKB_KEY_v || sym == XKB_KEY_V)) clip_paste_files(D.dir);
-  else if (kb_ctrl() && (sym == XKB_KEY_a || sym == XKB_KEY_A)) for (int i = 0; i < D.n; i++) { D.it[i]->sel = true; if (D.it[i]->surf.s) surf_dirty(&D.it[i]->surf); }
+  else if (kb_ctrl() && (sym == XKB_KEY_a || sym == XKB_KEY_A)) for (int i = 0; i < D.n; i++) {
+    D.it[i]->sel = true;
+    if (D.it[i]->surf.s) surf_dirty(&D.it[i]->surf);
+  }
   else if (sym == XKB_KEY_Left) move_sel(-1, 0);
   else if (sym == XKB_KEY_Right) move_sel(1, 0);
   else if (sym == XKB_KEY_Up) move_sel(0, -1);

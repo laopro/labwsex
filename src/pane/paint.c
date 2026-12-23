@@ -155,7 +155,11 @@ void pane_paint(Surf *f, Ctx *c) {
       fill_round(c, PAD + 1, y + 7, ew - 2, h - 14, 0, C_BTN);
       char shown[160];
       if (P.show_pw) snprintf(shown, sizeof shown, "%s", P.pw);
-      else { size_t n = 0; for (const char *s = P.pw; *s && n + 4 < sizeof shown; s++) if ((*s & 0xc0) != 0x80) { memcpy(shown + n, "\xe2\x80\xa2", 3); n += 3; } shown[n] = 0; }
+      else {
+        size_t n = 0;
+        for (const char *s = P.pw; *s && n + 4 < sizeof shown; s++) if ((*s & 0xc0) != 0x80) { memcpy(shown + n, "\xe2\x80\xa2", 3); n += 3; }
+        shown[n] = 0;
+      }
       int tx = PAD + 10, tw = text_draw(c, F_NORMAL, tx, y + 6, h - 12, ew - 24, *P.pw ? C_FG : C_DIM, *P.pw ? shown : "Password");
       if (*P.pw) fill(c, MIN(tx + tw + 1, PAD + ew - 8), y + 14, 1, h - 28, C_FG);
       else fill(c, tx, y + 14, 1, h - 28, C_FG);

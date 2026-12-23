@@ -20,7 +20,8 @@ static void wifi_connect(GtkButton *btn, gpointer box) {
   if (known) cmd = g_strdup_printf("nmcli connection up id %s", q);
   else if (!sec) cmd = g_strdup_printf("nmcli device wifi connect %s", q);
   else {
-    GtkWidget *d = gtk_dialog_new_with_buttons("Connect", GTK_WINDOW(main_win), GTK_DIALOG_MODAL, "Cancel", GTK_RESPONSE_CANCEL, "Connect", GTK_RESPONSE_OK, NULL);
+    GtkWidget *d = gtk_dialog_new_with_buttons("Connect", GTK_WINDOW(main_win), GTK_DIALOG_MODAL, "Cancel", GTK_RESPONSE_CANCEL, "Connect",
+        GTK_RESPONSE_OK, NULL);
     GtkWidget *ca = gtk_dialog_get_content_area(GTK_DIALOG(d)), *e = gtk_entry_new();
     char *t = g_strdup_printf("Enter the network security key for \"%s\"", ssid);
     GtkWidget *l = gtk_label_new(t);
@@ -79,7 +80,11 @@ void pg_network(GtkWidget *b) {
   char *saved = sh_out("nmcli -t -f NAME,TYPE connection show");
   GString *known = g_string_new("\n");
   ln = g_strsplit(saved, "\n", -1);
-  for (char **l = ln; *l; l++) { char **f = nm_fields(*l); if (f[0] && f[1] && strstr(f[1], "wireless")) g_string_append_printf(known, "%s\n", f[0]); g_strfreev(f); }
+  for (char **l = ln; *l; l++) {
+    char **f = nm_fields(*l);
+    if (f[0] && f[1] && strstr(f[1], "wireless")) g_string_append_printf(known, "%s\n", f[0]);
+    g_strfreev(f);
+  }
   g_strfreev(ln); g_free(saved);
   ui_row(b, "Available networks", NULL, ui_cmd_button("Refresh", "nmcli device wifi rescan; sleep 3", "Searching…", b));
   char *list = sh_out("nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list --rescan no");

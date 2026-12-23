@@ -70,7 +70,13 @@ static void cache_put(It *t) {
   int k = 0;
   while (k < ncache && cache[k].key != t->key) k++;
   if (k == ncache) {
-    if (ncache == NCACHE) { free(cache[0].title); pixman_image_unref(cache[0].th); memmove(cache, cache + 1, (NCACHE - 1) * sizeof *cache); ncache--; k = ncache; }
+    if (ncache == NCACHE) {
+      free(cache[0].title);
+      pixman_image_unref(cache[0].th);
+      memmove(cache, cache + 1, (NCACHE - 1) * sizeof *cache);
+      ncache--;
+      k = ncache;
+    }
     ncache++;
   } else { free(cache[k].title); pixman_image_unref(cache[k].th); }
   cache[k].key = t->key; cache[k].title = t->title ? strdup(t->title) : NULL; cache[k].th = pixman_image_ref(t->th);
@@ -259,7 +265,11 @@ static void fr_time(void *d, struct ext_image_copy_capture_frame_v1 *f, uint32_t
 static void fr_ready(void *d, struct ext_image_copy_capture_frame_v1 *f) {
   Cap *c = d;
   if (c->gen == P.gen && P.open)
-    for (int i = 0; i < P.n; i++) if (P.it[i].slot == c->slot) { thumb_from(&P.it[i], c->data, c->w, c->h, c->w, c->fmt == WL_SHM_FORMAT_XBGR8888 || c->fmt == WL_SHM_FORMAT_ABGR8888); break; } /* la X pudo quitar otras antes */
+    /* la X pudo quitar otras antes */
+    for (int i = 0; i < P.n; i++) if (P.it[i].slot == c->slot) {
+      thumb_from(&P.it[i], c->data, c->w, c->h, c->w, c->fmt == WL_SHM_FORMAT_XBGR8888 || c->fmt == WL_SHM_FORMAT_ABGR8888);
+      break;
+    }
   cap_free(c);
 }
 static void fr_failed(void *d, struct ext_image_copy_capture_frame_v1 *f, uint32_t why) { cap_free(d); }
@@ -268,7 +278,10 @@ static void se_size(void *d, struct ext_image_copy_capture_session_v1 *s, uint32
 static void se_shm(void *d, struct ext_image_copy_capture_session_v1 *s, uint32_t f) {
   Cap *c = d;
   /* con GPU labwc suele dar solo XBGR (rojo y azul al reves): se acepta y se acomoda al achicar */
-  if (!c->fmt_ok && (f == WL_SHM_FORMAT_XRGB8888 || f == WL_SHM_FORMAT_ARGB8888 || f == WL_SHM_FORMAT_XBGR8888 || f == WL_SHM_FORMAT_ABGR8888)) { c->fmt = f; c->fmt_ok = true; }
+  if (!c->fmt_ok && (f == WL_SHM_FORMAT_XRGB8888 || f == WL_SHM_FORMAT_ARGB8888 || f == WL_SHM_FORMAT_XBGR8888 || f == WL_SHM_FORMAT_ABGR8888)) {
+    c->fmt = f;
+    c->fmt_ok = true;
+  }
 }
 static void se_dmadev(void *d, struct ext_image_copy_capture_session_v1 *s, struct wl_array *a) {}
 static void se_dmafmt(void *d, struct ext_image_copy_capture_session_v1 *s, uint32_t f, struct wl_array *m) {}
@@ -342,7 +355,8 @@ void preview_open(Surf *bar, int ax, int aw, const PvItem *items, int n, void (*
   cell(0, &cx, &tw, &th);
   for (int i = 0; i < n; i++) {
     pixman_image_t *c = cache_get(&P.it[i]);
-    if (c && (pixman_image_get_width(c) > (P.cw - 2 * PAD) * sc0 || pixman_image_get_height(c) > th * sc0)) { pixman_image_unref(c); c = NULL; } /* otro tamano */
+    /* otro tamano */
+    if (c && (pixman_image_get_width(c) > (P.cw - 2 * PAD) * sc0 || pixman_image_get_height(c) > th * sc0)) { pixman_image_unref(c); c = NULL; }
     if (c) P.it[i].th = c; else need++;
   }
   if (need && G.extl_name && G.tcap_name && G.ccap_name) {

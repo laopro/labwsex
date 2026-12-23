@@ -123,7 +123,8 @@ int take_name(sd_event_source *src, uint64_t t, void *u) {
     snprintf(p, sizeof p, "/proc/%u/comm", pid);
     FILE *f = fopen(p, "re");
     if (f) { if (fgets(comm, sizeof comm, f)) comm[strcspn(comm, "\n")] = 0; fclose(f); }
-    if (!strcmp(comm, "mako") || strstr(comm, "plasma") || strstr(comm, "notif") || !strcmp(comm, "dunst") || !strcmp(comm, "swaync") || !strcmp(comm, "fnott")) kill(pid, SIGTERM);
+    if (!strcmp(comm, "mako") || strstr(comm, "plasma") || strstr(comm, "notif") || !strcmp(comm, "dunst") || !strcmp(comm, "swaync") ||
+        !strcmp(comm, "fnott")) kill(pid, SIGTERM);
   }
   timer_after(400, take_name, NULL);
   return 0;

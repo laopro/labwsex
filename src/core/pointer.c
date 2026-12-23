@@ -27,13 +27,16 @@ void surf_cursor(Surf *f, int shape) {
 void pointer_surface(struct wl_surface *s, int hx, int hy) {
   if (!G.pointer) return;
   if (s) wl_pointer_set_cursor(G.pointer, enter_serial, s, hx, hy);
-  else if (G.cursor_dev) wp_cursor_shape_device_v1_set_shape(G.cursor_dev, enter_serial, G.focus && G.focus->cursor ? G.focus->cursor : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
+  else if (G.cursor_dev)
+    wp_cursor_shape_device_v1_set_shape(G.cursor_dev, enter_serial,
+        G.focus && G.focus->cursor ? G.focus->cursor : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
 }
 static void p_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y) {
   enter_serial = serial;
   G.focus = s ? wl_surface_get_user_data(s) : NULL;
   G.px = wl_fixed_to_int(x); G.py = wl_fixed_to_int(y);
-  if (G.cursor_dev) wp_cursor_shape_device_v1_set_shape(G.cursor_dev, serial, G.focus && G.focus->cursor ? G.focus->cursor : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
+  if (G.cursor_dev)
+    wp_cursor_shape_device_v1_set_shape(G.cursor_dev, serial, G.focus && G.focus->cursor ? G.focus->cursor : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
   if (G.focus && G.focus->motion) G.focus->motion(G.focus, G.px, G.py);
 }
 static void p_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s) {
@@ -78,7 +81,10 @@ static void p_source(void *d, struct wl_pointer *p, uint32_t s) { axis_wheel = s
 static void p_stop(void *d, struct wl_pointer *p, uint32_t t, uint32_t a) {
   dir_acc = 0;
   kt = 0;
-  if (a == WL_POINTER_AXIS_VERTICAL_SCROLL && !axis_wheel && G.focus && G.focus->scroll_px && fabs(kv) > 0.3) { kin_stop(); kin = timer_after(16, kin_tick, NULL); }
+  if (a == WL_POINTER_AXIS_VERTICAL_SCROLL && !axis_wheel && G.focus && G.focus->scroll_px && fabs(kv) > 0.3) {
+    kin_stop();
+    kin = timer_after(16, kin_tick, NULL);
+  }
 }
 static void p_discrete(void *d, struct wl_pointer *p, uint32_t a, int32_t v) {}
 static const struct wl_pointer_listener P_EV = {p_enter, p_leave, p_motion, p_button, p_axis, p_frame, p_source, p_stop, p_discrete};

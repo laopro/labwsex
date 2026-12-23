@@ -30,7 +30,8 @@ static void known_add(FcFontSet *all, int i) {
   w = FcCharSetCopy(cs);
   bool col = is_color(all->fonts[i]); /* la de color solo cede letras a otra de color que vaya antes */
   for (int j = 0; j < all->nfont && w; j++) /* fcft prefiere la fuente a color para los emoji, aunque vaya despues */
-    if (j != i && (is_color(all->fonts[j]) ? j < i || !col : j < i && !col) && FcPatternGetCharSet(all->fonts[j], FC_CHARSET, 0, &cs) == FcResultMatch && FcCharSetIntersectCount(w, cs)) {
+    if (j != i && (is_color(all->fonts[j]) ? j < i || !col : j < i && !col) &&
+        FcPatternGetCharSet(all->fonts[j], FC_CHARSET, 0, &cs) == FcResultMatch && FcCharSetIntersectCount(w, cs)) {
       t = FcCharSetSubtract(w, cs);
       FcCharSetDestroy(w);
       w = t;
@@ -86,8 +87,10 @@ static char *fonts_file(void) {
   return cache_file("fonts");
 }
 static void fonts_key(char *out, size_t n) {
-  static const char *const sys[] = {"/etc/fonts", "/etc/fonts/conf.d", "/etc/fonts/fonts.conf", "/etc/fonts/local.conf", "/var/cache/fontconfig", "/usr/share/fonts", "/usr/local/share/fonts"};
-  static const char *const own[] = {".config/fontconfig", ".config/fontconfig/fonts.conf", ".config/fontconfig/conf.d", ".fonts", ".fonts.conf", ".local/share/fonts", ".cache/fontconfig"};
+  static const char *const sys[] = {"/etc/fonts", "/etc/fonts/conf.d", "/etc/fonts/fonts.conf", "/etc/fonts/local.conf", "/var/cache/fontconfig",
+      "/usr/share/fonts", "/usr/local/share/fonts"};
+  static const char *const own[] = {".config/fontconfig", ".config/fontconfig/fonts.conf", ".config/fontconfig/conf.d", ".fonts", ".fonts.conf",
+      ".local/share/fonts", ".cache/fontconfig"};
   size_t k = snprintf(out, n, "2 %d", FcGetVersion());
   for (int i = 0; i < 14; i++) {
     struct stat st;
@@ -155,7 +158,8 @@ static void fonts_load(const char *s) { /* busca en el sistema las letras de s q
     face_add(all->fonts[0], 0);
     FcPattern *lq = font_query(full, "Noto Sans:weight=light"), *l = FcFontMatch(full, lq, &r); /* reloj del bloqueo */
     FcChar8 *a, *b;
-    if (l && FcPatternGetString(l, FC_FILE, 0, &a) == FcResultMatch && FcPatternGetString(all->fonts[0], FC_FILE, 0, &b) == FcResultMatch && strcmp((char *)a, (char *)b)) {
+    if (l && FcPatternGetString(l, FC_FILE, 0, &a) == FcResultMatch && FcPatternGetString(all->fonts[0], FC_FILE, 0, &b) == FcResultMatch &&
+        strcmp((char *)a, (char *)b)) {
       FcFontSet *sys = FcConfigGetFonts(full, FcSetSystem);
       for (int i = 0; sys && i < sys->nfont; i++) /* el patron original: el de FcFontMatch ya viene mezclado con la busqueda */
         if (FcPatternGetString(sys->fonts[i], FC_FILE, 0, &b) == FcResultMatch && !strcmp((char *)a, (char *)b)) { face_add(sys->fonts[i], 1); break; }

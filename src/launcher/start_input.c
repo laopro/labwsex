@@ -51,7 +51,13 @@ void start_press(int x, int y, uint32_t button) {
   case Z_RAIL: if (!right) rail_act(i); break;
   case Z_GRID: {
     for (int e = 0; e < L.nent; e++)
-      if (L.ent[e].app < 0 && L.ent[e].letter == letter_grid[i]) { L.grid = false; L.top = CLAMP(e, 0, MAX(0, L.nent - start_list_rows())); L.off = 0; surf_dirty(&L.surf); return; }
+      if (L.ent[e].app < 0 && L.ent[e].letter == letter_grid[i]) {
+        L.grid = false;
+        L.top = CLAMP(e, 0, MAX(0, L.nent - start_list_rows()));
+        L.off = 0;
+        surf_dirty(&L.surf);
+        return;
+      }
     break;
   }
   case Z_LIST:
@@ -135,7 +141,10 @@ bool start_key(uint32_t sym, const char *utf8) {
     }
   if (L.pop_n) {
     if (sym == XKB_KEY_Escape) L.pop_n = 0;
-    else if (sym == XKB_KEY_Up || sym == XKB_KEY_Down) { L.hz = Z_POP; L.hi = CLAMP((L.hz == Z_POP ? L.hi : -1) + (sym == XKB_KEY_Down ? 1 : -1), 0, L.pop_n - 1); }
+    else if (sym == XKB_KEY_Up || sym == XKB_KEY_Down) {
+      L.hz = Z_POP;
+      L.hi = CLAMP((L.hz == Z_POP ? L.hi : -1) + (sym == XKB_KEY_Down ? 1 : -1), 0, L.pop_n - 1);
+    }
     else if ((sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) && L.hz == Z_POP && L.hi >= 0) { pop_act(L.hi); return true; }
     surf_dirty(&L.surf);
     return true;

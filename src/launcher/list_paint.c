@@ -79,7 +79,8 @@ static void clip_paint(Surf *f, Ctx *c) { /* Win+V de Windows 10: titulo, "Clear
   pixman_image_set_clip_region32(c->img, NULL);
   pixman_region32_fini(&clip);
   if (L.nidx > rows_visible()) {
-    int lh = rows_visible() * rh, th = MAX(16, lh * rows_visible() / L.nidx), ty = y + (lh - th) * (L.top * rh + L.off) / MAX(1, (L.nidx - rows_visible()) * rh);
+    int lh = rows_visible() * rh, th = MAX(16, lh * rows_visible() / L.nidx),
+        ty = y + (lh - th) * (L.top * rh + L.off) / MAX(1, (L.nidx - rows_visible()) * rh);
     fill_round(c, f->w - PAD + 3, ty, 3, th, 1, C_BTN_LINE);
   }
 }

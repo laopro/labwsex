@@ -96,7 +96,10 @@ static void lang_fill(void) {
     for (guint j = 0; j < xkb_l->len; j++) { Xkb *x = xkb_l->pdata[j]; gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lc), x->id, x->name); }
     combo_show(lc, lay);
     gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(vc), "", "Standard");
-    for (guint j = 0; j < xkb_v->len; j++) { Xkb *x = xkb_v->pdata[j]; if (!strcmp(x->layout, lay)) gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(vc), x->id, x->name); }
+    for (guint j = 0; j < xkb_v->len; j++) {
+      Xkb *x = xkb_v->pdata[j];
+      if (!strcmp(x->layout, lay)) gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(vc), x->id, x->name);
+    }
     combo_show(vc, var);
     g_signal_connect(lc, "changed", G_CALLBACK(lang_layout), GUINT_TO_POINTER(i));
     g_signal_connect(vc, "changed", G_CALLBACK(lang_variant), GUINT_TO_POINTER(i));

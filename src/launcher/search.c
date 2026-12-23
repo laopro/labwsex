@@ -76,11 +76,14 @@ static const char *match_icon(Match *m) {
   if (m->kind == FOLDERS) return "folder";
   const char *e = strrchr(m->path, '.');
   static const char *const map[][2] = { /* por la extension: barato y suficiente para un icono */
-    {"png", "image-x-generic"}, {"jpg", "image-x-generic"}, {"jpeg", "image-x-generic"}, {"webp", "image-x-generic"}, {"gif", "image-x-generic"}, {"svg", "image-x-generic"},
+    {"png", "image-x-generic"}, {"jpg", "image-x-generic"}, {"jpeg", "image-x-generic"}, {"webp", "image-x-generic"}, {"gif", "image-x-generic"},
+    {"svg", "image-x-generic"},
     {"mp3", "audio-x-generic"}, {"flac", "audio-x-generic"}, {"ogg", "audio-x-generic"}, {"wav", "audio-x-generic"}, {"m4a", "audio-x-generic"},
     {"mp4", "video-x-generic"}, {"mkv", "video-x-generic"}, {"webm", "video-x-generic"}, {"avi", "video-x-generic"}, {"mov", "video-x-generic"},
-    {"pdf", "application-pdf"}, {"zip", "package-x-generic"}, {"7z", "package-x-generic"}, {"rar", "package-x-generic"}, {"gz", "package-x-generic"}, {"xz", "package-x-generic"},
-    {"doc", "x-office-document"}, {"docx", "x-office-document"}, {"odt", "x-office-document"}, {"xls", "x-office-spreadsheet"}, {"xlsx", "x-office-spreadsheet"},
+    {"pdf", "application-pdf"}, {"zip", "package-x-generic"}, {"7z", "package-x-generic"}, {"rar", "package-x-generic"}, {"gz", "package-x-generic"},
+    {"xz", "package-x-generic"},
+    {"doc", "x-office-document"}, {"docx", "x-office-document"}, {"odt", "x-office-document"}, {"xls", "x-office-spreadsheet"},
+    {"xlsx", "x-office-spreadsheet"},
     {"ods", "x-office-spreadsheet"}, {"ppt", "x-office-presentation"}, {"pptx", "x-office-presentation"}, {"odp", "x-office-presentation"}};
   if (e && !strchr(e, '/'))
     for (size_t i = 0; i < sizeof map / sizeof *map; i++) if (!strcasecmp(e + 1, map[i][0])) return map[i][1];

@@ -34,7 +34,8 @@ void bar_refresh_net(void) {
         while (*n == ' ') n++;
         if (strcmp(n, iface)) continue;
         float link, level;
-        if (sscanf(c + 1, "%*x %f %f", &link, &level) == 2) pct = level < 0 ? CLAMP((int)((level + 90) * 100 / 45), 0, 100) : CLAMP((int)(link * 100 / 70), 0, 100);
+        if (sscanf(c + 1, "%*x %f %f", &link, &level) == 2)
+          pct = level < 0 ? CLAMP((int)((level + 90) * 100 / 45), 0, 100) : CLAMP((int)(link * 100 / 70), 0, 100);
       }
       if (f) fclose(f);
       if (pct >= 0) snprintf(s, sizeof s, "Wifi %d%%", pct); else snprintf(s, sizeof s, "Wifi");

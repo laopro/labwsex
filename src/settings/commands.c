@@ -27,7 +27,8 @@ void sh_async(const char *cmd, GtkWidget *box) {
 }
 /* lo que necesita la contrasena de administrador: en una terminal (no hay agente de polkit en la sesion) */
 void sh_admin(const char *cmd, GtkWidget *box) {
-  char *inner = g_strdup_printf("echo 'Enter your password to change this setting'; echo; %s || { echo; echo 'Could not change it. Press Enter.'; read x; }", cmd);
+  char *inner = g_strdup_printf("echo 'Enter your password to change this setting'; echo; "
+      "%s || { echo; echo 'Could not change it. Press Enter.'; read x; }", cmd);
   char *q = g_shell_quote(inner);
   char *full = g_strdup_printf("foot -T Administrator -W 70x8 sh -c %s", q);
   sh_async(full, box);

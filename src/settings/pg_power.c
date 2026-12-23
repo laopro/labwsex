@@ -17,7 +17,8 @@ static gboolean has_battery(void) {
   const char *n;
   gboolean r = FALSE;
   while (d && !r && (n = g_dir_read_name(d))) {
-    char *p = g_build_filename("/sys/class/power_supply", n, "type", NULL), *t = NULL, *sp = g_build_filename("/sys/class/power_supply", n, "scope", NULL), *sc = NULL;
+    char *p = g_build_filename("/sys/class/power_supply", n, "type", NULL), *t = NULL;
+    char *sp = g_build_filename("/sys/class/power_supply", n, "scope", NULL), *sc = NULL;
     g_file_get_contents(p, &t, NULL, NULL);
     g_file_get_contents(sp, &sc, NULL, NULL);
     r = t && g_str_has_prefix(t, "Battery") && !(sc && g_str_has_prefix(sc, "Device"));

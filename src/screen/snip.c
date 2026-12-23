@@ -16,7 +16,9 @@ enum { M_RECT, M_WIN, M_FULL, M_CLOSE };
 static int mode = M_RECT; /* el ultimo que se uso, como Windows */
 
 typedef struct Shot Shot;
-typedef struct { Shot *s; int x, y, w, h, vw, vh, tx, ty; float q; uint8_t *vis; } WRect; /* tx, ty: marco y barra de titulo */ /* ventana encontrada (pixeles reales) */
+/* tx, ty: marco y barra de titulo */
+/* ventana encontrada (pixeles reales) */
+typedef struct { Shot *s; int x, y, w, h, vw, vh, tx, ty; float q; uint8_t *vis; } WRect;
 struct Shot {
   Surf surf; /* primero: los eventos llegan con el Surf */
   Output *o;
@@ -199,7 +201,8 @@ static void locate(Shot *s, const uint32_t *img, int iw, int ih) {
   enum { MAXF = 256 };
   int fx[MAXF], fy[MAXF], nf = 0;
   size_t ne = 0; /* bordes: pixel distinto al de la izquierda y al de arriba (letras, iconos) */
-#define EDGE(x, y) ((x) > 0 && (y) > 0 && img[(size_t)(y) * iw + (x)] != img[(size_t)(y) * iw + (x) - 1] && img[(size_t)(y) * iw + (x)] != img[(size_t)((y) - 1) * iw + (x)])
+#define EDGE(x, y) ((x) > 0 && (y) > 0 && \
+    img[(size_t)(y) * iw + (x)] != img[(size_t)(y) * iw + (x) - 1] && img[(size_t)(y) * iw + (x)] != img[(size_t)((y) - 1) * iw + (x)])
   for (int y = 1; y < ih; y++)
     for (int x = 1; x < iw; x++) ne += EDGE(x, y);
   size_t step = MAX(1, ne / MAXF), k2 = 0;

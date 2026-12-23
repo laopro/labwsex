@@ -152,7 +152,8 @@ void popups_relayout(void) {
     popup_stack.press = stack_press;
     popup_stack.motion = stack_motion;
     popup_stack.leave = stack_leave;
-    surf_layer(&popup_stack, NULL, ZWLR_LAYER_SHELL_V1_LAYER_TOP, (S.notif_top ? ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP : ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM) | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT, W_NOTE, h,
+    surf_layer(&popup_stack, NULL, ZWLR_LAYER_SHELL_V1_LAYER_TOP,
+        (S.notif_top ? ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP : ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM) | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT, W_NOTE, h,
                0, "notifications");
     zwlr_layer_surface_v1_set_margin(popup_stack.ls, 12, 12, 12, 0);
     wl_surface_commit(popup_stack.s);

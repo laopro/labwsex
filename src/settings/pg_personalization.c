@@ -25,7 +25,8 @@ void pg_personalization(GtkWidget *b) {
   ui_switch(b, "Desktop icons", "The files in your Desktop folder", "desktop", "show_icons", TRUE, FALSE);
   ui_switch(b, "Recycle Bin", "Shown on the desktop", "desktop", "show_recycle_bin", TRUE, FALSE);
   ui_section(b, "Windows");
-  ui_switch(b, "Move windows with Alt", "Hold Alt and drag with the left button to move, right button to resize, double-click to maximize", "windows", "alt_drag", FALSE, TRUE);
+  ui_switch(b, "Move windows with Alt", "Hold Alt and drag with the left button to move, right button to resize, double-click to maximize", "windows",
+      "alt_drag", FALSE, TRUE);
   ui_section(b, "Text and icons");
   ui_spin(b, "Window title bar height", "In pixels (default 30). Buttons, icons and text follow it", "appearance", "title_h", 30, 20, 48, TRUE);
   ui_theme_combo(b, "Icons", "appearance", "icon_theme", "Papirus-Dark", FALSE);

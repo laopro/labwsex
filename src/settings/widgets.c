@@ -173,7 +173,10 @@ GtkWidget *ui_theme_combo(GtkWidget *box, const char *title, const char *g, cons
         ok = s && strstr(s, "Directories=") && strcmp(n, "default") && strcmp(n, "hicolor") && strcmp(n, "locolor") && !strstr(s, "Name=labwsex title bar");
         g_free(s);
       }
-      if (ok && !g_hash_table_contains(seen, n)) { g_hash_table_add(seen, g_strdup(n)); names = g_list_insert_sorted(names, g_strdup(n), (GCompareFunc)g_ascii_strcasecmp); }
+      if (ok && !g_hash_table_contains(seen, n)) {
+        g_hash_table_add(seen, g_strdup(n));
+        names = g_list_insert_sorted(names, g_strdup(n), (GCompareFunc)g_ascii_strcasecmp);
+      }
       g_free(cur); g_free(idx);
     }
     if (d) g_dir_close(d);

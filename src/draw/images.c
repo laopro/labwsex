@@ -81,7 +81,10 @@ static uint8_t *load_png(const char *path, const void *buf, size_t len, int form
   if (path ? png_image_begin_read_from_file(&p, path) : png_image_begin_read_from_memory(&p, buf, len)) {
     p.format = format;
     p.flags |= PNG_IMAGE_FLAG_16BIT_sRGB; /* si no, los de 16 bits salen muy claros */
-    if ((uint64_t)p.width * p.height <= (uint64_t)max && (px = malloc(PNG_IMAGE_SIZE(p))) && !png_image_finish_read(&p, NULL, px, 0, NULL)) { free(px); px = NULL; }
+    if ((uint64_t)p.width * p.height <= (uint64_t)max && (px = malloc(PNG_IMAGE_SIZE(p))) && !png_image_finish_read(&p, NULL, px, 0, NULL)) {
+      free(px);
+      px = NULL;
+    }
   }
   *w = p.width; *h = p.height;
   png_image_free(&p);
@@ -98,7 +101,10 @@ pixman_image_t *icon_load_file(const char *path, int px) {
   if (!path || px <= 0 || px > 4096) return NULL;
   size_t n = strlen(path);
   if (n > 4 && !strcasecmp(path + n - 4, ".svg")) return load_svg(path, px);
-  if ((n > 4 && !strcasecmp(path + n - 4, ".jpg")) || (n > 5 && !strcasecmp(path + n - 5, ".jpeg"))) { pixman_image_t *j = jpeg_icon(path, NULL, 0, px); if (j) return j; }
+  if ((n > 4 && !strcasecmp(path + n - 4, ".jpg")) || (n > 5 && !strcasecmp(path + n - 5, ".jpeg"))) {
+    pixman_image_t *j = jpeg_icon(path, NULL, 0, px);
+    if (j) return j;
+  }
   return png_icon(path, NULL, 0, px);
 }
 pixman_image_t *icon_from_argb(int w, int h, const uint8_t *data, bool be, int px) {

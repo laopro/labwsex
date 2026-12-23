@@ -105,7 +105,8 @@ static int asked(sd_bus_message *m, void *u, sd_bus_error *e) {
   while (i < nops && ops[i] != k.o) i++;
   if (!k.o || i == nops) { idle_next(); return 0; }
   if (ok) { moved_pos(k.o, k.redo); idle_next(); }
-  else if (k.o->kind) { k.o->fm = false; moved_pos(k.o, k.redo); run_own(k.o, k.redo, k.redo ? redone : undone); } /* Thunar ya se cerro, pero se sabe que movio */
+  /* Thunar ya se cerro, pero se sabe que movio */
+  else if (k.o->kind) { k.o->fm = false; moved_pos(k.o, k.redo); run_own(k.o, k.redo, k.redo ? redone : undone); }
   else { op_drop(i); busy = false; step(k.redo); } /* se perdio con Thunar: seguir con el anterior */
   return 0;
 }
@@ -120,7 +121,10 @@ static void step(bool redo) {
   Ask *k = malloc(sizeof *k);
   *k = (Ask){o, redo};
   busy = true;
-  if (sd_bus_call_method_async(G.user, NULL, "io.labwsex.Thunar", "/io/labwsex/Thunar", "io.labwsex.Thunar", "Undo", asked, k, "b", (int)redo) < 0) { free(k); busy = false; }
+  if (sd_bus_call_method_async(G.user, NULL, "io.labwsex.Thunar", "/io/labwsex/Thunar", "io.labwsex.Thunar", "Undo", asked, k, "b", (int)redo) < 0) {
+    free(k);
+    busy = false;
+  }
 }
 void undo_step(bool redo) { step(redo); }
 

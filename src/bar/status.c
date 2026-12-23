@@ -62,10 +62,20 @@ void status_menu(Surf *bar, int kind, int idx, int x, int w) { /* clic derecho e
   switch (kind) {
   case K_BAT: it[n++] = MI("Power options", X_POWER); it[n++] = MC("Show battery percentage", X_BATPCT, S.bat_pct); break;
   case K_NET: it[n++] = MI("Open network settings", X_NETSET); it[n++] = MI("Restart network", X_NETRESET); break;
-  case K_VOL: it[n++] = MI("Open volume mixer", X_MIXER); it[n++] = MI("Sound settings", X_SOUND); it[n++] = MSEP; it[n++] = MC("Mute", X_MUTE, vol_muted()); break;
+  case K_VOL:
+    it[n++] = MI("Open volume mixer", X_MIXER);
+    it[n++] = MI("Sound settings", X_SOUND);
+    it[n++] = MSEP;
+    it[n++] = MC("Mute", X_MUTE, vol_muted());
+    break;
   case K_BT: it[n++] = MI("Bluetooth settings", X_BTSET); break;
   case K_LAYOUT: it[n++] = MI("Keyboard preferences", X_KBD); break;
-  case K_CLOCK: it[n++] = MI("Adjust date/time", X_DATE); it[n++] = MSEP; it[n++] = MC("24-hour clock", X_CLK24, S.clock24); it[n++] = MC("Show date", X_CLKDATE, S.show_date); it[n++] = MSEP;
+  case K_CLOCK:
+    it[n++] = MI("Adjust date/time", X_DATE);
+    it[n++] = MSEP;
+    it[n++] = MC("24-hour clock", X_CLK24, S.clock24);
+    it[n++] = MC("Show date", X_CLKDATE, S.show_date);
+    it[n++] = MSEP;
     it[n++] = MI("Task Manager", X_TASKS); it[n++] = MI("Taskbar settings", X_TASKBAR); break;
   case K_NOTIF: it[n++] = MC("Do not disturb", X_DND, notif_dnd()); it[n++] = MI("Clear all notifications", X_CLEAR); break;
   case K_METER: it[n++] = MI("Task Manager", X_TASKS); it[n++] = MI("Hide this meter", X_HIDEM0 + idx); break;

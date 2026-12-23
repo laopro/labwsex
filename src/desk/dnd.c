@@ -54,7 +54,9 @@ static void ds_send(void *d, struct wl_data_source *s, const char *mime, int fd)
 }
 static void ds_cancelled(void *d, struct wl_data_source *s) { if (s == drag_out.src) { undo_drag_end(false); drag_end(); } else wl_data_source_destroy(s); }
 static void ds_performed(void *d, struct wl_data_source *s) {}
-static void ds_finished(void *d, struct wl_data_source *s) { if (s == drag_out.src) { undo_drag_end(!drag_out.own); drag_end(); } else wl_data_source_destroy(s); }
+static void ds_finished(void *d, struct wl_data_source *s) {
+  if (s == drag_out.src) { undo_drag_end(!drag_out.own); drag_end(); } else wl_data_source_destroy(s);
+}
 static void ds_action(void *d, struct wl_data_source *s, uint32_t a) {}
 static const struct wl_data_source_listener DS_EV = {ds_target, ds_send, ds_cancelled, ds_performed, ds_finished, ds_action};
 bool drag_start(Item *t) {

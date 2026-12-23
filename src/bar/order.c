@@ -3,7 +3,8 @@
 
 int status_order[NSTAT] = {K_SYS, K_TEMP, K_FREQ, K_BAT, K_NET, K_BT, K_VOL, K_LAYOUT}; /* como Windows 10; los medidores a la izquierda */
 static bool status_order_read;
-static const char *const STATUS_NAME[] = {[K_NET] = "net", [K_BT] = "bt", [K_VOL] = "vol", [K_LAYOUT] = "layout", [K_BAT] = "bat", [K_SYS] = "meters", [K_TEMP] = "temp", [K_FREQ] = "ghz", [K_NKIND] = NULL};
+static const char *const STATUS_NAME[] = {[K_NET] = "net", [K_BT] = "bt", [K_VOL] = "vol", [K_LAYOUT] = "layout", [K_BAT] = "bat", [K_SYS] = "meters",
+    [K_TEMP] = "temp", [K_FREQ] = "ghz", [K_NKIND] = NULL};
 bool is_meter(int k) { return k == K_SYS || k == K_TEMP || k == K_FREQ; }
 bool is_stat(int k) { return k == K_NET || k == K_BT || k == K_VOL || k == K_LAYOUT || k == K_BAT || is_meter(k); }
 bool status_drag_gap(int kind) { return status_drag.kind == kind && status_drag.moved; }

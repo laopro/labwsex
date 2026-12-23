@@ -53,7 +53,8 @@ void bt_rows(void) {
       if (rank == 2 && strlen(dv[i].name) == 17 && dv[i].name[2] == '-' && dv[i].name[5] == '-') continue; /* sin nombre */
       char sub[96];
       if (dv[i].connected && dv[i].battery >= 0) snprintf(sub, sizeof sub, "Connected · battery %d%%", dv[i].battery);
-      else snprintf(sub, sizeof sub, "%s", dv[i].connected ? "Connected · click to disconnect" : dv[i].paired ? "Paired · click to connect" : "Click to pair");
+      else snprintf(sub, sizeof sub, "%s",
+          dv[i].connected ? "Connected · click to disconnect" : dv[i].paired ? "Paired · click to connect" : "Click to pair");
       if (dv[i].connected && dv[i].paired && !P.bt_checked) bt_ensure(dv[i].path);
       Row *r = row_add(R_ITEM, 100 + i, dv[i].name, sub);
       r->on = dv[i].connected;

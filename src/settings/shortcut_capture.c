@@ -2,12 +2,15 @@
 #include "settings/settings.h"
 
 static const char *NAMES[][2] = {
-    {"Super_L", "Start menu"}, {"A-F4", "Close window / power menu"}, {"W-e", "File manager"}, {"C-A-t", "Terminal (second shortcut)"}, {"C-S-Escape", "Task manager"}, {"W-l", "Lock the screen"}, {"Print", "Screenshot of the whole screen"},
+    {"Super_L", "Start menu"}, {"A-F4", "Close window / power menu"}, {"W-e", "File manager"}, {"C-A-t", "Terminal (second shortcut)"},
+    {"C-S-Escape", "Task manager"}, {"W-l", "Lock the screen"}, {"Print", "Screenshot of the whole screen"},
     {"W-S-s", "Screenshot of an area"}, {"W-v", "Clipboard history"}, {"W-d", "Show desktop"}, {"W-Up", "Window up / maximize"},
     {"W-Down", "Window down / minimize"}, {"W-Left", "Window to the left half"}, {"W-Right", "Window to the right half"},
-    {"W-S-Left", "Window to the screen on the left"}, {"W-S-Right", "Window to the screen on the right"}, {"W-C-t", "Window always on top"}, {"C-S-Up", "Volume up"},
+    {"W-S-Left", "Window to the screen on the left"}, {"W-S-Right", "Window to the screen on the right"}, {"W-C-t", "Window always on top"},
+    {"C-S-Up", "Volume up"},
     {"C-S-Down", "Volume down"}, {"C-S-space", "Play / pause"}, {"C-S-Right", "Next song"}, {"C-S-Left", "Previous song"},
-    {"W-p", "Display settings"}, {"W-i", "Settings"}, {"W-Pause", "About this computer"}, {"W-m", "Minimize everything"}, {"W-Tab", "Switch windows"}, {"W-1", "Taskbar app 1"}, {"W-2", "Taskbar app 2"}, {"W-3", "Taskbar app 3"}, {"W-4", "Taskbar app 4"}, {"W-5", "Taskbar app 5"},
+    {"W-p", "Display settings"}, {"W-i", "Settings"}, {"W-Pause", "About this computer"}, {"W-m", "Minimize everything"}, {"W-Tab", "Switch windows"},
+    {"W-1", "Taskbar app 1"}, {"W-2", "Taskbar app 2"}, {"W-3", "Taskbar app 3"}, {"W-4", "Taskbar app 4"}, {"W-5", "Taskbar app 5"},
     {"W-6", "Taskbar app 6"}, {"W-7", "Taskbar app 7"}, {"W-8", "Taskbar app 8"}, {"W-9", "Taskbar app 9"}};
 const char *base_name(const char *key) {
   for (guint i = 0; i < G_N_ELEMENTS(NAMES); i++) if (kb_same(NAMES[i][0], key)) return NAMES[i][1];
@@ -119,7 +122,9 @@ static void app_picked(GtkComboBox *b, GtkEntry *e) {
   const char *id = gtk_combo_box_get_active_id(b);
   if (id) gtk_entry_set_text(e, id);
 }
-static gint app_cmp(gconstpointer a, gconstpointer b) { return g_utf8_collate(g_app_info_get_display_name((GAppInfo *)a), g_app_info_get_display_name((GAppInfo *)b)); }
+static gint app_cmp(gconstpointer a, gconstpointer b) {
+  return g_utf8_collate(g_app_info_get_display_name((GAppInfo *)a), g_app_info_get_display_name((GAppInfo *)b));
+}
 /* devuelve la combinacion elegida (o NULL si se cancela); con command != NULL pide tambien que abrir */
 char *capture_dialog(GtkWidget *parent, const char *title, const void *skip, char **command) {
   Capture c = {.skip = skip};

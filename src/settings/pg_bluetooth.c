@@ -23,7 +23,8 @@ void pg_bluetooth(GtkWidget *b) {
     gboolean conn = strstr(connected, mac) != NULL;
     char *act = g_strdup_printf("bluetoothctl %s %s", conn ? "disconnect" : "connect", mac), *rm = g_strdup_printf("bluetoothctl remove %s", mac);
     ui_row(b, name, conn ? "Connected" : "Not connected",
-        ui_hbox(ui_cmd_button(conn ? "Disconnect" : "Connect", act, conn ? "Disconnecting…" : "Connecting…", b), ui_cmd_button("Remove device", rm, "Removing…", b)));
+        ui_hbox(ui_cmd_button(conn ? "Disconnect" : "Connect", act, conn ? "Disconnecting…" : "Connecting…", b),
+            ui_cmd_button("Remove device", rm, "Removing…", b)));
     g_free(act); g_free(rm);
     n++;
   }

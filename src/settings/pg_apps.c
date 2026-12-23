@@ -27,7 +27,8 @@ static void on_app(GtkAppChooserButton *b, const AppKind *k) {
   for (int i = 0; k->all[i]; i++) g_ptr_array_add(types, (gpointer)k->all[i]);
   /* fotos, videos, musica y texto: tambien todo lo demas de ese grupo que la app diga abrir */
   const char *slash = strchr(k->type, '/'), **sup = g_app_info_get_supported_types(a);
-  if (sup && (g_str_has_prefix(k->type, "image/") || g_str_has_prefix(k->type, "video/") || g_str_has_prefix(k->type, "audio/") || g_str_has_prefix(k->type, "text/")))
+  if (sup && (g_str_has_prefix(k->type, "image/") || g_str_has_prefix(k->type, "video/") || g_str_has_prefix(k->type, "audio/") ||
+      g_str_has_prefix(k->type, "text/")))
     for (int i = 0; sup[i]; i++)
       if (!strncmp(sup[i], k->type, slash - k->type + 1) && strcmp(sup[i], "text/html")) g_ptr_array_add(types, (gpointer)sup[i]);
   for (guint i = 0; i < types->len; i++) {

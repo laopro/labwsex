@@ -44,7 +44,8 @@ void shutdown_paint(Ctx *c) {
   bool ch = power_focus == 1 || power_hover == 1 || power_list;
   sd_box(c, SD_CX, SD_CY, SD_CW, SD_CH, ch ? BLUE : 0xff8a8a8a, C_BG);
   text_draw(c, F_NORMAL, SD_CX + 6, SD_CY, SD_CH, SD_CW - 30, INK, power_items[id][0]);
-  for (int k = 0; k < 4; k++) fill(c, SD_CX + SD_CW - 18 + k, SD_CY + 11 + k, 1, 1, 0xffcccccc), fill(c, SD_CX + SD_CW - 11 - k, SD_CY + 11 + k, 1, 1, 0xffcccccc);
+  for (int k = 0; k < 4; k++)
+    fill(c, SD_CX + SD_CW - 18 + k, SD_CY + 11 + k, 1, 1, 0xffcccccc), fill(c, SD_CX + SD_CW - 11 - k, SD_CY + 11 + k, 1, 1, 0xffcccccc);
   fill(c, SD_CX + SD_CW - 14, SD_CY + 14, 2, 1, 0xffcccccc);
   text_draw(c, F_NORMAL, SD_CX, SD_CY + SD_CH + 8, 24, SD_CW, INK, detail[id]);
   for (int i = 0; i < 2; i++) {

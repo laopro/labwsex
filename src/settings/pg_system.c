@@ -45,7 +45,8 @@ static void reset_all(GtkButton *b, gpointer win) {
   GtkComboBoxText *choice = g_object_get_data(G_OBJECT(b), "choice");
   g_autofree char *group = gtk_combo_box_get_active(GTK_COMBO_BOX(choice)) > 0 ? gtk_combo_box_text_get_active_text(choice) : NULL;
   g_autofree char *prompt = g_strdup_printf("Reset %s to defaults?", group ? group : "all settings");
-  if (ui_message(GTK_MESSAGE_QUESTION, GTK_BUTTONS_OK_CANCEL, prompt, "Wallpaper, default apps and clipboard history are not changed.") != GTK_RESPONSE_OK) return;
+  if (ui_message(GTK_MESSAGE_QUESTION, GTK_BUTTONS_OK_CANCEL, prompt,
+      "Wallpaper, default apps and clipboard history are not changed.") != GTK_RESPONSE_OK) return;
   if (cfg_save_id) { g_source_remove(cfg_save_id); cfg_save_id = 0; }
   if (group)
     g_key_file_remove_group(cfg_file, group, NULL);
@@ -53,7 +54,8 @@ static void reset_all(GtkButton *b, gpointer win) {
     g_key_file_free(cfg_file);
     cfg_file = g_key_file_new();
   }
-  if (!g_key_file_has_group(cfg_file, "appearance")) g_key_file_set_string(cfg_file, "appearance", "accent", "#0078d4"); /* escribe algo para que la barra note el cambio */
+  /* escribe algo para que la barra note el cambio */
+  if (!g_key_file_has_group(cfg_file, "appearance")) g_key_file_set_string(cfg_file, "appearance", "accent", "#0078d4");
   cfg_need_apply = TRUE;
   cfg_save(NULL);
   /* reabrir con los valores nuevos */

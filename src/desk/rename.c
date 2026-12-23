@@ -38,7 +38,8 @@ void rename_start(Item *t) {
   int w = 150, h = font_line(&tc, F_NORMAL) + 6;
   surf_init(&rename_st.box);
   rename_st.box.paint = box_paint;
-  surf_layer(&rename_st.box, D.out, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT, w, h, 0, "desktop-rename");
+  surf_layer(&rename_st.box, D.out, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT, w, h, 0,
+      "desktop-rename");
   zwlr_layer_surface_v1_set_margin(rename_st.box.ls, t->y + 5 + ICON + 2, 0, 0, MAX(0, t->x + CW / 2 - w / 2));
   zwlr_layer_surface_v1_set_keyboard_interactivity(rename_st.box.ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
   wl_surface_commit(rename_st.box.s);
