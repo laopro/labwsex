@@ -51,6 +51,16 @@ static int rep_fire(sd_event_source *s, uint64_t t, void *u) {
 }
 bool kb_ctrl(void) { return xkb_st && xkb_state_mod_name_is_active(xkb_st, XKB_MOD_NAME_CTRL, XKB_STATE_MODS_EFFECTIVE) > 0; }
 bool kb_shift(void) { return xkb_st && xkb_state_mod_name_is_active(xkb_st, XKB_MOD_NAME_SHIFT, XKB_STATE_MODS_EFFECTIVE) > 0; }
+bool text_key(char *s, size_t cap, uint32_t sym, const char *utf8) { /* escribir o borrar al final de un cuadro de texto: true si cambio */
+  size_t n = strlen(s);
+  if (sym == XKB_KEY_BackSpace) {
+    if (!n) return false;
+    while (n > 1 && (s[n - 1] & 0xc0) == 0x80) n--; /* el caracter completo */
+    s[n - 1] = 0;
+  } else if (!kb_ctrl() && utf8 && (unsigned char)utf8[0] >= 0x20 && utf8[0] != 0x7f && n + strlen(utf8) < cap - 1) strcat(s, utf8);
+  else return false;
+  return true;
+}
 static void k_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s, struct wl_array *keys) { desk_kfocus(s, true); }
 static void k_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) {
   rep_stop();

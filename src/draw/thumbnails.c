@@ -60,7 +60,7 @@ static pixman_image_t *thumb_load(const char *path, int px, time_t mt) {
   const char *e = strrchr(path, '.');
   if (!e) return NULL;
   if (!strcasecmp(e, ".jpg") || !strcasecmp(e, ".jpeg") || !strcasecmp(e, ".jpe")) return jpeg_icon(path, NULL, 0, px);
-  if (strcasecmp(e, ".png") && strcasecmp(e, ".gif") && strcasecmp(e, ".bmp")) return NULL;
+  if (strcasecmp(e, ".png")) return NULL;
   return icon_load_file(path, px);
 }
 pixman_image_t *thumb_create(const char *path, int px) {

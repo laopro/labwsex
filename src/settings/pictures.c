@@ -9,8 +9,8 @@ static void picture_dialog(const char *file) {
                                              GTK_RESPONSE_ACCEPT, NULL);
   if (lockscr) gtk_dialog_add_button(GTK_DIALOG(d), "Same as desktop", 2);
   GtkFileFilter *f = gtk_file_filter_new();
-  gtk_file_filter_set_name(f, "Pictures"); /* los que sabe leer labwc-shell */
-  for (const char *const *e = (const char *const[]){"*.png", "*.jpg", "*.jpeg", "*.bmp", "*.gif", "*.PNG", "*.JPG", "*.JPEG", NULL}; *e; e++) gtk_file_filter_add_pattern(f, *e);
+  gtk_file_filter_set_name(f, "Pictures");
+  gtk_file_filter_add_pixbuf_formats(f);
   gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(d), f);
   const char *pics = g_get_user_special_dir(G_USER_DIRECTORY_PICTURES);
   if (pics) gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(d), pics);
@@ -32,7 +32,12 @@ static void picture_dialog(const char *file) {
   }
   if (r == GTK_RESPONSE_ACCEPT) {
     char *path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(d));
-    if (path) g_file_set_contents(cfg, path, -1, NULL);
+    GdkPixbufFormat *fmt = path ? gdk_pixbuf_get_file_info(path, NULL, NULL) : NULL;
+    char *name = fmt ? gdk_pixbuf_format_get_name(fmt) : NULL, *copy = g_strconcat(cfg, ".jpg", NULL);
+    /* labwc-shell solo lee JPEG y PNG: de lo demas (WebP, GIF, BMP...) se guarda una copia */
+    gboolean direct = !g_strcmp0(name, "jpeg") || !g_strcmp0(name, "png");
+    if (direct || (path && !dim_image(path, copy, 0))) g_file_set_contents(cfg, direct ? path : copy, -1, NULL);
+    g_free(name); g_free(copy);
     g_free(path);
   }
   g_free(cfg);

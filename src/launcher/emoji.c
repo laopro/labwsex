@@ -279,7 +279,6 @@ static void move(Surf *f, int to) {
   surf_dirty(f);
 }
 void emoji_key(Surf *f, uint32_t sym, const char *utf8, char *q, size_t cap) { /* Esc ya lo atiende el lanzador */
-  size_t n = strlen(q);
   tip_stop();
   switch (sym) {
   case XKB_KEY_Return: case XKB_KEY_KP_Enter: pick(f, E.sel); return;
@@ -297,14 +296,8 @@ void emoji_key(Surf *f, uint32_t sym, const char *utf8, char *q, size_t cap) { /
     surf_dirty(f);
     return;
   }
-  if (sym == XKB_KEY_BackSpace) {
-    if (!n) return;
-    while (n > 0 && (q[n - 1] & 0xc0) == 0x80) n--;
-    if (n > 0) q[n - 1] = 0;
-  } else if (!kb_ctrl() && utf8 && (unsigned char)utf8[0] >= 0x20 && utf8[0] != 0x7f && n + strlen(utf8) < cap - 1) {
-    if (E.again) q[0] = 0;
-    strcat(q, utf8);
-  } else return;
+  if (E.again && sym != XKB_KEY_BackSpace && utf8 && (unsigned char)utf8[0] >= 0x20) q[0] = 0;
+  if (!text_key(q, cap, sym, utf8)) return;
   E.again = false;
   show(*q ? P_SEARCH : P_RECENT, q);
   surf_dirty(f);

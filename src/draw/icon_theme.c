@@ -279,13 +279,7 @@ pixman_image_t *icon_get(const char *name, int px, const char *extra) {
     }
     if (f) img = icon_load_file(f, px);
   done:
-    if (img && strstr(name, "-symbolic")) { /* los simbolicos se pintan del color del texto */
-      uint32_t *d = pixman_image_get_data(img);
-      for (int i = 0; i < px * px; i++) {
-        uint32_t a = d[i] >> 24;
-        d[i] = a << 24 | (0xe6 * a / 255) << 16 | (0xe6 * a / 255) << 8 | (0xe6 * a / 255);
-      }
-    }
+    if (img && strstr(name, "-symbolic")) image_tint(img);
     free(f);
   }
   ICache *c = calloc(1, sizeof *c);

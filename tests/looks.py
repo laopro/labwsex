@@ -15,7 +15,7 @@ import zlib
 old, new, out = (Path(p).resolve() for p in sys.argv[1:4])
 root = Path(__file__).resolve().parent.parent
 pages = re.findall(r'^    \{"([^"]+)", *(?:\n *)?"', (root/'src/settings/window.c').read_text().split('FIND[][2]')[1].split('};')[0], re.M)
-panels = ['menu', 'clip', 'emoji', 'shutdown', 'pane vol', 'pane net', 'pane bat', 'pane notif', 'pane lang', 'pane proj']
+panels = ['menu', 'clip', 'emoji', 'shutdown', 'power', 'pane vol', 'pane net', 'pane bat', 'pane notif', 'pane lang', 'pane proj']
 assert len(pages) > 15
 W, H, BAR = 1100, 1400, 40
 

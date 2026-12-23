@@ -152,14 +152,7 @@ bool start_key(uint32_t sym, const char *utf8) {
   case XKB_KEY_Page_Down: for (int k = 0; k < start_list_rows(); k++) start_move(1); return true;
   }
   size_t n = strlen(L.q);
-  if (sym == XKB_KEY_BackSpace) {
-    if (!n) return true;
-    while (n > 0 && (L.q[n - 1] & 0xc0) == 0x80) n--;
-    if (n > 0) n--;
-    L.q[n] = 0;
-  } else if (!kb_ctrl() && utf8 && (unsigned char)utf8[0] >= 0x20 && utf8[0] != 0x7f && n + strlen(utf8) < sizeof L.q - 1) {
-    strcat(L.q, utf8);
-  } else return true;
+  if (!text_key(L.q, sizeof L.q, sym, utf8)) return true;
   L.grid = false;
   search_build(n ? search.tab : 0);
   surf_dirty(&L.surf);

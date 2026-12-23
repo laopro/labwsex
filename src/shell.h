@@ -319,6 +319,7 @@ void kb_acquire(void);
 void kb_release(void);
 bool kb_ctrl(void);
 bool kb_shift(void);
+bool text_key(char *s, size_t cap, uint32_t sym, const char *utf8);
 
 /* core/loop.c */
 void tick_now(void);

@@ -45,17 +45,9 @@ static void pane_nav(uint32_t sym) {
 void pane_key(uint32_t sym, const char *utf8) {
   if (!P.open) return;
   if (!P.asking[0]) { if (sym == XKB_KEY_Escape) pane_close(); else pane_nav(sym); return; }
-  size_t n = strlen(P.pw);
   if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) { wifi_send(); return; }
   if (sym == XKB_KEY_Escape) { P.asking[0] = 0; explicit_bzero(P.pw, sizeof P.pw); pane_rebuild(); return; }
-  if (sym == XKB_KEY_BackSpace) {
-    while (n > 0 && (P.pw[n - 1] & 0xc0) == 0x80) n--; /* borrar el caracter completo */
-    if (n > 0) n--;
-    P.pw[n] = 0;
-  } else if (utf8 && (unsigned char)utf8[0] >= 0x20 && utf8[0] != 0x7f && n + strlen(utf8) < sizeof P.pw - 1) {
-    strcat(P.pw, utf8);
-  } else return;
-  surf_dirty(&P.surf);
+  if (text_key(P.pw, sizeof P.pw, sym, utf8)) surf_dirty(&P.surf);
 }
 
 /* ================= entrada ================= */

@@ -25,31 +25,8 @@ static struct fcft_font *font(FontKind k, int s) {
   if (!font_cache[s - 1]) font_cache[s - 1] = font_open((S.font_px ? S.font_px : 13) * s, false);
   return font_cache[s - 1];
 }
-int width_px(struct fcft_font *f, const char *s, const char *end) {
-  int w = 0;
-  uint32_t prev = 0;
-  while (*s && (!end || s < end)) {
-    uint32_t cp = utf8_next(&s);
-    if (cp == '\n' || cp == '\t') cp = ' ';
-    const struct fcft_glyph *g = fcft_rasterize_char_utf32(f, cp, FCFT_SUBPIXEL_NONE);
-    if (!g) continue;
-    long kx = 0;
-    if (prev && fcft_kerning(f, prev, cp, &kx, NULL)) w += kx;
-    w += g->advance.x;
-    prev = cp;
-  }
-  return w;
-}
-int text_width(Ctx *c, FontKind k, const char *s) {
-  fonts_need(s);
-  struct fcft_font *f = font(k, c->s);
-  return f ? (width_px(f, s, NULL) + c->s - 1) / c->s + (k == F_BOLD) : 0;
-}
-int font_line(Ctx *c, FontKind k) {
-  struct fcft_font *f = font(k, c->s);
-  return f ? (f->height + c->s - 1) / c->s : 16;
-}
-void font_glyphs(pixman_image_t *img, struct fcft_font *f, int x, int base, const char *s, const char *end, pixman_image_t *src) {
+/* dibuja s desde x y devuelve donde termina; sin img solo mide */
+static int glyphs(pixman_image_t *img, struct fcft_font *f, int x, int base, const char *s, const char *end, pixman_image_t *src) {
   uint32_t prev = 0;
   while (*s && (!end || s < end)) {
     uint32_t cp = utf8_next(&s);
@@ -58,13 +35,22 @@ void font_glyphs(pixman_image_t *img, struct fcft_font *f, int x, int base, cons
     if (!g) continue;
     long kx = 0;
     if (prev && fcft_kerning(f, prev, cp, &kx, NULL)) x += kx;
-    if (g->is_color_glyph)
-      pixman_image_composite32(PIXMAN_OP_OVER, g->pix, NULL, img, 0, 0, 0, 0, x + g->x, base - g->y, g->width, g->height);
-    else
-      pixman_image_composite32(PIXMAN_OP_OVER, src, g->pix, img, 0, 0, 0, 0, x + g->x, base - g->y, g->width, g->height);
+    if (img) pixman_image_composite32(PIXMAN_OP_OVER, g->is_color_glyph ? g->pix : src, g->is_color_glyph ? NULL : g->pix, img, 0, 0, 0, 0, x + g->x, base - g->y, g->width, g->height);
     x += g->advance.x;
     prev = cp;
   }
+  return x;
+}
+int width_px(struct fcft_font *f, const char *s, const char *end) { return glyphs(NULL, f, 0, 0, s, end, NULL); }
+void font_glyphs(pixman_image_t *img, struct fcft_font *f, int x, int base, const char *s, const char *end, pixman_image_t *src) { glyphs(img, f, x, base, s, end, src); }
+int text_width(Ctx *c, FontKind k, const char *s) {
+  fonts_need(s);
+  struct fcft_font *f = font(k, c->s);
+  return f ? (width_px(f, s, NULL) + c->s - 1) / c->s + (k == F_BOLD) : 0;
+}
+int font_line(Ctx *c, FontKind k) {
+  struct fcft_font *f = font(k, c->s);
+  return f ? (f->height + c->s - 1) / c->s : 16;
 }
 /* texto centrado verticalmente en [y, y+h); se corta con "…" si pasa de maxw */
 int text_draw(Ctx *c, FontKind k, int x, int y, int h, int maxw, uint32_t argb, const char *s) {

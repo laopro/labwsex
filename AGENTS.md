@@ -71,6 +71,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 
 - El teclado se pide solo cuando algo lo usa (`kb_acquire`/`kb_release`). `key_dispatch` (`core/keyboard.c`) decide a quien va cada tecla.
 - labwc no deja quitar el foco, maximizar, poner "siempre encima" ni cerrar la que tiene el foco desde fuera: `labwc_do` manda teclas XF86Launch6 a 9 atadas en `rc.xml`.
+- Los protocolos estandar salen del paquete `wayland-protocols`; en `src/protocol/` solo van los de wlroots. PNG con libpng y JPEG con libjpeg: no copiar librerias al repo.
 - Un `surf_popup` retiene raton y teclado de todo el escritorio (ni rueda ni foco en las demas ventanas): solo para menus. Lo que se queda
   abierto es una capa con `flyout`, que se cierra sola al perder el teclado. Todo atajo de `rc.xml` que cambie de ventana llama antes a
   `labwc-msg alttab`, que cierra el menu. Alt+F4 pasa por la barra: primero cierra lo suyo. Lo vigila `tests/focus.py`.

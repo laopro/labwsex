@@ -7,11 +7,14 @@ OPT = -Os -flto=auto -pipe -fno-plt -fno-asynchronous-unwind-tables -ffunction-s
 LINK = -s -Wl,-O1,--as-needed,--gc-sections,-z,now,-z,relro,--hash-style=gnu
 CFLAGS_ALL = $(OPT) -Wall -Wno-unused-parameter -Wno-deprecated-declarations -I. -I$(BUILD)/proto -MMD -MP
 GTK = gtk+-3.0 json-glib-1.0 gio-unix-2.0
-SHELL_PKGS = wayland-client pixman-1 libsystemd xkbcommon fontconfig
+SHELL_PKGS = wayland-client pixman-1 libpng libsystemd xkbcommon fontconfig
 GTK_CFLAGS := $(shell pkg-config --cflags $(GTK))
 SHELL_CFLAGS := $(shell pkg-config --cflags $(SHELL_PKGS))
 
-# protocolos de Wayland: protocol/ARCHIVO.xml -> $(BUILD)/proto/NOMBRE.h y .c
+# protocolos de Wayland: NOMBRE:ARCHIVO -> $(BUILD)/proto/NOMBRE.h y .c. Los estandar los trae el paquete wayland-protocols;
+# en protocol/ solo estan los de wlroots, que no todas las distros empaquetan
+XML = $(firstword $(wildcard protocol/$(1).xml $(WP)/*/*/$(1).xml) $(1).xml-falta-wayland-protocols)
+WP := $(shell pkg-config --variable=pkgdatadir wayland-protocols)
 PROTOS = wlr-foreign-toplevel:wlr-foreign-toplevel-management-unstable-v1 wlr-layer-shell:wlr-layer-shell-unstable-v1 \
          viewporter:viewporter xdg-shell:xdg-shell ext-idle-notify:ext-idle-notify-v1 ext-data-control:ext-data-control-v1 \
          cursor-shape:cursor-shape-v1 tablet:tablet-unstable-v2 ext-toplevel-list:ext-foreign-toplevel-list-v1 \
@@ -52,10 +55,10 @@ $(BUILD)/%.o: %.c Makefile | $(PROTO_H)
 	$(CC) $(CFLAGS_ALL) $(SHELL_CFLAGS) -c $< -o $@
 
 define proto
-$(BUILD)/proto/$(1).h: protocol/$(2).xml
+$(BUILD)/proto/$(1).h: $(call XML,$(2))
 	@mkdir -p $$(@D)
 	wayland-scanner client-header $$< $$@
-$(BUILD)/proto/$(1).c: protocol/$(2).xml
+$(BUILD)/proto/$(1).c: $(call XML,$(2))
 	@mkdir -p $$(@D)
 	wayland-scanner private-code $$< $$@
 endef

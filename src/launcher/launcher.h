@@ -18,7 +18,7 @@ struct LauncherState {
   int off; /* Inicio: pixeles bajados dentro del renglon de arriba (desplazamiento fino) */
   double acc;
   Surf surf;
-  char q[128], msg[160];
+  char q[128];
   int *idx, nidx;
   App *apps;
   int napps, app_capacity;
@@ -41,8 +41,6 @@ struct LauncherState {
   int pop_nact;
 };
 #define PAD 10
-#define SEARCH_H 40
-#define MSG_H 26
 #define CLIP_HEAD 44
 #define RAIL_W 48
 #define SROW 36
@@ -74,7 +72,6 @@ struct SearchState {
 extern struct LauncherState L;
 int rows_visible(void);
 int launcher_row_h(void);
-bool has_search(void);
 int list_y(void);
 int start_rows(void);
 void launcher_fit(int *w, int *h);
@@ -83,7 +80,6 @@ int launcher_height(void);
 extern const char *const power_items[6][3];
 void launcher_refilter(void);
 void launcher_activate(void);
-void run_selected_app(void);
 void launcher_move_sel(int d);
 void reload_clips_keep(void);
 

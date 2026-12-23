@@ -11,6 +11,17 @@ the compositor, wallpaper, display resolution and open applications.
 |---|---|
 | ![Start menu](docs/start.png) | ![Clipboard](docs/clipboard.png) |
 
+### How much code is it?
+
+| Part of `src` | Lines |
+|---|---|
+| Shell: taskbar, Start, panels, notifications, lock screen, screenshots, desktop icons, clipboard | about 16,300 |
+| Settings, which only runs while its window is open | about 3,200 |
+| Emoji names (data) | about 1,900 |
+| Third-party: nanosvg and the wlroots protocol descriptions | about 5,900 |
+
+The shell replaces what is usually a set of separate programs, in one process of about 600 KB on disk.
+
 ## Install
 
 ```sh

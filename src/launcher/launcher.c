@@ -11,10 +11,9 @@ bool launcher_open(void) { return L.open; }
 bool launcher_start(void) { return L.open && L.mode == L_APPS; }
 bool launcher_owns(Surf *f) { return L.open && f == &L.surf; }
 
-int rows_visible(void) { return L.mode == L_APPS ? S.menu_rows : L.mode == L_CLIP ? MAX(3, S.clip_rows * 2 / 3) : MAX(1, L.nidx); }
+int rows_visible(void) { return L.mode == L_CLIP ? MAX(3, S.clip_rows * 2 / 3) : MAX(1, L.nidx); }
 int launcher_row_h(void) { return L.mode == L_CLIP ? CLIP_ROW_H : ROW_H; }
-bool has_search(void) { return L.mode == L_APPS; }
-int list_y(void) { return L.mode == L_CLIP ? CLIP_HEAD : PAD + (has_search() ? SEARCH_H + 6 : 0) + (L.msg[0] ? MSG_H : 0); }
+int list_y(void) { return L.mode == L_CLIP ? CLIP_HEAD : PAD; }
 void launcher_fit(int *w, int *h) { /* que quepa en la pantalla mas chica, sin tapar la barra */
   Output *o;
   wl_list_for_each(o, &G.outputs, link) {
@@ -46,16 +45,11 @@ void launcher_refilter(void) {
   free(L.idx);
   L.idx = NULL;
   L.nidx = 0;
-  int total = L.mode == L_APPS ? L.napps : L.mode == L_CLIP ? L.nclips : 6;
+  int total = L.mode == L_CLIP ? L.nclips : 6;
   L.idx = malloc(MAX(1, total) * sizeof *L.idx);
   for (int i = 0; i < total; i++) {
-    bool ok = true;
-    if (L.mode == L_APPS) ok = (L.apps[i].score = app_score(&L.apps[i])) > 0;
-    else if (L.mode == L_CLIP && L.q[0]) ok = ci_has(L.clips[i].text, L.q);
-    else if (L.mode != L_CLIP && i == 2) ok = can_hibernate();
-    if (ok) L.idx[L.nidx++] = i;
+    if (L.mode == L_CLIP ? !L.q[0] || ci_has(L.clips[i].text, L.q) : i != 2 || can_hibernate()) L.idx[L.nidx++] = i;
   }
-  if (L.mode == L_APPS) qsort(L.idx, L.nidx, sizeof *L.idx, cmp_app);
   L.sel = CLAMP(L.sel, 0, MAX(0, L.nidx - 1));
   if (L.sel < L.top) L.top = L.sel;
   if (L.sel >= L.top + rows_visible()) L.top = L.sel - rows_visible() + 1;
@@ -69,12 +63,6 @@ void launcher_activate(void) {
   int i = L.idx[L.sel];
   if (L.mode == L_CLIP) { clip_use(&L.clips[i]); launcher_close(); return; }
   pwr_run(i);
-}
-void run_selected_app(void) {
-  if (L.mode != L_APPS || L.sel < 0 || L.sel >= L.nidx) { launcher_activate(); return; }
-  App *a = &L.apps[L.idx[L.sel]];
-  app_launch(a);
-  launcher_close();
 }
 void launcher_move_sel(int d) {
   if (!L.nidx) return;
@@ -113,7 +101,7 @@ void launcher_key(uint32_t sym, const char *utf8) {
   size_t n = strlen(L.q);
   switch (sym) {
   case XKB_KEY_Escape: launcher_close(); return;
-  case XKB_KEY_Return: case XKB_KEY_KP_Enter: run_selected_app(); return;
+  case XKB_KEY_Return: case XKB_KEY_KP_Enter: launcher_activate(); return;
   case XKB_KEY_Up: case XKB_KEY_KP_Up: case XKB_KEY_ISO_Left_Tab: L.kbd = true; launcher_move_sel(-1); return;
   case XKB_KEY_Down: case XKB_KEY_KP_Down: case XKB_KEY_Tab: L.kbd = true; launcher_move_sel(1); return;
   case XKB_KEY_Page_Up: launcher_move_sel(-rows_visible()); return;
@@ -132,15 +120,7 @@ void launcher_key(uint32_t sym, const char *utf8) {
     if (L.nidx) clip_pin(&L.clips[L.idx[L.sel]]);
     return;
   }
-  if (!has_search() && L.mode != L_CLIP) return; /* Win+V: sin caja, pero escribir filtra */
-  if (sym == XKB_KEY_BackSpace) {
-    if (!n) return;
-    while (n > 0 && (L.q[n - 1] & 0xc0) == 0x80) n--;
-    if (n > 0) n--;
-    L.q[n] = 0;
-  } else if (!kb_ctrl() && utf8 && (unsigned char)utf8[0] >= 0x20 && utf8[0] != 0x7f && n + strlen(utf8) < sizeof L.q - 1) {
-    strcat(L.q, utf8);
-  } else return;
+  if (L.mode != L_CLIP || !text_key(L.q, sizeof L.q, sym, utf8)) return; /* Win+V: sin caja, pero escribir filtra */
   L.sel = 0;
   L.top = 0; L.off = 0;
   launcher_refilter();
@@ -175,7 +155,6 @@ void launcher_close(void) {
 static void open_mode(int mode) {
   L.mode = mode;
   L.q[0] = 0;
-  L.msg[0] = 0;
   L.sel = L.top = 0; L.off = 0;
   L.hover = -1;
   L.grid = L.kbd = false;
@@ -187,10 +166,6 @@ static void open_mode(int mode) {
   else if (mode == L_CLIP) {
     load_clips(); /* como Windows 10: sin buscador ni ayuda; escribir igual filtra */
   } else if (mode == L_EMOJI) { emoji_open(); L.acc = 0; }
-  else if (mode == L_SHUTDOWN) {
-    snprintf(L.msg, sizeof L.msg, "What do you want to do?");
-    L.sel = 99;
-  }
   if (mode != L_APPS && mode != L_EMOJI) launcher_refilter();
   if (mode == L_SHUTDOWN) { power_focus = 2; power_hover = 0; power_list = false; L.sel = L.nidx - 1; L.top = 0; L.off = 0; } /* "Shut down" marcado */
   L.open = true;

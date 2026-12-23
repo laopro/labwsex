@@ -18,6 +18,7 @@ extern char *font_name; /* familias + suavizado: lo que se le pide a fcft */
 void fonts_need(const char *s);
 
 /* draw/images.c */
+void image_tint(pixman_image_t *img);
 pixman_image_t *jpeg_icon(const char *path, const uint8_t *buf, size_t len, int px);
 
 /* draw/icon_theme.c */

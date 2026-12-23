@@ -26,6 +26,8 @@ This is the first numbered development build. Existing installations may show a 
 ### Maintenance
 - Reject malformed tray images and oversized notifications. Handle PAM prompts according to their type and clear discarded password bytes.
 - Keep the installer out of the system's disk authorization policy. Previously installed policies are unchanged.
+- About 12,000 fewer lines of copied code: PNG pictures are read with the system libpng and the standard Wayland protocols come from `wayland-protocols` (a new build dependency). Large PNG wallpapers need less memory while loading.
+- The wallpaper chooser accepts every format GTK can read, WebP included; it keeps a JPEG copy of the ones the shell cannot read. A GIF or BMP wallpaper chosen before must be chosen again.
 - The source is split into one file per topic, with a map and recipes in `AGENTS.md`. Settings, commands and panels are tables. `./dev.sh` builds, tests and installs.
 - Updating now also applies the small window icons and the Alt+Tab look, and removes scripts that are no longer used.
 - A program that hangs no longer freezes the taskbar: clipboard edits, Bluetooth and power mode changes run in the background.

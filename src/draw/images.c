@@ -3,29 +3,39 @@
 #include <setjmp.h>
 #include <jpeglib.h>
 #include <dlfcn.h>
+#include <png.h>
 #include "vendor/nanosvg.h"
 #include "vendor/nanosvgrast.h"
-#include "vendor/stb_image.h"
 
 static uint32_t *load_jpeg_lib(const char *path, const uint8_t *buf, size_t len, int W, int H, int *pw, int *ph);
 
 /* ---------- imagenes ---------- */
-static pixman_image_t *scaled(pixman_image_t *src, int sw, int sh, int dw, int dh, pixman_format_code_t fmt) {
-  pixman_image_t *dst = pixman_image_create_bits(fmt, dw, dh, NULL, 0);
-  if (!dst) return NULL;
-  double kx = (double)sw / dw, ky = (double)sh / dh;
+/* src leida k veces mas grande o mas chica; al reducir promedia, para que no salga dentada */
+static void set_scale(pixman_image_t *src, double kx, double ky, int bits) {
   pixman_transform_t t;
   pixman_transform_init_scale(&t, pixman_double_to_fixed(kx), pixman_double_to_fixed(ky));
   pixman_image_set_transform(src, &t);
   if (kx > 1 || ky > 1) {
     int n;
     pixman_fixed_t *p = pixman_filter_create_separable_convolution(&n, pixman_double_to_fixed(kx), pixman_double_to_fixed(ky), PIXMAN_KERNEL_BOX,
-                                                                   PIXMAN_KERNEL_BOX, PIXMAN_KERNEL_BOX, PIXMAN_KERNEL_BOX, 2, 2);
+                                                                   PIXMAN_KERNEL_BOX, PIXMAN_KERNEL_BOX, PIXMAN_KERNEL_BOX, bits, bits);
     pixman_image_set_filter(src, PIXMAN_FILTER_SEPARABLE_CONVOLUTION, p, n);
     free(p);
   } else pixman_image_set_filter(src, PIXMAN_FILTER_BILINEAR, NULL, 0);
+}
+static pixman_image_t *scaled(pixman_image_t *src, int sw, int sh, int dw, int dh) {
+  pixman_image_t *dst = pixman_image_create_bits(PIXMAN_a8r8g8b8, dw, dh, NULL, 0);
+  if (!dst) return NULL;
+  set_scale(src, (double)sw / dw, (double)sh / dh, 2);
   pixman_image_composite32(PIXMAN_OP_SRC, src, NULL, dst, 0, 0, 0, 0, 0, 0, dw, dh);
   return dst;
+}
+void image_tint(pixman_image_t *img) { /* los iconos simbolicos se pintan del color del texto */
+  uint32_t *d = pixman_image_get_data(img);
+  for (int i = pixman_image_get_width(img) * pixman_image_get_height(img) - 1; i >= 0; i--) {
+    uint32_t a = d[i] >> 24, v = 0xe6 * a / 255;
+    d[i] = a << 24 | v << 16 | v << 8 | v;
+  }
 }
 static pixman_image_t *from_rgba(uint8_t *rgba, int w, int h, int px) {
   uint32_t *d = (uint32_t *)rgba;
@@ -37,7 +47,7 @@ static pixman_image_t *from_rgba(uint8_t *rgba, int w, int h, int px) {
   pixman_image_t *src = pixman_image_create_bits(PIXMAN_a8r8g8b8, w, h, d, w * 4);
   int dw = px, dh = px;
   if (w > h) dh = MAX(1, px * h / w); else dw = MAX(1, px * w / h);
-  pixman_image_t *tmp = (w == dw && h == dh) ? (pixman_image_ref(src), src) : scaled(src, w, h, dw, dh, PIXMAN_a8r8g8b8);
+  pixman_image_t *tmp = (w == dw && h == dh) ? (pixman_image_ref(src), src) : scaled(src, w, h, dw, dh);
   pixman_image_unref(src);
   pixman_image_t *out = pixman_image_create_bits(PIXMAN_a8r8g8b8, px, px, NULL, 0);
   if (tmp) {
@@ -81,18 +91,32 @@ void icon_stroke(Ctx *c, const char *body, int x, int y, int px, uint32_t argb) 
   if (r) nsvgDeleteRasterizer(r);
   if (img) nsvgDelete(img);
 }
+/* PNG de un archivo o de la memoria (path NULL), en el orden de bytes "format". Soltar con free */
+static uint8_t *load_png(const char *path, const void *buf, size_t len, int format, int max, int *w, int *h) {
+  png_image p = {.version = PNG_IMAGE_VERSION};
+  uint8_t *px = NULL;
+  if (path ? png_image_begin_read_from_file(&p, path) : png_image_begin_read_from_memory(&p, buf, len)) {
+    p.format = format;
+    p.flags |= PNG_IMAGE_FLAG_16BIT_sRGB; /* si no, los de 16 bits salen muy claros */
+    if ((uint64_t)p.width * p.height <= (uint64_t)max && (px = malloc(PNG_IMAGE_SIZE(p))) && !png_image_finish_read(&p, NULL, px, 0, NULL)) { free(px); px = NULL; }
+  }
+  *w = p.width; *h = p.height;
+  png_image_free(&p);
+  return px;
+}
+static pixman_image_t *png_icon(const char *path, const void *buf, size_t len, int px) {
+  int w, h;
+  uint8_t *rgba = load_png(path, buf, len, PNG_FORMAT_RGBA, 9000000, &w, &h);
+  pixman_image_t *out = rgba ? from_rgba(rgba, w, h, px) : NULL;
+  free(rgba);
+  return out;
+}
 pixman_image_t *icon_load_file(const char *path, int px) {
   if (!path || px <= 0 || px > 4096) return NULL;
   size_t n = strlen(path);
   if (n > 4 && !strcasecmp(path + n - 4, ".svg")) return load_svg(path, px);
   if ((n > 4 && !strcasecmp(path + n - 4, ".jpg")) || (n > 5 && !strcasecmp(path + n - 5, ".jpeg"))) { pixman_image_t *j = jpeg_icon(path, NULL, 0, px); if (j) return j; }
-  int w, h, ch;
-  if (!stbi_info(path, &w, &h, &ch) || (int64_t)w * h > 9000000) return NULL;
-  uint8_t *rgba = stbi_load(path, &w, &h, &ch, 4);
-  if (!rgba) return NULL;
-  pixman_image_t *out = from_rgba(rgba, w, h, px);
-  stbi_image_free(rgba);
-  return out;
+  return png_icon(path, NULL, 0, px);
 }
 pixman_image_t *icon_from_argb(int w, int h, const uint8_t *data, bool be, int px) {
   if (!data || w <= 0 || h <= 0 || (int64_t)w * h > 9000000) return NULL;
@@ -171,7 +195,6 @@ static uint32_t *load_jpeg_lib(const char *path, const uint8_t *buf, size_t len,
   *pw = w; *ph = h;
   return px;
 }
-static uint32_t *load_jpeg(const char *path, int W, int H, int *pw, int *ph) { return load_jpeg_src(path, NULL, 0, W, H, pw, ph); }
 /* icono o miniatura JPEG: x8r8g8b8 -> los bytes RGBA que espera from_rgba */
 pixman_image_t *jpeg_icon(const char *path, const uint8_t *buf, size_t len, int px) {
   int w, h;
@@ -184,34 +207,17 @@ pixman_image_t *jpeg_icon(const char *path, const uint8_t *buf, size_t len, int 
   return out;
 }
 bool image_cover(const char *path, pixman_image_t *dst) {
-  int w, h, ch, W = pixman_image_get_width(dst), H = pixman_image_get_height(dst);
-  uint32_t *d = load_jpeg(path, W, H, &w, &h);
-  if (!d) {
-    if (!stbi_info(path, &w, &h, &ch) || (int64_t)w * h > 36000000) return false;
-    uint8_t *rgb = stbi_load(path, &w, &h, &ch, 4);
-    if (!rgb) return false;
-    d = (uint32_t *)rgb;
-    for (int i = 0; i < w * h; i++) {
-      uint8_t *p = rgb + i * 4;
-      d[i] = 0xff000000u | p[0] << 16 | p[1] << 8 | p[2];
-    }
-  }
+  int w, h, W = pixman_image_get_width(dst), H = pixman_image_get_height(dst);
+  uint32_t *d = load_jpeg_src(path, NULL, 0, W, H, &w, &h);
+  if (!d) d = (uint32_t *)load_png(path, NULL, 0, PNG_FORMAT_BGRA, 36000000, &w, &h); /* = x8r8g8b8 en memoria */
+  if (!d) return false;
   pixman_image_t *src = pixman_image_create_bits(PIXMAN_x8r8g8b8, w, h, d, w * 4);
   double k = MAX((double)W / w, (double)H / h); /* cubrir la pantalla recortando */
-  pixman_transform_t t;
-  pixman_transform_init_scale(&t, pixman_double_to_fixed(1 / k), pixman_double_to_fixed(1 / k));
-  pixman_image_set_transform(src, &t);
-  if (k < 1) {
-    int n;
-    pixman_fixed_t *p = pixman_filter_create_separable_convolution(&n, pixman_double_to_fixed(1 / k), pixman_double_to_fixed(1 / k), PIXMAN_KERNEL_BOX,
-                                                                   PIXMAN_KERNEL_BOX, PIXMAN_KERNEL_BOX, PIXMAN_KERNEL_BOX, 1, 1);
-    pixman_image_set_filter(src, PIXMAN_FILTER_SEPARABLE_CONVOLUTION, p, n);
-    free(p);
-  } else pixman_image_set_filter(src, PIXMAN_FILTER_BILINEAR, NULL, 0);
+  set_scale(src, 1 / k, 1 / k, 1);
   int ox = (int)((w * k - W) / 2), oy = (int)((h * k - H) / 2);
   pixman_image_composite32(PIXMAN_OP_SRC, src, NULL, dst, ox, oy, 0, 0, 0, 0, W, H);
   pixman_image_unref(src);
-  free(d); /* stbi_image_free es free */
+  free(d);
   return true;
 }
 
@@ -247,28 +253,16 @@ pixman_image_t *logo_get(const char *name, int px, int maxw) {
     int w = x1 - x0 + 1, h = y1 - y0 + 1, dh = px, dw = MAX(1, px * w / h);
     if (dw > maxw) { dw = maxw; dh = MAX(1, maxw * h / w); }
     pixman_image_t *sub = pixman_image_create_bits(PIXMAN_a8r8g8b8, w, h, d + y0 * B + x0, B * 4);
-    img = scaled(sub, w, h, dw, dh, PIXMAN_a8r8g8b8);
+    img = scaled(sub, w, h, dw, dh);
     pixman_image_unref(sub);
-    if (img && strstr(name, "-symbolic")) { /* del color del texto, como en icon_get */
-      uint32_t *o = pixman_image_get_data(img);
-      for (int i = 0; i < dw * dh; i++) {
-        uint32_t a = o[i] >> 24;
-        o[i] = a << 24 | (0xe6 * a / 255) << 16 | (0xe6 * a / 255) << 8 | (0xe6 * a / 255);
-      }
-    }
+    if (img && strstr(name, "-symbolic")) image_tint(img);
   }
   pixman_image_unref(big);
   return img;
 }
 
 pixman_image_t *icon_from_memory(const uint8_t *buf, size_t len, int px) {
-  int w, h, ch;
   if (!buf || !len) return NULL;
   pixman_image_t *j = jpeg_icon(NULL, buf, len, px);
-  if (j) return j;
-  uint8_t *rgba = stbi_load_from_memory(buf, (int)len, &w, &h, &ch, 4);
-  if (!rgba) return NULL;
-  pixman_image_t *img = from_rgba(rgba, w, h, px);
-  stbi_image_free(rgba);
-  return img;
+  return j ? j : png_icon(NULL, buf, len, px);
 }

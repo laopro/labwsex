@@ -90,54 +90,12 @@ void list_paint(Surf *f, Ctx *c) {
   if (L.mode == L_EMOJI) { emoji_paint(f, c, L.q); return; }
   fill(c, 0, 0, f->w, f->h, C_BG);
   frame(c, 0, 0, f->w, f->h, C_BORDER);
-  int y = PAD, w = f->w - 2 * PAD;
-  if (has_search()) {
-    fill(c, PAD, y, w, SEARCH_H, C_ACCENT);              /* caja de texto de Windows 10: recta, borde de color al escribir */
-    fill(c, PAD + 2, y + 2, w - 4, SEARCH_H - 4, C_BTN);
-    draw_icon(c, "system-search-symbolic", PAD + 10, y + (SEARCH_H - 16) / 2, 16);
-    const char *ph = L.mode == L_APPS ? "Type to search" : "Search clipboard";
-    int tw = text_draw(c, F_NORMAL, PAD + 34, y, SEARCH_H, w - 44, L.q[0] ? C_FG : C_DIM, L.q[0] ? L.q : ph);
-    fill(c, PAD + 34 + (L.q[0] ? tw + 1 : 0), y + 11, 1, SEARCH_H - 22, C_FG);
-    y += SEARCH_H + 6;
-  }
-  if (L.msg[0]) { text_draw(c, L.mode == L_SHUTDOWN ? F_BOLD : F_NORMAL, PAD + 2, y, MSG_H, w, L.mode == L_SHUTDOWN ? C_FG : C_DIM, L.msg); y += MSG_H; }
-  int rh = launcher_row_h();
-  if (!L.nidx) {
-    const char *e = L.mode == L_CLIP ? (clip_loading ? "Loading clipboard…" : L.nclips ? "No matches" : "Clipboard history is empty") : "No matches";
-    text_draw(c, F_NORMAL, PAD + 6, y, rh, w, C_DIM, e);
-    return;
-  }
-  pixman_region32_t clip; /* el renglon a medias no se sale de la lista */
-  pixman_region32_init_rect(&clip, 0, y * c->s, f->w * c->s, rows_visible() * rh * c->s);
-  pixman_image_set_clip_region32(c->img, &clip);
-  for (int r = 0; r <= rows_visible() && L.top + r < L.nidx; r++) {
-    int i = L.idx[L.top + r], ry = y + r * rh - L.off;
-    bool sel = L.top + r == L.sel, hot = L.top + r == L.hover;
-    if (sel) {
-      fill(c, PAD, ry, w, rh, C_ACTIVE);
-    } else if (hot) fill(c, PAD, ry, w, rh, C_HOVER);
-    if (L.mode == L_APPS) {
-      App *a = &L.apps[i];
-      app_icon(c, a->icon, PAD + 10, ry + (rh - 24) / 2, 24);
-      text_draw(c, F_NORMAL, PAD + 44, ry, rh, w - 54, C_FG, a->name);
-    } else if (L.mode == L_CLIP) {
-      Clip *k = &L.clips[i];
-      if (k->image) {
-        clip_thumb(k, 40 * c->s);
-        if (k->thumb) icon_draw(c, k->thumb, PAD + 8, ry + (rh - 40) / 2, 40);
-        else draw_icon(c, "image-x-generic", PAD + 16, ry + (rh - 24) / 2, 24);
-      } else app_icon(c, k->pin ? "pin" : "edit-paste", PAD + 16, ry + (rh - 24) / 2, 24);
-      if (k->pin) text_draw(c, F_BOLD, PAD + 58, ry + 4, 18, w - 68, C_LINK, "Pinned");
-      text_draw(c, F_NORMAL, PAD + 58, k->pin ? ry + 20 : ry, k->pin ? rh - 24 : rh, w - 68, C_FG, k->text);
-    } else {
-      app_icon(c, power_items[i][1], PAD + 10, ry + (rh - 24) / 2, 24);
-      text_draw(c, F_NORMAL, PAD + 44, ry, rh, w - 54, C_FG, power_items[i][0]);
-    }
-  }
-  pixman_image_set_clip_region32(c->img, NULL);
-  pixman_region32_fini(&clip);
-  if (L.nidx > rows_visible()) { /* barra de desplazamiento fina */
-    int lh = rows_visible() * rh, th = MAX(16, lh * rows_visible() / L.nidx), ty = y + (lh - th) * (L.top * rh + L.off) / MAX(1, (L.nidx - rows_visible()) * rh);
-    fill_round(c, f->w - PAD + 3, ty, 3, th, 1, C_BTN_LINE);
+  int rh = launcher_row_h(); /* boton de energia: todos los renglones caben */
+  for (int r = 0; r < L.nidx; r++) {
+    int ry = PAD + r * rh, w = f->w - 2 * PAD;
+    const char *const *it = power_items[L.idx[r]];
+    if (r == L.sel || r == L.hover) fill(c, PAD, ry, w, rh, r == L.sel ? C_ACTIVE : C_HOVER);
+    app_icon(c, it[1], PAD + 10, ry + (rh - 24) / 2, 24);
+    text_draw(c, F_NORMAL, PAD + 44, ry, rh, w - 54, C_FG, it[0]);
   }
 }

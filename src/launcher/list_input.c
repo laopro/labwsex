@@ -68,7 +68,7 @@ void list_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   L.sel = r;
   L.kbd = false;
   if (L.mode == L_CLIP && (button == 0x111 || x >= f->w - PAD - 34)) { clip_menu(f, r, x, y); return; } /* "..." o clic derecho */
-  if (button == 0x110) run_selected_app();
+  if (button == 0x110) launcher_activate();
 }
 void list_release(Surf *f, int x, int y, uint32_t button) {
   if (L.mode == L_EMOJI) emoji_release();
