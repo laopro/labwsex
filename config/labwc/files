@@ -1,6 +1,7 @@
 #!/bin/sh
 # Use GIO's desktop-specific association, including custom .desktop launchers.
 [ "$#" -gt 0 ] || set -- "$HOME"
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$PATH:$HOME/.local/bin" ;; esac  # xfce4-mime-helper
 if command -v gio >/dev/null && XDG_CURRENT_DESKTOP=labwc gio open "$@"; then
   exit 0
 fi
@@ -8,4 +9,4 @@ for fm in thunar pcmanfm pcmanfm-qt nemo nautilus dolphin; do
   command -v $fm >/dev/null || continue
   case $fm in pcmanfm) exec pcmanfm -n "$@" ;; pcmanfm-qt) exec pcmanfm-qt -n "$@" ;; *) exec $fm "$@" ;; esac
 done
-exec foot -e sh -c 'ls -la "${1:-$HOME}"; exec $SHELL' sh "$@"
+exec "${0%/*}/terminal" -e sh -c 'ls -la "${1:-$HOME}"; exec $SHELL' sh "$@"

@@ -15,7 +15,7 @@
   <item label="Display settings"><action name="Execute" command="@CFG@/bin/labwc-settings Display"/></item>
   <item label="Personalize"><action name="Execute" command="@CFG@/bin/labwc-settings Personalization"/></item>
   <separator/>
-  <item label="Open terminal"><action name="Execute" command="sh -c 'cd ~ &amp;&amp; exec foot'"/></item>
-  <item label="Task manager"><action name="Execute" command="foot -e btop"/></item>
+  <item label="Open terminal"><action name="Execute" command="sh -c 'cd ~ &amp;&amp; exec @CFG@/terminal'"/></item>
+  <item label="Task manager"><action name="Execute" command="@CFG@/terminal -e btop"/></item>
 </menu>
 </openbox_menu>

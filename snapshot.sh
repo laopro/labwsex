@@ -14,7 +14,7 @@ mv "$factory/autostart" config/labwc/
 mv "$factory/labwc-mimeapps.list" config/
 rmdir "$factory"
 # foot-scroll y ram son solo de esta compu: no se publican
-for f in apply wine-foco lock environment files menu.xml osd panel project rc.xml shot.sh themerc-override; do tpl "$CFG/labwc/$f" "config/labwc/$f"; done
+for f in apply wine-foco lock environment files menu.xml project rc.xml shot.sh terminal themerc-override; do tpl "$CFG/labwc/$f" "config/labwc/$f"; done
 for f in xdg-desktop-portal/labwc-portals.conf xdg-desktop-portal-wlr/config foot/foot.ini libfm/libfm.conf \
          systemd/user/obex.service.d/no-labwc.conf systemd/user/at-spi-dbus-bus.service.d/no-labwc.conf \
          systemd/user/plasma-xdg-desktop-portal-kde.service.d/no-labwc.conf; do
@@ -24,10 +24,8 @@ for f in themerc close.xbm iconify.xbm max.xbm max_toggled.xbm close_hover-activ
 for a in labwc-energia labwc-settings; do
   f="${XDG_DATA_HOME:-$HOME/.local/share}/applications/$a.desktop"; [ -f "$f" ] && tpl "$f" "applications/$a.desktop"
 done
-mkdir -p src extras
-cp "$CFG"/labwc/src/bench.sh "$CFG"/labwc/src/*.c "$CFG"/labwc/src/*.h "$CFG"/labwc/src/Makefile src/
-rm -f src/wlr-*.[ch] src/viewporter.[ch] src/xdg-shell.[ch] src/ext-*.[ch] src/cursor-shape.[ch] src/tablet.[ch] src/virtual-keyboard.[ch]   # se generan al compilar
-cp -r "$CFG/labwc/src/protocol" "$CFG/labwc/src/vendor" src/
+mkdir -p extras
+cp -r "$CFG/labwc/src" src
 # ---------- valores de fabrica: lo tuyo (fondo, teclado, raton, color, pantallas) no se publica ----------
 # Los programas y atajos si salen de tu escritorio; esto se reemplaza por lo de un Windows 10 recien instalado.
 printf '#24344d' > config/labwc/wallpaper   # color liso (tu imagen se queda solo en tu compu)

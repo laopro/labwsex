@@ -71,7 +71,7 @@ installation manifest. Without a manifest, removal stops before touching your de
 | Panels | Wi-Fi, Bluetooth, sound (output/input), battery + brightness + power profile + night light, calendar, notifications: drawn by the taskbar itself in C, no extra programs |
 | Settings | Windows 10 style app with search: Display (night light), Sound (devices and per-app volume), Notifications, Power, Clipboard, Bluetooth (pair and manage devices), Keyboard & mouse, Shortcuts, Network (Wi-Fi networks and passwords), Personalization, Taskbar, Start menu, Default apps, Date & time. Your settings file is backed up on every change |
 | Start menu | Search as you type (most used apps first), smooth scrolling with touchpad momentum, right click with the app's own actions (e.g. Sober's settings), pin to Start/taskbar, uninstall for Flatpak apps |
-| Desktop | Icons for your Desktop folder and the Recycle Bin: drag, rubber-band select, rename (F2), Delete to the Recycle Bin and Ctrl+Z to bring it back, copy/cut/paste, type a letter to jump to an icon, Properties (with Thunar) |
+| Desktop | Icons for your Desktop folder and the Recycle Bin: drag, rubber-band select, rename (F2), Delete to the Recycle Bin, Ctrl+Z / Ctrl+Y shared with Thunar, copy/cut/paste, type a letter to jump to an icon, Properties (with Thunar) |
 | Alt+Tab | Horizontal boxes with a preview of each window, its icon and name |
 | Drives | Automatic mounting of eligible removable drives. Open internal volumes manually in Files |
 | Clipboard | Win+V history like Windows 10: cards with text or images, "..." menu to pin or delete, Clear all, automatic paste |
@@ -96,8 +96,10 @@ installation manifest. Without a manifest, removal stops before touching your de
 - **Settings → Taskbar → Window thumbnails** switches hover previews to compact icons and titles when disabled. Alt+Tab has a separate style setting.
 - **Settings → Default apps → Files** selects the folder handler for Win+E. Thunar is a fallback.
 - In Settings, press Ctrl+F to search and Escape to clear the search and return to navigation.
-- Desktop Ctrl+Z restores the latest selection from the home Recycle Bin. It checks the original
-  path and file identity and skips occupied destinations. Use the file manager for other volumes.
+- Ctrl+Z and Ctrl+Y use one history for the desktop and Thunar (the last 30 operations, kept until the
+  taskbar restarts). They never overwrite an existing file, and undoing a copy made on the desktop moves
+  it to the Recycle Bin. Only deletions to the home Recycle Bin are restored. The installer copies
+  `labwsex-thunar.so` to Thunar's extension folder; delete it from there to separate them again.
 - The Wine focus workaround is opt-in. To enable it, create an empty file named
   `~/.config/labwc/enable-wine-foco`. On login it can edit the X11 settings of Wine prefixes.
   Removing the flag stops future runs. Existing Wine edits remain in place.
@@ -164,21 +166,17 @@ clipboard and default apps. Saved in `~/.config/labwc/settings.ini`; it uses not
 
 ## Development checks
 
-Run from the repository root with the build dependencies installed. Use a temporary copy for
-the build to keep generated protocol files out of the source tree.
+Run from the repository root with the build dependencies installed. Build output goes to `dist/`.
 
 ```sh
-work=$(mktemp -d)
-cp -r src "$work/"
-make -C "$work/src"
-python3 tests/startup.py "$work/bin/labwc-settings"
-python3 tests/files.py "$work/bin/labwc-settings"
-dbus-run-session -- python3 tests/session.py "$work/bin"
-python3 tests/update.py
-python3 tests/packages.py
-python3 tests/install.py
-STRESS=15 IDLE=60 dbus-run-session -- sh src/bench.sh "$work/bin/labwc-shell"
+./dev.sh build    # compile only what changed
+./dev.sh test     # every suite in parallel, on virtual outputs
+./dev.sh asan     # the graphical suites with memory error detectors
+STRESS=15 IDLE=60 dbus-run-session -- sh src/bench.sh dist/bin/labwc-shell
 ```
+
+`AGENTS.md` maps every source file and explains how to add settings, commands, panels and pages.
+It is written for AI assistants, and `tests/structure.py` keeps it accurate.
 
 The installation test deliberately breaks one build to verify recovery. The graphical tests
 require labwc and wlr-randr. Headless rendering uses Pixman. Its memory figures describe the

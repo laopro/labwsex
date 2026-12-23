@@ -16,6 +16,7 @@ DATA = Path(os.getenv("XDG_DATA_HOME") or HOME / ".local/share")
 STATE = DATA / "labwc-ligero"
 ROOT = CFG / "labwc"
 MANIFEST = STATE / "managed.json"
+OBSOLETE = (ROOT / "panel", ROOT / "osd")
 JOURNAL = STATE / "previous.json"
 OBJECTS = STATE / "backups"
 
@@ -110,7 +111,7 @@ def uninstall():
     print("Desktop files removed. Kept personal files, recovery data, packages and system settings.")
 
 
-def prepare(stage, pixman, tty):
+def prepare(stage, updating, pixman, tty):
     """Stage binaries, templates and generated settings away from the running desktop."""
     desktop = stage / ".config/labwc"
     shutil.copytree("src", desktop / "src")
@@ -127,7 +128,7 @@ def prepare(stage, pixman, tty):
         if str(dest) in previous and dest.is_file() and not dest.is_symlink():
             if snapshot(dest) != previous[str(dest)][1]:
                 print(f"Replacing local source edit: {dest} (previous copy kept in recovery data)")
-    names = ("labwc-shell", "labwc-settings", "labwc-msg")
+    names = ("labwc-shell", "labwc-settings", "labwc-msg", "labwsex-thunar.so")
     for name in names:
         path = ROOT / "bin" / name
         if not os.access(path, os.X_OK) or str(path) not in previous:
@@ -140,7 +141,7 @@ def prepare(stage, pixman, tty):
     if not stamp.is_file() or stamp.read_text().strip() != built:
         rebuild = True
     if rebuild:
-        subprocess.run(["make", "-s", "-B", "-C", desktop / "src"], check=True)
+        subprocess.run(["make", "-s", f"-j{os.cpu_count() or 1}", "-C", desktop / "src"], check=True)
     else:
         (desktop / "bin").mkdir()
         for name in names:
@@ -176,6 +177,10 @@ def prepare(stage, pixman, tty):
     for name in ("settings.ini", "environment"):
         if (ROOT / name).is_file():
             shutil.copyfile(ROOT / name, desktop / name)
+    rc = ROOT / "rc.xml"
+    if updating and rc.is_file():  # the user's own rc.xml goes on, with labwsex's new pieces; apply below brings the rest up to date
+        staged = desktop / "rc.xml"
+        staged.write_text(merge_rc(rc.read_text(), staged.read_text()))
     # apply uses session services when run interactively. Never contact those in staging.
     env = dict(HOME=str(stage), PATH=os.environ["PATH"], GSETTINGS_BACKEND="memory",
                XDG_CONFIG_HOME=str(stage / ".config"), XDG_DATA_HOME=str(stage / "data"))
@@ -210,6 +215,7 @@ def prepare(stage, pixman, tty):
             out.write_text("if status is-login; and test (tty) = /dev/tty1; and not set -q WAYLAND_DISPLAY\n    exec labwc\nend\n")
             files[CFG / "fish/conf.d/labwc-ligero.fish"] = out
     files[HOME / ".local/bin/labwsex"] = Path("bin/labwsex")
+    files[HOME / ".local/bin/xfce4-mime-helper"] = Path("bin/xfce4-mime-helper")  # Thunar's "Open Terminal Here"
     files[STATE / "deploy.py"] = Path("system/deploy.py")
     if Path(".git").exists():
         repo = STATE / "repo"
@@ -366,7 +372,7 @@ def install(stage, updating, pixman, tty):
             else:
                 del managed[name]
     fresh = not updating and not managed and not legacy.exists() and not (ROOT / "settings.ini").exists()
-    files = prepare(stage, pixman, tty)
+    files = prepare(stage, updating, pixman, tty)
     if updating and not managed:
         # Installed by an older labwsex (no manifest): adopt its files as ours, so they update normally.
         # prepare() already rebuilt the binaries, since none of them is in a manifest yet.
@@ -375,9 +381,9 @@ def install(stage, updating, pixman, tty):
             if source.is_file():
                 target = CFG / source.relative_to("config")
                 current[str(target)] = snapshot(target)
-        for source in Path("src").iterdir():
+        for source in Path("src").rglob("*"):
             if source.is_file():
-                current[str(ROOT / "src" / source.name)] = snapshot(ROOT / "src" / source.name)
+                current[str(ROOT / source)] = snapshot(ROOT / source)
         for name, key in hashes.items():
             if name.startswith("pkg:"):
                 continue
@@ -403,13 +409,6 @@ def install(stage, updating, pixman, tty):
             continue
         before = snapshot(path)
         merging_rc = updating and path == ROOT / "rc.xml" and before is not None
-        if merging_rc:
-            old_rc = path.read_text()
-            new_rc = merge_rc(old_rc, src.read_text())
-            if new_rc != old_rc:
-                merged = stage / "merged-rc.xml"
-                merged.write_text(new_rc)
-                src = merged
         after = snapshot(src)
         original, installed = managed.get(name, (before, None))
         if before == after:
@@ -440,6 +439,13 @@ def install(stage, updating, pixman, tty):
         alt = name + ".labwc-new"  # a leftover copy from an update that kept this file: no longer needed
         if alt in managed and managed[alt][0] is None and snapshot(Path(alt)) == managed[alt][1]:
             changes[alt] = [managed.pop(alt)[1], None]
+    for name in map(str, OBSOLETE):  # no longer shipped: remove them unless the user changed them
+        if name in managed and managed[name][0] is None and snapshot(Path(name)) == managed[name][1]:
+            changes[name] = [managed.pop(name)[1], None]
+    for path in [p for ext in ("*.c", "*.h") for p in (ROOT / "src").rglob(ext)]:  # sources that moved or no longer exist
+        if path not in files and path.is_file() and not path.is_symlink():
+            changes[str(path)] = [snapshot(path), None]
+            managed.pop(str(path), None)
     manifest = stage / "manifest"
     manifest.write_text(json.dumps(managed, indent=2))
     manifest.chmod(0o600)
@@ -449,7 +455,7 @@ def install(stage, updating, pixman, tty):
     if updating and os.getenv("WAYLAND_DISPLAY"):
         if str(ROOT / "rc.xml") in changes:
             subprocess.run(["labwc", "--reconfigure"], check=False)
-        if os.getenv("XDG_RUNTIME_DIR") and (str(ROOT / "bin/labwc-shell") in changes or shell_outdated()):
+        if os.getenv("XDG_RUNTIME_DIR") and (str(ROOT / "bin/labwc-shell") in changes or str(ROOT / "rc.xml") in changes or shell_outdated()):
             subprocess.run([ROOT / "bin/labwc-msg", "reload-shell"], check=False)
             restart_old_shell()
     gtk_theme()

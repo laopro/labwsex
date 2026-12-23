@@ -1,5 +1,5 @@
-/* labwc-msg: manda una orden a labwc-shell (lo que antes hacia el script "panel" con sh + pgrep).
- * Si la barra no esta corriendo no hace nada. uso: labwc-msg menu | labwc-msg pane vol | ... */
+/* msg.c: labwc-msg, manda una orden a labwc-shell por su fifo (solo libc: cada tecla cuesta lo minimo) */
+/* Si la barra no esta corriendo no hace nada. --watch: vigilante que la reabre si se cae. uso: labwc-msg menu ... */
 #include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>

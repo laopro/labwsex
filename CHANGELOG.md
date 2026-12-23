@@ -7,6 +7,12 @@ This is the first numbered development build. Existing installations may show a 
 ### Desktop
 - Emoji panel like the one in Windows 10 (Win+. or Win+;). Drag it by its header. Fonts loaded for it are released when it closes.
 - Icon themes are read in a single pass, so Start opens with much less CPU the first time it meets a new icon.
+- Choose the default terminal in Settings > Default apps. Every "open a terminal" action uses it.
+- Ctrl+Z and Ctrl+Y share one history between the desktop and Thunar: moves, copies, renames and deletions are undone in order from either one. Thunar needs a small extension that the installer adds.
+- Maximized windows no longer end up behind the taskbar when it restarts.
+- GTK apps keep the accent color under the pointer and in unfocused windows, where some controls turned blue.
+- Window screenshots include the title bar again. Title bar icons are smaller.
+- Files dragged from Thunar and other apps land on the desktop cell where they were dropped. They are moved within a disk and copied from another one, like in Windows. "Open Terminal Here" in Thunar works without the rest of XFCE.
 - Every menu, panel, tooltip and notification shares one set of colors, taken from the Windows 10 dark context menu. Links are easier to read.
 - The battery panel shows a large percentage, the clipboard opens next to the tray, and the taskbar menu has "Show the desktop".
 - Settings draws its own icons, which makes it start with less CPU. GTK menus highlight in gray and GTK 4 menus have a single border.
@@ -19,6 +25,8 @@ This is the first numbered development build. Existing installations may show a 
 ### Maintenance
 - Reject malformed tray images and oversized notifications. Handle PAM prompts according to their type and clear discarded password bytes.
 - Keep the installer out of the system's disk authorization policy. Previously installed policies are unchanged.
+- The source is split into one file per topic, with a map and recipes in `AGENTS.md`. Settings, commands and panels are tables. `./dev.sh` builds, tests and installs.
+- Win+Up and "Always on top" are handled by the bar itself. The `panel` and `osd` scripts are gone; updates convert an existing `rc.xml`.
 - Run `labwsex diagnose` for a local text report. No background collector or automatic upload.
 - Add an Arch Linux CI job and a startup selection test.
 

@@ -1,0 +1,23 @@
+#!/bin/sh
+# github.com/laopro/labwsex: Thunar opens the terminal through exo, which needs this program from xfce4-settings.
+# This stands in for it without installing the rest of XFCE. If the real one exists, it is used instead.
+for real in /usr/bin/xfce4-mime-helper /usr/local/bin/xfce4-mime-helper; do [ -x "$real" ] && exec "$real" "$@"; done
+kind= arg=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --launch) kind=$2; shift ;;
+    --launch=*) kind=${1#*=} ;;
+    *) arg="$arg${arg:+ }$1" ;;
+  esac
+  shift
+done
+case $kind in
+  TerminalEmulator)
+    t=${XDG_CONFIG_HOME:-$HOME/.config}/labwc/terminal  # the one chosen in Settings > Default apps
+    [ -n "$arg" ] && exec "$t" -e sh -c "$arg"
+    exec "$t" ;;
+  FileManager) exec "${XDG_CONFIG_HOME:-$HOME/.config}/labwc/files" "${arg:-$HOME}" ;;
+  WebBrowser) exec xdg-open "${arg:-https://}" ;;
+  MailReader) exec xdg-open "${arg:-mailto:}" ;;
+esac
+exit 1

@@ -16,20 +16,13 @@ jobs:
       - name: Compile and test without a physical display
         run: |
           useradd -m tester
-          cp -r src tests bin config system themes applications RELEASE install.sh uninstall.sh /home/tester/
+          cp -r src tests bin config system themes applications AGENTS.md dev.sh RELEASE install.sh uninstall.sh /home/tester/
           chown -R tester:tester /home/tester
           runuser -u tester -- sh -ec '
             cd /home/tester
-            mkdir -p work && cp -r src work/src
-            make -j2 -C work/src
-            python tests/files.py work/bin/labwc-settings
-            python tests/startup.py work/bin/labwc-settings
-            python tests/packages.py
-            python tests/update.py
-            python tests/install.py
+            ./dev.sh test structure files startup packages update install
             # The packaged compositor requests CAP_SYS_NICE, unavailable in Docker.
             # A fresh unprivileged copy needs no file capabilities for headless tests.
-            install -m 755 "$(command -v labwc)" work/bin/labwc
-            PATH="$PWD/work/bin:$PATH" dbus-run-session -- python tests/session.py work/bin
-            PATH="$PWD/work/bin:$PATH" dbus-run-session -- python tests/menus.py work/bin work/src
+            install -m 755 "$(command -v labwc)" dist/bin/labwc
+            ./dev.sh test session menus
           '

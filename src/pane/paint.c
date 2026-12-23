@@ -1,0 +1,170 @@
+/* pane/paint.c: dibujo de todos los paneles (cada tipo de fila R_*) */
+#include "pane/pane.h"
+
+static void draw_switch(Ctx *c, int x, int y, bool on) {
+  if (on) {
+    fill_round(c, x, y, 38, 20, 10, C_ACCENT);
+    fill_round(c, x + 23, y + 5, 10, 10, 5, C_WHITE);
+  } else {
+    fill_round(c, x, y, 38, 20, 10, 0xffcccccc);  /* apagado: contorno claro, como Windows 10 */
+    fill_round(c, x + 2, y + 2, 34, 16, 8, C_BG);
+    fill_round(c, x + 5, y + 5, 10, 10, 5, 0xffcccccc);
+  }
+}
+int slider_x0(Row *r) { return PAD + (r->icon[0] ? 30 : 2); }
+int slider_w(Row *r) { return PW - PAD - VAL_W - 4 - slider_x0(r); }
+
+void pane_paint(Surf *f, Ctx *c) {
+  /* mismo color que la barra; borde fino solo en los lados que no tocan la barra */
+  fill(c, 0, 0, f->w, f->h, C_BG);
+  frame(c, 0, S.bar_top ? -1 : 0, f->w, f->h + 1, C_BORDER);
+  for (int i = 0; i < P.n; i++) {
+    Row *r = &P.r[i];
+    int y = row_y(i), h = r->h, w = f->w - 2 * PAD;
+    if (y + h < 0 || y > f->h) continue;
+    bool hot = i == P.hover;
+    switch (r->k) {
+    case R_TITLE: {
+      if (P.kind == PANE_PROJ) { text_px(c, 23, true, 24, y, h, C_WHITE, r->text); break; }
+      int tx = PAD;
+      if (P.kind == PANE_BAT && r->icon[0]) { /* porcentaje grande, como en Windows 10 */
+        draw_icon(c, r->icon, PAD, y + 4, 40);
+        text_px(c, 30, true, PAD + 50, y, h, C_WHITE, r->text);
+        break;
+      }
+      if (r->icon[0]) { draw_icon(c, r->icon, PAD, y + (h - 20) / 2, 20); tx += 28; }
+      if (P.kind == PANE_CAL && i == 0)
+        cal_clock(c, y);
+      else
+        text_draw(c, F_BOLD, tx, y, h, w - (tx - PAD) - 70, C_FG, r->text);
+      if (r->sub[0]) { /* enlace a la derecha ("Clear all") */
+        int lw = text_width(c, F_NORMAL, r->sub);
+        text_draw(c, F_NORMAL, PW - PAD - lw, y, h, lw, hot ? C_FG : C_LINK, r->sub);
+      }
+      break;
+    }
+    case R_LINK: {
+      int left = P.kind == PANE_CAL || P.kind == PANE_LANG || P.kind == PANE_PROJ ? 24 : PAD;
+      text_draw(c, F_NORMAL, left, y, h, PW - 2 * left, hot ? C_FG : C_LINK, r->text);
+      break;
+    }
+    case R_HEAD: { /* dispositivo de sonido: clic despliega la lista, con flecha como en Windows 10 */
+      if (hot) fill(c, PAD - 6, y + 2, w + 12, h - 4, C_HOVER);
+      text_draw(c, F_NORMAL, PAD, y, h, w - 24, C_FG, r->text);
+      for (int k = 0; k < 5; k++) { /* flecha de 9 px: hacia arriba desplegado, hacia abajo plegado */
+        int yy = y + h / 2 + (r->on ? 2 - k : k - 2);
+        fill(c, PW - PAD - 10 + k, yy, 1, 1, C_FG);
+        fill(c, PW - PAD - 2 - k, yy, 1, 1, C_FG);
+      }
+      break;
+    }
+    case R_BTNS: { /* botones a la derecha: el principal con color */
+      int bw = MAX(96, text_width(c, F_NORMAL, r->text) + 28), bx = PW - PAD - bw;
+      fill(c, bx, y + 4, bw, h - 8, P.hover == i && P.hpart == 1 ? C_ACCENT_HI : C_ACCENT);
+      text_draw(c, F_NORMAL, bx + (bw - text_width(c, F_NORMAL, r->text)) / 2, y + 4, h - 8, bw, C_WHITE, r->text);
+      if (r->sub[0]) {
+        int sw = MAX(96, text_width(c, F_NORMAL, r->sub) + 28), sx = bx - 8 - sw;
+        fill(c, sx, y + 4, sw, h - 8, P.hover == i && P.hpart == 2 ? C_BTN_LINE : C_BTN);
+        text_draw(c, F_NORMAL, sx + (sw - text_width(c, F_NORMAL, r->sub)) / 2, y + 4, h - 8, sw, C_FG, r->sub);
+      }
+      break;
+    }
+    case R_STEPS: { /* modo de energia: 3 paradas, como el deslizador de Windows 10 */
+      int x0 = PAD + 6, sw = PW - 2 * PAD - 12, cy = y + 14, fx = x0 + sw * r->val / 2;
+      fill(c, x0, cy - 1, sw, 2, 0xff999999);
+      fill(c, x0, cy - 1, fx - x0, 2, C_ACCENT);
+      for (int k = 0; k < 3; k++) fill(c, x0 + sw * k / 2 - (k == 2), cy + 6, 1, 5, 0xff999999);
+      fill_round(c, fx - 4, cy - 12, 8, 24, 4, i == P.drag ? C_WHITE : C_ACCENT);
+      text_draw(c, F_NORMAL, PAD, y + 28, 20, w / 2, C_DIM, "Best battery life");
+      int lw = text_width(c, F_NORMAL, "Best performance");
+      text_draw(c, F_NORMAL, PW - PAD - lw, y + 28, 20, lw, C_DIM, "Best performance");
+      break;
+    }
+    case R_TEXT: text_draw(c, F_NORMAL, PAD, y, h, w, C_DIM, r->text); break;
+    case R_CAL: cal_paint(c, y); break;
+    case R_SEP:
+      if (P.kind == PANE_CAL) fill(c, 1, y + h / 2, PW - 2, 1, C_BORDER);
+      else fill(c, PAD, y + h / 2, w, 1, C_BORDER);
+      break;
+    case R_TOGGLE:
+      if (hot) fill_round(c, PAD - 6, y + 2, w + 12, h - 4, 0, C_HOVER);
+      text_draw(c, F_BOLD, PAD, y, h, w - 50, C_FG, r->text);
+      draw_switch(c, PW - PAD - 38, y + (h - 20) / 2, r->on);
+      break;
+    case R_SLIDER: {
+      int x0 = slider_x0(r), sw = slider_w(r), cy = y + h / 2, fx = x0 + sw * CLAMP(r->val, 0, 100) / 100;
+      if (r->icon[0]) {
+        if (hot && P.drag < 0) fill_round(c, PAD - 4, cy - 13, 26, 26, 0, C_HOVER);
+        draw_icon(c, r->icon, PAD, cy - 9, 18);
+      }
+      fill(c, x0, cy - 1, sw, 2, 0xff999999);                       /* deslizador de Windows 10 */
+      if (!r->muted) fill(c, x0, cy - 1, fx - x0, 2, C_ACCENT);
+      fill_round(c, fx - 4, cy - 12, 8, 24, 4, r->muted ? 0xff999999 : i == P.drag ? C_WHITE : C_ACCENT);
+      char t[16];
+      if (P.kind == PANE_VOL && !r->muted) { /* solo el numero, grande */
+        snprintf(t, sizeof t, "%d", r->val);
+        text_px(c, 20, false, PW - PAD - text_px_width(c, 20, false, t), y, h, C_FG, t);
+        break;
+      }
+      snprintf(t, sizeof t, r->muted ? "Muted" : "%d%%", r->val);
+      text_draw(c, F_NORMAL, PW - PAD - VAL_W + 6, y, h, VAL_W, r->muted ? C_DIM : C_FG, t);
+      break;
+    }
+    case R_CHOICE:
+      if (hot) fill_round(c, PAD - 6, y + 2, w + 12, h - 4, 0, C_HOVER);
+      if (r->on) fill(c, PAD - 6, y + 10, 3, h - 20, C_ACCENT);
+      if (r->sub[0]) {
+        text_draw(c, r->on ? F_BOLD : F_NORMAL, PAD + 4, y + 4, 20, w - 4, C_FG, r->text);
+        text_draw(c, F_NORMAL, PAD + 4, y + 22, 18, w - 4, C_DIM, r->sub);
+      } else text_draw(c, r->on ? F_BOLD : F_NORMAL, PAD + 4, y, h, w - 4, C_FG, r->text);
+      break;
+    case R_ITEM: {
+      if (P.kind == PANE_LANG || P.kind == PANE_PROJ) {
+        if (r->on || (hot && !r->off)) fill(c, 1, y, PW - 2, h, r->on ? C_ACCENT : C_HOVER);
+        if (P.kind == PANE_LANG) {
+          text_draw(c, F_NORMAL, 20, y, h, 48, C_WHITE, r->icon);
+          text_draw(c, F_NORMAL, 78, y + 9, 23, PW - 90, C_WHITE, r->text);
+          text_draw(c, F_NORMAL, 78, y + 32, 23, PW - 90, r->on ? C_WHITE : 0xffbbbbbb, r->sub);
+        } else {
+          uint32_t col = r->off && !r->on ? C_DIM : C_WHITE;
+          proj_glyph(c, 24, y + h / 2 - 10, r->id - 1, col);
+          text_px(c, MAX(16, S.font_px), false, 94, y, h, col, r->text);
+        }
+        break;
+      }
+      if (hot && !r->off) fill_round(c, PAD - 6, y + 2, w + 12, h - 4, 0, C_HOVER);
+      if (r->on) fill(c, PAD - 6, y + 10, 3, h - 20, C_ACCENT);
+      int ix = r->icon[0] ? 32 : 4, tw = w - ix - (r->trash ? 28 : 0);
+      if (r->icon[0]) draw_icon(c, r->icon, PAD + 2, y + (h - 20) / 2, 20);
+      if (!r->sub[0]) text_draw(c, r->on ? F_BOLD : F_NORMAL, PAD + ix, y, h, tw, r->off ? C_DIM : C_FG, r->text);
+      else {
+        text_draw(c, r->on ? F_BOLD : F_NORMAL, PAD + ix, y + 4, 20, tw, C_FG, r->text);
+        text_draw(c, F_NORMAL, PAD + ix, y + 22, 18, tw, C_DIM, r->sub);
+      }
+      if (r->trash) text_draw(c, F_NORMAL, PW - PAD - 18, y, h, 20, hot ? C_FG : C_DIM, "×");
+      break;
+    }
+    case R_BUTTON: {
+      int bw = text_width(c, F_NORMAL, r->text) + 32, bx = (PW - bw) / 2;
+      fill_round(c, bx, y + 5, bw, h - 10, 4, hot ? C_HOVER : C_BTN);
+      text_draw(c, F_NORMAL, bx + 16, y + 5, h - 10, bw - 32, C_FG, r->text);
+      break;
+    }
+    case R_ENTRY: {
+      int bw = 78, ew = w - bw - 8 - 30;
+      fill_round(c, PAD, y + 6, ew, h - 12, 0, C_ACCENT);
+      fill_round(c, PAD + 1, y + 7, ew - 2, h - 14, 0, C_BTN);
+      char shown[160];
+      if (P.show_pw) snprintf(shown, sizeof shown, "%s", P.pw);
+      else { size_t n = 0; for (const char *s = P.pw; *s && n + 4 < sizeof shown; s++) if ((*s & 0xc0) != 0x80) { memcpy(shown + n, "\xe2\x80\xa2", 3); n += 3; } shown[n] = 0; }
+      int tx = PAD + 10, tw = text_draw(c, F_NORMAL, tx, y + 6, h - 12, ew - 24, *P.pw ? C_FG : C_DIM, *P.pw ? shown : "Password");
+      if (*P.pw) fill(c, MIN(tx + tw + 1, PAD + ew - 8), y + 14, 1, h - 28, C_FG);
+      else fill(c, tx, y + 14, 1, h - 28, C_FG);
+      draw_icon(c, P.show_pw ? "view-conceal-symbolic" : "view-reveal-symbolic", PAD + ew + 6, y + (h - 18) / 2, 18);
+      fill_round(c, PW - PAD - bw, y + 6, bw, h - 12, 0, C_ACCENT);
+      text_draw(c, F_NORMAL, PW - PAD - bw + 10, y + 6, h - 12, bw - 20, C_WHITE, "Connect");
+      break;
+    }
+    }
+  }
+}

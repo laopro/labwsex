@@ -7,7 +7,7 @@ import sys
 import tempfile
 import time
 
-bins, src = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+bins, protocols = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()/'proto'
 assert os.environ.get("DBUS_SESSION_BUS_ADDRESS")
 here = Path(__file__).resolve().parent
 TICK = os.sysconf("SC_CLK_TCK")
@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # a hidden volume icon, so the ^ box exists
     (cfg/'settings.ini').write_text('[bar]\nshow_volume=false\nmeter_ram=true\nmeter_cpu=true\n')
     flags = subprocess.check_output(['pkg-config','--cflags','--libs','wayland-client'],text=True).split()
-    subprocess.run(['cc','-O1','-w',f'-I{src}',here/'pointer.c',src/'wlr-virtual-pointer.c',src/'xdg-shell.c','-o',home/'pointer',*flags],check=True)
+    subprocess.run(['cc','-O1','-w',f'-I{protocols}',here/'pointer.c',protocols/'wlr-virtual-pointer.c',protocols/'xdg-shell.c','-o',home/'pointer',*flags],check=True)
     env = dict(HOME=tmp, XDG_RUNTIME_DIR=tmp, XDG_CONFIG_HOME=str(cfg.parent), PATH=os.environ['PATH'],
                DBUS_SESSION_BUS_ADDRESS=os.environ['DBUS_SESSION_BUS_ADDRESS'],
                DBUS_SYSTEM_BUS_ADDRESS='unix:path='+tmp+'/disabled',

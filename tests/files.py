@@ -58,3 +58,15 @@ with tempfile.TemporaryDirectory() as tmp:
         if (home/'opened').exists(): break
         time.sleep(.01)
     assert (home/'opened').exists()
+    # Thunar opens the terminal through this stand-in; the folder with spaces must reach it
+    if not Path('/usr/bin/xfce4-mime-helper').exists():
+        fake = home/'fake'; fake.mkdir()
+        (fake/'foot').write_text('#!/bin/sh\nprintf "%s|%s" "$PWD" "$*" > "'+tmp+'/term"\n'); (fake/'foot').chmod(0o700)
+        helper = Path('bin/xfce4-mime-helper').resolve()
+        term = Path(env.get('XDG_CONFIG_HOME', home/'.config'))/'labwc/terminal'
+        term.parent.mkdir(parents=True, exist_ok=True); term.write_bytes(Path('config/labwc/terminal').read_bytes()); term.chmod(0o700)
+        tenv = dict(env, PATH=f"{fake}:{env['PATH']}")
+        subprocess.run([helper, '--launch', 'TerminalEmulator'], env=tenv, cwd=docs, check=True)
+        assert (home/'term').read_text() == f'{docs}|'
+        subprocess.run([helper, '--launch', 'TerminalEmulator', 'echo hi'], env=tenv, cwd=docs, check=True)
+        assert (home/'term').read_text() == f'{docs}|-e sh -c echo hi'

@@ -1,0 +1,62 @@
+/* TODOS los ajustes que lee la barra. Una linea = campo S.CAMPO + lectura de settings.ini + que rehacer si cambia (FX_*).
+ * El interruptor va en settings/pg_*.c con la misma seccion, clave y valor de fabrica (tests/structure.py lo comprueba).
+ *   BOOL(campo, seccion, clave, fabrica, fx)            NUM(campo, seccion, clave, fabrica, min, max, fx)
+ *   TEXT(campo, tamano, seccion, clave, fabrica, fx)    IS(campo, seccion, clave, "valor", fx): true si vale eso
+ * Ademas, a mano en conf.c: accent (y sus dos tonos) y las barritas meter[]. */
+NUM(font_px, "appearance", "font_px", 13, 10, 20, FX_FONTS | FX_DESK_DRAW | FX_NOTIFY)
+NUM(title_h, "appearance", "title_h", 30, 20, 48, 0)
+TEXT(icon_theme, 64, "appearance", "icon_theme", "", FX_ICONS | FX_DESK_DRAW)
+BOOL(night, "display", "night_light", false, FX_NIGHT)
+
+IS(bar_top, "bar", "position", "top", FX_BARS)
+NUM(bar_h, "bar", "height", 40, 28, 64, FX_BARS)
+BOOL(bar_all, "bar", "all_displays", true, FX_BAR_SYNC)
+BOOL(bar_compact, "bar", "compact", false, 0)
+BOOL(clock24, "bar", "clock_24h", false, 0)
+BOOL(show_date, "bar", "show_date", true, 0)
+BOOL(show_bt, "bar", "show_bluetooth", false, 0) /* apagados: van en la cajita ^ */
+BOOL(show_net, "bar", "show_network", true, 0)
+BOOL(show_vol, "bar", "show_volume", true, 0)
+BOOL(show_bat, "bar", "show_battery", true, 0)
+BOOL(show_layout, "bar", "show_layout", true, 0)
+BOOL(show_power, "bar", "show_power", false, 0)
+BOOL(show_desk, "bar", "show_desktop_button", true, 0)
+BOOL(tray_all, "bar", "tray_all", false, 0) /* como Windows 10: los iconos nuevos van a la cajita */
+BOOL(bat_pct, "bar", "battery_percent", false, 0) /* el % junto al icono de la bateria */
+BOOL(task_labels, "bar", "labels", true, 0) /* apagado: solo iconos, como Windows */
+BOOL(task_thumbnails, "bar", "window_thumbnails", true, FX_PREVIEW)
+BOOL(task_group, "bar", "combine", false, 0) /* las ventanas de la misma app en un solo boton */
+TEXT(start_text, 64, "bar", "start_text", "Start", 0) /* vacio = sin texto */
+TEXT(start_icon, 256, "bar", "start_icon", "", 0)
+
+BOOL(desk_icons, "desktop", "show_icons", true, FX_DESK_LOAD)
+BOOL(desk_trash, "desktop", "show_recycle_bin", true, FX_DESK_LOAD)
+
+/* minutos; 0 = nunca. _bat: con bateria */
+NUM(lock_min, "power", "lock_minutes", 10, 0, 600, FX_IDLE)
+BOOL(dim_idle, "power", "dim_before_lock", true, FX_IDLE) /* oscurecer la pantalla 30 s antes de bloquear o suspender */
+NUM(suspend_min, "power", "suspend_minutes", 30, 0, 600, FX_IDLE)
+NUM(suspend_min_bat, "power", "suspend_minutes_battery", 15, 0, 600, FX_IDLE)
+NUM(screen_min, "power", "screen_off_minutes", 10, 0, 600, FX_IDLE)
+NUM(screen_min_bat, "power", "screen_off_minutes_battery", 5, 0, 600, FX_IDLE)
+NUM(hib_after, "power", "hibernate_after", 0, 0, 1440, 0)
+TEXT(power_button, 16, "power", "button", "menu", 0) /* menu, suspend, hibernate, poweroff, lock, nothing */
+NUM(lock_dim, "lock", "dim", 40, 0, 90, 0) /* % que se oscurece el fondo de la pantalla de bloqueo */
+NUM(saver, "battery", "saver", 20, 0, 50, 0) /* % en el que entra el ahorro */
+NUM(bat_low, "battery", "low", 15, 0, 50, 0)
+NUM(bat_crit, "battery", "critical", 5, 0, 30, 0)
+TEXT(bat_action, 16, "battery", "critical_action", "suspend", 0) /* suspend, hibernate, poweroff, none */
+
+NUM(notif_history, "notifications", "history", 20, 0, 20, FX_NOTIFY)
+NUM(notif_timeout, "notifications", "timeout", 6, 1, 60, 0) /* segundos */
+IS(notif_top, "notifications", "position", "top-right", FX_NOTIFY)
+TEXT(muted, 256, "notifications", "muted", "", 0)
+
+NUM(clip_max, "clipboard", "max_items", 25, 5, 500, 0)
+BOOL(clip_keep, "clipboard", "keep_after_restart", true, 0)
+BOOL(clip_paste, "clipboard", "auto_paste", true, 0)
+NUM(clip_rows, "clipboard", "rows", 8, 4, 14, 0)
+
+NUM(menu_rows, "start_menu", "rows", 10, 5, 16, 0)
+NUM(menu_width, "start_menu", "width", 320, 280, 900, 0) /* la lista; los mosaicos anclados van aparte */
+BOOL(menu_frequent, "start_menu", "most_used_first", true, 0)

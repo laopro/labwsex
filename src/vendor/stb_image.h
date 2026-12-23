@@ -57,7 +57,6 @@
 
    Full documentation under "DOCUMENTATION" below.
 
-
 LICENSE
 
   See end of file for license information.
@@ -77,7 +76,6 @@ RECENT REVISION HISTORY:
       2.24  (2020-02-02) fix warnings; thread-local failure_reason and flip_vertically
 
    See end of file for full revision history.
-
 
  ============================    Contributors    =========================
 
@@ -396,7 +394,6 @@ RECENT REVISION HISTORY:
 //    very big.
 
 #ifndef STBI_NO_STDIO
-#include <stdio.h>
 #endif // STBI_NO_STDIO
 
 #define STBI_VERSION 1
@@ -524,7 +521,6 @@ STBIDEF int      stbi_is_hdr          (char const *filename);
 STBIDEF int      stbi_is_hdr_from_file(FILE *f);
 #endif // STBI_NO_STDIO
 
-
 // get a VERY brief reason for failure
 // on most compilers (and ALL modern mainstream compilers) this is threadsafe
 STBIDEF const char *stbi_failure_reason  (void);
@@ -567,8 +563,6 @@ STBIDEF int      stbi_is_16_bit          (char const *filename);
 STBIDEF int      stbi_is_16_bit_from_file(FILE *f);
 #endif
 
-
-
 // for image formats that explicitly notate that they have premultiplied alpha,
 // we just return the colors as stored in the file. set this flag to force
 // unpremultiplication. results are undefined if the unpremultiply overflow.
@@ -597,7 +591,6 @@ STBIDEF int   stbi_zlib_decode_buffer(char *obuffer, int olen, const char *ibuff
 
 STBIDEF char *stbi_zlib_decode_noheader_malloc(const char *buffer, int len, int *outlen);
 STBIDEF int   stbi_zlib_decode_noheader_buffer(char *obuffer, int olen, const char *ibuffer, int ilen);
-
 
 #ifdef __cplusplus
 }
@@ -643,7 +636,6 @@ STBIDEF int   stbi_zlib_decode_noheader_buffer(char *obuffer, int olen, const ch
 #define STBI_NO_ZLIB
 #endif
 
-
 #include <stdarg.h>
 #include <stddef.h> // ptrdiff_t on osx
 #include <stdlib.h>
@@ -655,7 +647,6 @@ STBIDEF int   stbi_zlib_decode_noheader_buffer(char *obuffer, int olen, const ch
 #endif
 
 #ifndef STBI_NO_STDIO
-#include <stdio.h>
 #endif
 
 #ifndef STBI_ASSERT
@@ -668,7 +659,6 @@ STBIDEF int   stbi_zlib_decode_noheader_buffer(char *obuffer, int olen, const ch
 #else
 #define STBI_EXTERN extern
 #endif
-
 
 #ifndef _MSC_VER
    #ifdef __cplusplus
@@ -879,7 +869,6 @@ typedef struct
    stbi_uc *img_buffer, *img_buffer_end;
    stbi_uc *img_buffer_original, *img_buffer_original_end;
 } stbi__context;
-
 
 static void stbi__refill_buffer(stbi__context *s);
 
@@ -1420,7 +1409,6 @@ static FILE *stbi__fopen(char const *filename, char const *mode)
    return f;
 }
 
-
 STBIDEF stbi_uc *stbi_load(char const *filename, int *x, int *y, int *comp, int req_comp)
 {
    FILE *f = stbi__fopen(filename, "rb");
@@ -1460,7 +1448,6 @@ STBIDEF stbi_us *stbi_load_16(char const *filename, int *x, int *y, int *comp, i
    fclose(f);
    return result;
 }
-
 
 #endif //!STBI_NO_STDIO
 
@@ -1643,7 +1630,6 @@ static float stbi__h2l_gamma_i=1.0f/2.2f, stbi__h2l_scale_i=1.0f;
 
 STBIDEF void   stbi_hdr_to_ldr_gamma(float gamma) { stbi__h2l_gamma_i = 1/gamma; }
 STBIDEF void   stbi_hdr_to_ldr_scale(float scale) { stbi__h2l_scale_i = 1/scale; }
-
 
 //////////////////////////////////////////////////////////////////////////////
 //
@@ -4715,7 +4701,6 @@ typedef struct
    int is_iphone;
 } stbi__png;
 
-
 enum {
    STBI__F_none=0,
    STBI__F_sub=1,
@@ -5428,7 +5413,6 @@ static int stbi__bmp_test(stbi__context *s)
    return r;
 }
 
-
 // returns 0..31 for the highest set bit
 static int stbi__high_bit(unsigned int z)
 {
@@ -5586,7 +5570,6 @@ static void *stbi__bmp_parse_header(stbi__context *s, stbi__bmp_data *info)
    }
    return (void *) 1;
 }
-
 
 static void *stbi__bmp_load(stbi__context *s, int *x, int *y, int *comp, int req_comp, stbi__result_info *ri)
 {
@@ -7767,7 +7750,6 @@ STBIDEF int stbi_is_16_bit_from_callbacks(stbi_io_callbacks const *c, void *user
       0.50  (2006-11-19)
               first released version
 */
-
 
 /*
 ------------------------------------------------------------------------------

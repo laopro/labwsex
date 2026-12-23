@@ -13,14 +13,15 @@
   <desktops number="2"/>
   <keyboard>
     <keybind key="XF86Launch9"><action name="Unfocus"/></keybind> <!-- lo usa la barra: tocar el escritorio quita el foco a la ventana -->
+    <keybind key="XF86Launch7"><action name="ToggleAlwaysOnTop"/></keybind> <!-- la barra: "siempre visible" -->
     <keybind key="XF86PowerOff"><action name="Execute" command="@CFG@/bin/labwc-msg powerkey"/></keybind> <!-- boton de encendido: lo que diga Settings > Power (la barra le quita a logind el apagar de golpe) -->
     <default/>
     <keybind key="Super_L" onRelease="yes" overrideInhibition="yes"><action name="Execute" command="@CFG@/bin/labwc-msg menu"/></keybind>
     <!-- Alt+F4: cierra la ventana activa; en el escritorio abre el menu de apagar en el centro, como Windows -->
     <keybind key="A-F4" overrideInhibition="yes"><action name="ForEach"><query focused="yes"/><then><action name="Close"/></then><none><action name="Execute" command="@CFG@/bin/labwc-msg shutdown"/></none></action></keybind>
     <keybind key="W-e"><action name="Execute" command="@CFG@/files"/></keybind>
-    <keybind key="C-A-t"><action name="Execute" command="foot"/></keybind>
-    <keybind key="C-S-Escape"><action name="Execute" command="foot -e btop"/></keybind>
+    <keybind key="C-A-t"><action name="Execute" command="@CFG@/terminal"/></keybind>
+    <keybind key="C-S-Escape"><action name="Execute" command="@CFG@/terminal -e btop"/></keybind>
     <keybind key="W-l"><action name="Execute" command="@CFG@/lock"/></keybind>
     <keybind key="Print"><action name="Execute" command="@CFG@/shot.sh full"/></keybind>
     <keybind key="W-S-s"><action name="Execute" command="@CFG@/shot.sh area"/></keybind>
@@ -42,8 +43,8 @@
     <!-- Win+flechas como en Windows: mitades, cuartos, maximizar, restaurar y minimizar -->
     <keybind key="W-Left"><action name="If"><query tiled="up-right"/><then><action name="SnapToEdge" direction="up-left"/></then><else><action name="If"><query tiled="down-right"/><then><action name="SnapToEdge" direction="down-left"/></then><else><action name="If"><query tiled="right"/><then><action name="UnSnap"/></then><else><action name="SnapToEdge" direction="left"/></else></action></else></action></else></action></keybind>
     <keybind key="W-Right"><action name="If"><query tiled="up-left"/><then><action name="SnapToEdge" direction="up-right"/></then><else><action name="If"><query tiled="down-left"/><then><action name="SnapToEdge" direction="down-right"/></then><else><action name="If"><query tiled="left"/><then><action name="UnSnap"/></then><else><action name="SnapToEdge" direction="right"/></else></action></else></action></else></action></keybind>
-    <keybind key="W-Up"><action name="Execute" command="@CFG@/panel up"/></keybind>
-    <keybind key="W-C-A-Up"><action name="If"><query maximized="both"/><then><action name="None"/></then><else><action name="If"><query tiled="down-left"/><then><action name="SnapToEdge" direction="left"/></then><else><action name="If"><query tiled="down-right"/><then><action name="SnapToEdge" direction="right"/></then><else><action name="If"><query tiled="left"/><then><action name="SnapToEdge" direction="up-left"/></then><else><action name="If"><query tiled="right"/><then><action name="SnapToEdge" direction="up-right"/></then><else><action name="Maximize"/></else></action></else></action></else></action></else></action></else></action></keybind>
+    <keybind key="W-Up"><action name="Execute" command="@CFG@/bin/labwc-msg up"/></keybind>
+    <keybind key="XF86Launch8"><action name="If"><query maximized="both"/><then><action name="None"/></then><else><action name="If"><query tiled="down-left"/><then><action name="SnapToEdge" direction="left"/></then><else><action name="If"><query tiled="down-right"/><then><action name="SnapToEdge" direction="right"/></then><else><action name="If"><query tiled="left"/><then><action name="SnapToEdge" direction="up-left"/></then><else><action name="If"><query tiled="right"/><then><action name="SnapToEdge" direction="up-right"/></then><else><action name="Maximize"/></else></action></else></action></else></action></else></action></else></action></keybind>
     <keybind key="W-Down"><action name="If"><query maximized="both"/><then><action name="UnMaximize"/></then><else><action name="If"><query tiled="up-left"/><then><action name="SnapToEdge" direction="left"/></then><else><action name="If"><query tiled="up-right"/><then><action name="SnapToEdge" direction="right"/></then><else><action name="If"><query tiled="left"/><then><action name="SnapToEdge" direction="down-left"/></then><else><action name="If"><query tiled="right"/><then><action name="SnapToEdge" direction="down-right"/></then><else><action name="Iconify"/></else></action></else></action></else></action></else></action></else></action></keybind>
     <keybind key="W-S-Left"><action name="MoveToOutput" direction="left" wrap="yes"/></keybind>
     <keybind key="W-S-Right"><action name="MoveToOutput" direction="right" wrap="yes"/></keybind>

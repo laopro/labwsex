@@ -1,9 +1,0 @@
-#!/bin/sh
-# uso: panel menu|start|power|shutdown|clip|snip|close|pane net|bt|vol|bat|notif|task N|up|alttab|showdesk
-# Los menus los dibuja labwc-shell (en C, sin abrir programas): aqui solo se le manda la orden.
-# Win+Arriba: si hay una ventana recien minimizada la restaura el shell; si no, se repite la tecla como Super+Ctrl+Alt+Arriba (la cadena de maximizar/acomodar de rc.xml)
-if [ "$1" = up ] && ! [ -e "${XDG_RUNTIME_DIR:-/tmp}/labwc-restore" ]; then
-  command -v wtype >/dev/null && wtype -M logo -M ctrl -M alt -k Up -m alt -m ctrl -m logo
-  exit 0
-fi
-exec "${0%/*}/bin/labwc-msg" "$@"

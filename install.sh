@@ -146,6 +146,14 @@ if [ "$UPD" = 0 ] && [ "$SYS" = 1 ] && [ "$YES" = 0 ] && [ ! -e /etc/systemd/sys
   ask "Start labwc automatically on tty1?" && TTY=1
 fi
 python3 -I system/deploy.py install "$UPD" "$PIXMAN" "$TTY" || die "Installation failed. Check the error above."
+# ---------- Thunar: Ctrl+Z compartido con el escritorio (Thunar solo carga complementos de su carpeta del sistema) ----------
+for x in /usr/lib/thunarx-3 /usr/lib64/thunarx-3 /usr/lib/*/thunarx-3; do
+  [ "$PKGS" = 1 ] && [ -d "$x" ] || continue
+  cmp -s "$CFG/labwc/bin/labwsex-thunar.so" "$x/labwsex-thunar.so" && break
+  say "Installing the Thunar extension (shared undo)..."
+  root install -m 644 "$CFG/labwc/bin/labwsex-thunar.so" "$x/labwsex-thunar.so" || warn "Could not install the Thunar extension. Undo in Thunar stays separate from the desktop."
+  break
+done
 # ---------- sistema ----------
 if [ $SYS = 1 ]; then
   # red: activar NetworkManager solo si no hay otro gestor de red funcionando (si no, te quedarias sin internet)

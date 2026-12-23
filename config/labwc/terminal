@@ -1,0 +1,16 @@
+#!/bin/sh
+# La terminal elegida en Settings > Default apps ([apps] terminal=...). Uso: terminal [-e programa argumentos...]
+t=$(awk '$0=="[apps]"{f=1;next} /^\[/{f=0} f&&/^terminal=/{sub(/^terminal=/,"");print;exit}' "${0%/*}/settings.ini" 2>/dev/null)
+command -v "${t%% *}" >/dev/null 2>&1 || t=
+[ -n "$t" ] || for t in foot alacritty kitty konsole ghostty ptyxis kgx gnome-terminal xfce4-terminal xterm; do command -v $t >/dev/null && break; done
+if [ "$1" = -e ]; then
+  shift
+  # no todas entienden "-e programa argumentos"
+  case ${t##*/} in
+    wezterm*) exec ${t%% *} start -- "$@" ;;
+    gnome-terminal*|ptyxis*|kgx*|gnome-console*) exec $t -- "$@" ;;
+    xfce4-terminal*) exec $t -x "$@" ;;
+    *) exec $t -e "$@" ;;
+  esac
+fi
+exec $t

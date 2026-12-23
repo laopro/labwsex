@@ -1,0 +1,245 @@
+# labwsex: guia para agentes de IA
+
+Escritorio parecido a Windows 10 sobre labwc (Wayland). Prioridad: **gastar lo minimo** (RAM en PSS, CPU en reposo, procesos), despues que
+el codigo sea corto y claro. Todo el escritorio es **un solo proceso en C sin GTK** (`labwc-shell`, unos 3 MB). Settings es GTK3 y solo vive abierto.
+
+## Como trabajar
+
+1. Busca en el [mapa](#mapa) el archivo del tema y abre solo ese y la cabecera de su carpeta. Rara vez hacen falta mas de 2 o 3.
+2. Arregla la causa donde nace. Nada de parches sobre parches: si algo ya existe, cambialo; si se repite, usa una tabla o una funcion.
+3. `./dev.sh build` (segundos) y `./dev.sh test NOMBRE` con la prueba del tema; antes de entregar, `./dev.sh test` completo.
+   Si tocaste memoria o ciclos de vida, `./dev.sh asan`.
+4. `./dev.sh live` lo pone en el escritorio real. Mira `git diff` antes; commit y push solo si la persona lo pide.
+
+## Carpetas
+
+| Donde | Que |
+|---|---|
+| `src/CARPETA/*.c` | un tema por archivo; la primera linea dice para que sirve |
+| `src/shell.h` | tipos comunes (`Surf`, `Output`, `Ctx`), colores `C_*`, y **todas** las funciones publicas ordenadas por archivo |
+| `src/CARPETA/CARPETA.h` | tipos y funciones que solo usa esa carpeta, tambien por archivo |
+| `src/core/settings.def` | todos los ajustes de la barra |
+| `config/labwc/` | `rc.xml` (atajos y ventanas), `menu.xml`, `autostart` y `apply` (sh: pasa settings.ini a labwc y GTK) |
+| `system/deploy.py` | instalar, actualizar, deshacer y quitar. `install.sh` instala paquetes y lo llama |
+| `tests/` | sesiones sin pantalla; `structure.py` comprueba esta guia |
+
+Un `.c` nuevo se compila solo con crearlo en su carpeta. Las cabeceras comunes de C ya vienen en `shell.h`.
+
+## Globales
+
+`G` conexiones (Wayland, D-Bus, `G.ev`) y puntero · `S` ajustes · `P` panel abierto · `L` lanzador · `D` escritorio · `wins` ventanas ·
+`menu_st` menu emergente. En Settings: `cfg_file`. Lo demas es `static` de su archivo.
+
+## Recetas
+
+**Ajuste nuevo.** 1) Una linea en `core/settings.def` crea `S.campo` y lo lee; el ultimo dato (`FX_*`) dice que rehacer al cambiar.
+2) La fila en `settings/pg_*.c` con `ui_switch`, `ui_spin` o `ui_combo`, misma seccion, clave y valor de fabrica. El ultimo argumento en
+TRUE corre `apply`: solo si cambia algo de labwc o GTK, y entonces se lee en `config/labwc/apply`.
+
+**Orden o atajo.** Una linea en `COMMANDS` (`core/commands.c`); el atajo en `config/labwc/rc.xml` con `labwc-msg ORDEN`. Para quien ya tiene
+su `rc.xml`, `merge_rc` en `system/deploy.py` agrega lo nuevo.
+
+**Panel de la barra.** `PANE_X` en `shell.h`, `pane/x.c` con `x_rows()` (llama `row_add`) y `x_act()`, una linea en `PANES` de `pane/pane.c` y
+otra en `PANES` de `bar/bar.c` (boton y nombre).
+
+**Icono de la barra.** `K_X` en `bar/bar.h`; dibujarlo en `bar/paint.c` (`bar_paint`), clic en `bar/input.c`, orden en `bar/order.c`. Si se puede
+mandar a la cajita ^, una linea en `HIDEABLE` de `bar/status.c`.
+
+**Menu.** Arreglo de `MItem` y `menu_show` (pegado a la barra) o `menu_show_at` (en un punto). Ejemplo: `status_menu` en `bar/status.c`.
+
+**Pagina de Settings.** `settings/pg_x.c`, prototipo en `settings/settings.h`, `ui_page(...)` en `settings/main.c`, y su nombre en `CATS` y `FIND`
+(`settings/window.c`: categoria y palabras del buscador).
+
+**Correr un programa.** `spawn` si no importa la salida, `capture` para leerla sin esperar. `run_out` congela la barra hasta 3 s: solo para
+algo de milisegundos.
+
+**Ventana propia.** `surf_init`, llenar `paint`/`press`/`motion`, y `surf_layer` o `surf_popup`. `paint` recibe coordenadas logicas; `Ctx`
+aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
+
+## Reglas
+
+- En reposo no se hace nada: eventos (inotify, D-Bus, Wayland), no sondeos. Un temporizador vive solo mientras se necesita.
+- Lo grande (iconos, listas, buffers, fuentes) se suelta al cerrar. Ningun proceso extra residente. Sin animaciones nuevas.
+- Medir con PSS (`/proc/PID/smaps_rollup`), nunca sumando RSS.
+- Colores solo con `C_*`. Texto de la interfaz en ingles; comentarios en espanol sin acentos, y solo para el porque.
+- Todo lo que venga de fuera (D-Bus, archivos, portapapeles) puede ser enorme o estar mal: acotarlo.
+- Borrar archivos del usuario es siempre ir a la Papelera. Nunca pisar uno que ya existe.
+- No se escriben los archivos de GTK de otros escritorios ni ajustes de KDE.
+- Los cambios que note la gente van en `CHANGELOG.md`.
+
+## Trampas ya conocidas
+
+- El teclado se pide solo cuando algo lo usa (`kb_acquire`/`kb_release`). `key_dispatch` (`core/keyboard.c`) decide a quien va cada tecla.
+- labwc no deja quitar el foco, maximizar ni poner "siempre encima" desde fuera: `labwc_do` manda teclas XF86Launch7, 8 y 9 atadas en `rc.xml`.
+- El espacio de la barra es un `<margin>` fijo en `rc.xml` (`margin_fixed` en `bar/bar.c`): asi reiniciarla no mueve las ventanas.
+- Si la barra se cae, `labwc-msg --watch` la reabre. Codigo de salida 75 = reinicio pedido.
+- Thunar solo carga complementos de `/usr/lib/thunarx-3`: `labwsex-thunar.so` se instala con root, y Thunar debe reiniciarse.
+- Los `sd_bus_*` que esperan respuesta tienen un limite de 2 s (macros de `shell.h`). Dentro de un evento, mejor los `_async`.
+- `Surf` va primero en las estructuras que lo contienen (`Item`, `Shot`): los eventos llegan con el puntero al `Surf`.
+- `rc.xml`, `menu.xml` y `environment` son de cada persona: se actualizan por partes, nunca se reemplazan.
+
+## Mapa
+
+<!-- mapa: ./dev.sh map -->
+**src/bar/**
+- `bar.c`: crear, quitar y refrescar la barra; reloj; atajos Win+N y abrir paneles; cambios de bateria y red (netlink); margen de rc.xml
+- `battery.c`: bateria: icono, porcentaje, avisos de bateria baja y critica, ahorro de bateria (brillo y perfil)
+- `bluetooth.c`: icono de Bluetooth: encendido o apagado (BlueZ), y restaurarlo al iniciar sesion
+- `brightness.c`: teclas de brillo de pantalla y teclado
+- `groups.c`: agrupar ventanas de una misma app en un boton, y sus miniaturas al pasar el raton
+- `input.c`: raton sobre la barra: clic, arrastrar botones, rueda, y arrastrar archivos encima
+- `layouts.c`: idioma del teclado: lista, cual esta activo, cambiarlo y su menu
+- `menu.c`: menus emergentes de toda la shell (menu_show, menu_show_at), con submenus y teclado
+- `meters.c`: barritas de RAM, CPU, red, temperatura y GHz: lectura de /proc y /sys
+- `network.c`: icono y texto de la red
+- `order.c`: orden de los iconos de la derecha y arrastrarlos para cambiarlo
+- `paint.c`: dibujo de la barra entera (bar_paint) y animacion de los botones
+- `pins.c`: apps ancladas: archivo taskbar-pins, abrirlas, moverlas y su menu
+- `preview.c`: globo con miniaturas en vivo de las ventanas (barra)
+- `session_state.c`: recordar Wi-Fi, Bluetooth e idioma entre sesiones (~/.config/labwc/state)
+- `start_menu.c`: menu del clic derecho en Inicio (Win+X) y en la barra vacia; abrir Settings
+- `status.c`: iconos de sistema que van a la cajita ^, sus menus de clic derecho y el icono que sigue al raton
+- `tooltip.c`: globos de texto de los medidores y la bateria
+- `tray.c`: bandeja del sistema (StatusNotifierItem), sus menus y la cajita ^
+- `volume.c`: volumen: icono, teclas y el indicador en pantalla
+- `windows.c`: lista de ventanas abiertas (foreign-toplevel): eventos, activar, minimizar, menu del boton, mostrar escritorio, Win+Arriba, Alt+Tab
+
+**src/core/**
+- `commands.c`: ordenes de fuera: "labwc-msg ORDEN" (atajos de rc.xml, menu.xml, apply, Thunar) llega por $XDG_RUNTIME_DIR/labwc-shell.fifo
+- `conf.c`: leer y cambiar ~/.config/labwc/settings.ini. Los ajustes estan en core/settings.def
+- `dnd_in.c`: recibir arrastres de archivos de otras apps y repartirlos a la barra o al escritorio
+- `keyboard.c`: teclado de Wayland: pedirlo solo cuando algo lo usa, repeticion y a quien va cada tecla
+- `loop.c`: bucle principal, reloj, soltar memoria tras 3 s quieto, y abortar si se traba
+- `main.c`: arranque: conectar a Wayland y D-Bus e iniciar cada modulo; vigilante de caidas
+- `pointer.c`: raton de Wayland: movimiento, clics, rueda con inercia y forma del puntero
+- `process.c`: abrir programas (spawn*), leer su salida (capture sin esperar, run_out esperando) y saber cuando acaban
+- `registry.c`: protocolos de Wayland disponibles y pantallas que entran y salen
+- `surface.c`: superficies: buffers, repintar solo lo que cambio, capas, popups y tamanos
+- `util.c`: rutas, leer archivos, reloj y temporizadores
+- `watch_files.c`: vigilar settings.ini, apps predeterminadas y el disparo de miniaturas (inotify)
+
+**src/desk/**
+- `desk.c`: escritorio: arranque, vigilar la carpeta, crear carpeta o archivo y ordenes "desk ..."
+- `desk_menu.c`: menu de clic derecho del escritorio vacio (lee menu.xml)
+- `dnd.c`: arrastrar iconos a otras apps y soltar archivos en el escritorio
+- `files.c`: abrir, copiar y cortar los iconos seleccionados
+- `grid.c`: cuadricula: que celda ocupa cada icono
+- `item_menu.c`: menu de clic derecho de un icono
+- `items.c`: cada icono: nombre, imagen, miniatura, dibujo, mostrarlo y quitarlo
+- `keys.c`: teclado del escritorio: flechas, Enter, Supr, F2, Ctrl+C/X/V/Z/Y y escribir para buscar
+- `mouse.c`: raton del escritorio: clic, doble clic, arrastrar iconos y seleccionar con recuadro
+- `open.c`: doble clic: abrir carpeta, app, enlace, programa o archivo
+- `open_with.c`: "Open with": apps que sirven para un tipo de archivo
+- `positions.c`: posiciones guardadas de los iconos (~/.config/labwc/desktop-icons)
+- `rename.c`: cambiar nombre (F2): caja de texto y guardar
+- `scan.c`: leer la carpeta Escritorio y crear o quitar iconos
+- `sort.c`: "Sort by": nombre, tamano, tipo o fecha
+- `trash.c`: mandar a la Papelera, vaciarla y saber si esta llena
+- `undo.c`: deshacer y rehacer archivos: un solo historial para el Escritorio y Thunar
+
+**src/draw/**
+- `big_text.c`: letra de cualquier tamano (reloj de la pantalla de bloqueo)
+- `desktop_entry.c`: leer archivos .desktop y buscar el de una app
+- `emoji_font.c`: dibujar emojis a color
+- `fonts.c`: elegir y cachear fuentes sin mantener fontconfig en memoria
+- `icon_theme.c`: buscar iconos en el tema (icon_get) y su cache
+- `images.c`: cargar SVG, PNG y JPG escalados; logo de Inicio
+- `rects.c`: rectangulos, marcos, esquinas redondas e iconos ya cargados
+- `text.c`: escribir y medir texto (text_draw, text_width, text_wrap)
+- `thumbnails.c`: miniaturas de archivos (cache estandar ~/.cache/thumbnails)
+
+**src/launcher/**
+- `app_actions.c`: acciones de una app al hacer clic derecho en Inicio
+- `app_usage.c`: cuantas veces se abre cada app, y paginas de Settings que salen al buscar
+- `apps.c`: lista de apps instaladas, buscarlas y abrirlas
+- `clips.c`: historial del portapapeles (Win+V): leerlo, miniaturas, usar, borrar y fijar
+- `emoji.c`: panel de emojis (Win+.)
+- `launcher.c`: ventana del lanzador (Inicio, energia, Win+V, emojis): abrir, cerrar, tamano y teclado
+- `list_input.c`: raton del lanzador
+- `list_paint.c`: dibujo del lanzador: Win+V y lista de energia; reparte a Inicio, busqueda y emojis
+- `search.c`: busqueda de Inicio: resultados por secciones, dibujo y teclado
+- `shutdown.c`: cuadro "Apagar" de Alt+F4
+- `start.c`: menu Inicio: lista por letras, mosaicos anclados y menu chico
+- `start_input.c`: raton y teclado del menu Inicio
+- `start_paint.c`: dibujo del menu Inicio
+
+**src/notify/**
+- `history.c`: historial de avisos (guardado en ~/.cache) y No molestar
+- `local.c`: avisos de la propia barra (notify_local, notify_urgent)
+- `notify.c`: arranque de los avisos y ajustes que los cambian
+- `osd.c`: indicador en pantalla de volumen y brillo
+- `popups.c`: avisos emergentes: medir, dibujar, apilar y clics
+- `service.c`: servicio org.freedesktop.Notifications (D-Bus)
+
+**src/pane/**
+- `battery.c`: panel de bateria: porcentaje, brillo y modo de energia
+- `bluetooth.c`: panel de Bluetooth: buscar, emparejar y conectar
+- `calendar.c`: panel del reloj: hora, mes y dias
+- `input.c`: raton y teclado de todos los paneles
+- `language.c`: panel de idioma del teclado
+- `notifications.c`: panel de avisos y No molestar
+- `paint.c`: dibujo de todos los paneles (cada tipo de fila R_*)
+- `pane.c`: base de los paneles: abrir, cerrar, filas (row_add) y tamano
+- `project.c`: panel Proyectar (Win+P)
+- `sound.c`: panel de sonido: volumen, salida y microfono (pactl)
+- `wifi.c`: panel de Wi-Fi (NetworkManager): redes, contrasena y conectar
+
+**src/screen/**
+- `lock.c`: pantalla de bloqueo (ext-session-lock) con PAM
+- `snip.c`: recortador de pantalla (Win+Shift+S): zona, ventana y pantalla
+
+**src/settings/**
+- `commands.c`: correr comandos desde Settings sin trabar la ventana, y filas ligadas a un comando
+- `find_files.c`: "labwc-settings --find": buscar archivos para el menu Inicio
+- `icons.c`: iconos SVG de Settings con nanosvg
+- `keyboard_languages.c`: lista de idiomas del teclado en Settings
+- `main.c`: arranque de labwc-settings y sus modos sin ventana (--find, --title-icons, --restore-trash...)
+- `monitor_arrange.c`: acomodar las pantallas arrastrandolas
+- `monitors.c`: leer y cambiar pantallas con wlr-randr
+- `pg_apps.c`: pagina Default apps (y la terminal)
+- `pg_bluetooth.c`: pagina Bluetooth
+- `pg_clipboard.c`: pagina Clipboard
+- `pg_datetime.c`: pagina Date & time
+- `pg_display.c`: pagina Display
+- `pg_network.c`: pagina Network
+- `pg_notifications.c`: pagina Notifications
+- `pg_personalization.c`: pagina Personalization
+- `pg_power.c`: pagina Power (bateria e hibernar)
+- `pg_printers.c`: pagina Printers
+- `pg_simple.c`: paginas Keyboard & mouse, Shortcuts y Start menu
+- `pg_sound.c`: pagina Sound
+- `pg_startup.c`: pagina Startup apps y abrirlas al iniciar sesion
+- `pg_system.c`: pagina About: memoria, version, actualizar y restaurar
+- `pg_taskbar.c`: pagina Taskbar
+- `pictures.c`: elegir imagen de fondo y de bloqueo
+- `restore.c`: "--restore-trash": sacar archivos de la Papelera a su sitio
+- `save.c`: leer y guardar settings.ini (cfg_*); corre "apply" si hace falta
+- `search.c`: buscador de Settings y sus palabras
+- `share_dialog.c`: ventana "que compartir" (OBS, videollamadas)
+- `shortcut_capture.c`: capturar una combinacion de teclas
+- `shortcuts.c`: pagina de atajos: propios y de fabrica, escritos en rc.xml
+- `start_button.c`: texto e icono del boton de Inicio
+- `theme.c`: estilo (CSS) y color de acento de Settings
+- `title_icons.c`: "--title-icons": iconos chicos para la barra de titulo de las ventanas
+- `widgets.c`: filas de Settings: ui_switch, ui_combo, ui_spin, ui_slider, ui_button
+- `window.c`: ventana de Settings: categorias (CATS), barra lateral y cambio de pagina
+
+**src/system/**
+- `clip_files.c`: copiar, cortar y pegar archivos; propiedades de un archivo
+- `clipboard.c`: vigilar el portapapeles, guardarlo con cliphist y conservarlo al cerrar la app
+- `idle.c`: inactividad: oscurecer, apagar pantallas, bloquear y suspender
+- `inhibit.c`: no bloquear mientras algo se reproduce (ScreenSaver, portal, MPRIS)
+- `labwc_actions.c`: pedirle a labwc lo que solo hace desde un atajo (quitar foco, maximizar, siempre encima)
+- `mount.c`: montar memorias USB solo (UDisks2) y su menu
+- `night_light.c`: luz nocturna
+- `one_shot.c`: buffer de imagen que se usa una vez y se suelta
+- `power.c`: suspender, hibernar, apagar y el boton de encendido (logind)
+- `screens.c`: pantallas que se conectan y desconectan: aplicar su acomodo guardado
+- `screens_power.c`: apagar y prender las pantallas
+- `sleep.c`: bloquear antes de dormir y al pedirlo logind
+- `wallpaper.c`: fondo de pantalla
+
+**src/** (programas aparte)
+- `msg.c`: labwc-msg, manda una orden a labwc-shell por su fifo (solo libc: cada tecla cuesta lo minimo)
+- `thunar.c`: complemento de Thunar, Ctrl+Z y Ctrl+Y compartidos con el escritorio
+<!-- fin del mapa -->

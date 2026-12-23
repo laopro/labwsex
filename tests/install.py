@@ -47,36 +47,42 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     text = rc.read_text().replace('preview="no" outlines="no"', 'preview="yes" outlines="yes"')
     text = "".join(line for line in text.splitlines(True) if 'key="W-period"' not in line)  # an rc.xml from before the emoji panel
     text = text.replace('labwc-msg emoji', 'my-own-command')  # the user already uses Win+;
+    text = text.replace('labwc-msg up"', 'panel up"').replace("/bin/panel", "/panel").replace('key="XF86Launch8"', 'key="W-C-A-Up"')  # before the bar did it
+    text = "".join(line for line in text.splitlines(True) if "labwsex bar" not in line and "XF86Launch7" not in line)
     text = text.replace('</labwc_config>', '  <theme>personal-theme</theme>\n</labwc_config>')
     rc.write_text(text)
+    (root/"src/bar.c").write_text("old flat layout\n")  # sources that moved to folders must not stay behind
     run("install.sh", "--update")
+    assert not (root/"src/bar.c").exists() and (root/"src/bar/bar.c").is_file()
     updated_rc = rc.read_text()
     assert 'preview="no" outlines="no"' in updated_rc
     assert '<theme>personal-theme</theme>' in updated_rc
     assert updated_rc.count('key="W-period"') == 1 and updated_rc.count('labwc-msg emoji') == 1
     assert updated_rc.count('key="W-semicolon"') == 1 and 'my-own-command' in updated_rc
     ElementTree.fromstring(updated_rc)
+    assert 'labwc-msg up"' in updated_rc and "/panel" not in updated_rc and "W-C-A-Up" not in updated_rc
+    assert updated_rc.count("XF86Launch7") == 1 and updated_rc.count("XF86Launch8") == 1 and updated_rc.count("<!-- labwsex bar -->") == 1
     assert not (root/"rc.xml.labwc-new").exists()
     before = original.read_bytes()
     assert before != b"old\n"
     assert (root/"bin/labwc-shell").is_file()
-    (root/"panel").write_text("private")
+    (root/"lock").write_text("private")
     (work/"config/labwc/files").write_text("new\n")
-    (work/"config/labwc/panel").write_text("changed")
+    (work/"config/labwc/lock").write_text("changed")
     run("install.sh", "--update")
     assert original.read_text() == "new\n"
-    assert (root/"panel").read_text() == "private"
-    assert (root/"panel.labwc-new").read_text() == "changed"
+    assert (root/"lock").read_text() == "private"
+    assert (root/"lock.labwc-new").read_text() == "changed"
     (work/"src/Makefile").write_text("all:\n\tfalse\n")
     run("install.sh", "--update", success=False)
     assert original.read_text() == "new\n"
     run("install.sh", "--rollback")
     assert original.read_bytes() == before
-    assert not (root/"panel.labwc-new").exists()
+    assert not (root/"lock.labwc-new").exists()
     run("uninstall.sh")
     assert not (root/"bin/labwc-shell").exists()
     assert not theme.exists() and not (home/".config/gtk-4.0/gtk.css").exists()
     assert original.read_text() == "old\n"
-    assert (root/"panel").read_text() == "private"
+    assert (root/"lock").read_text() == "private"
     assert 'custom.desktop' in mime.read_text()
     assert 'window_thumbnails=false' in custom.read_text()
