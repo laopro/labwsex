@@ -33,12 +33,27 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     theme = home/".local/share/themes/labwsex"
     assert "define-color" in (theme/"gtk-3.0/gtk.css").read_text() and (theme/"accent.css").stat().st_size
     assert "labwsex" in (home/".config/gtk-4.0/gtk.css").read_text()
-    assert (home/".local/share/labwc-ligero/gtk-pending").is_file()
+    assert (home/".local/share/labwc-ligero/session-pending").is_file()
+    icons = home/".local/share/icons/Win"  # small window icons: also written on install
+    assert "labwsex title bar" in (icons/"index.theme").read_text() and list((icons/"apps").glob("*.png"))
     # Legacy source files with no manifest must update, while unknown personal files stay safe.
     state=home/".local/share/labwc-ligero"
     saved = (state/"managed.json").read_bytes()
     (state/"managed.json").unlink()
+    shutil.rmtree(icons)
+    # an old install: Alt+Tab look from before, the user's own line in it, and a script that is no longer shipped
+    look = root/"themerc-override"
+    look.write_text(look.read_text().replace("item.icon.size: 30", "item.icon.size: 24") + "menu.border.width: 7\n")
+    (state/"installed.sha").write_text(f"{'0'*64}  {look}\n")
+    shipped = subprocess.run(["git", "show", "7c2621b:config/labwc/panel"], capture_output=True).stdout
+    (root/"panel").write_bytes(shipped)
+    (root/"osd").write_text("my own script\n")
     run("install.sh", "--update")
+    assert (icons/"index.theme").is_file()
+    assert "item.icon.size: 30" in look.read_text() and "menu.border.width: 7" in look.read_text()
+    assert not shipped or not (root/"panel").exists()
+    assert (root/"osd").read_text() == "my own script\n"
+    (state/"installed.sha").unlink()
     assert (state/"managed.json").is_file()
     assert not list(root.glob("*.labwc-new"))  # files it installed itself are not "local edits"
     (state/"managed.json").write_bytes(saved)  # back to the normal record for the rest of the test
@@ -81,7 +96,7 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     assert not (root/"lock.labwc-new").exists()
     run("uninstall.sh")
     assert not (root/"bin/labwc-shell").exists()
-    assert not theme.exists() and not (home/".config/gtk-4.0/gtk.css").exists()
+    assert not icons.exists() and not theme.exists() and not (home/".config/gtk-4.0/gtk.css").exists()
     assert original.read_text() == "old\n"
     assert (root/"lock").read_text() == "private"
     assert 'custom.desktop' in mime.read_text()

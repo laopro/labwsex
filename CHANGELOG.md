@@ -26,6 +26,7 @@ This is the first numbered development build. Existing installations may show a 
 - Reject malformed tray images and oversized notifications. Handle PAM prompts according to their type and clear discarded password bytes.
 - Keep the installer out of the system's disk authorization policy. Previously installed policies are unchanged.
 - The source is split into one file per topic, with a map and recipes in `AGENTS.md`. Settings, commands and panels are tables. `./dev.sh` builds, tests and installs.
+- Updating now also applies the small window icons and the Alt+Tab look, and removes scripts that are no longer used.
 - Win+Up and "Always on top" are handled by the bar itself. The `panel` and `osd` scripts are gone; updates convert an existing `rc.xml`.
 - Run `labwsex diagnose` for a local text report. No background collector or automatic upload.
 - Add an Arch Linux CI job and a startup selection test.

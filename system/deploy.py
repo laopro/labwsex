@@ -16,7 +16,11 @@ DATA = Path(os.getenv("XDG_DATA_HOME") or HOME / ".local/share")
 STATE = DATA / "labwc-ligero"
 ROOT = CFG / "labwc"
 MANIFEST = STATE / "managed.json"
-OBSOLETE = (ROOT / "panel", ROOT / "osd")
+# No longer shipped, with the digest of the last version: old installs may not have them in the manifest
+OBSOLETE = {ROOT / "panel": "e715ea4e0103ca4e948100091e3686e6590425e2b0b98f092b1866e975b4d535",
+            ROOT / "osd": "b0019428f62d915a085e9a8f08588d4ec3bf0718c25f42549886e39404e421d4"}
+# apply updates its own lines in these, so the user's copy goes through it instead of being replaced
+MERGED = (ROOT / "rc.xml", ROOT / "themerc-override")
 JOURNAL = STATE / "previous.json"
 OBJECTS = STATE / "backups"
 
@@ -107,7 +111,7 @@ def uninstall():
             changes[name] = [installed, original]
     changes[str(MANIFEST)] = [snapshot(MANIFEST), None]
     transaction(changes)
-    remove_gtk_theme()
+    remove_session_files()
     print("Desktop files removed. Kept personal files, recovery data, packages and system settings.")
 
 
@@ -174,7 +178,7 @@ def prepare(stage, updating, pixman, tty):
             out.write_bytes(content)
             shutil.copymode(src, out)
             files[target] = out
-    for name in ("settings.ini", "environment"):
+    for name in ("settings.ini", "environment", *(["themerc-override"] if updating else [])):
         if (ROOT / name).is_file():
             shutil.copyfile(ROOT / name, desktop / name)
     rc = ROOT / "rc.xml"
@@ -184,7 +188,7 @@ def prepare(stage, updating, pixman, tty):
     # apply uses session services when run interactively. Never contact those in staging.
     env = dict(HOME=str(stage), PATH=os.environ["PATH"], GSETTINGS_BACKEND="memory",
                XDG_CONFIG_HOME=str(stage / ".config"), XDG_DATA_HOME=str(stage / "data"))
-    subprocess.run(["sh", desktop / "apply"], env=env, check=True)
+    subprocess.run(["sh", desktop / "apply", "--stage"], env=env, check=True)
     for name in ("rc.xml", "menu.xml"):
         p = desktop / name
         p.write_bytes(p.read_bytes().replace(os.fsencode(desktop), os.fsencode(ROOT)))
@@ -313,14 +317,14 @@ def merge_rc(current, template):
     return current
 
 
-def gtk_theme():
-    """apply ran in staging, where the GTK theme it writes is lost: write it for real, and set it in the open session.
+def session_files():
+    """What apply writes outside the labwc folder (GTK theme, window icons), and setting it in the open session.
     Without a labwsex session (ssh, console, another desktop) autostart sets it at the next login."""
-    pending = STATE / "gtk-pending"
+    pending = STATE / "session-pending"
     live = (os.getenv("XDG_CURRENT_DESKTOP", "").startswith("labwc") and os.getenv("WAYLAND_DISPLAY")
             and os.getenv("DBUS_SESSION_BUS_ADDRESS"))
     try:
-        done = subprocess.run(["sh", ROOT / "apply", "--gtk" if live else "--gtk-files"], check=False, timeout=30).returncode == 0
+        done = subprocess.run(["sh", ROOT / "apply", "--session" if live else "--files"], check=False, timeout=60).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         done = False
     if live and done:
@@ -329,7 +333,7 @@ def gtk_theme():
         pending.touch()
 
 
-def remove_gtk_theme():
+def remove_session_files():
     css = CFG / "gtk-4.0/gtk.css"
     if css.is_file() and not css.is_symlink():
         text = css.read_text()
@@ -344,7 +348,10 @@ def remove_gtk_theme():
     for folder in (theme / "gtk-3.0", theme / "gtk-4.0", theme):
         if folder.is_dir() and not any(folder.iterdir()):
             folder.rmdir()
-    (STATE / "gtk-pending").unlink(missing_ok=True)
+    (STATE / "session-pending").unlink(missing_ok=True)
+    icons = DATA / "icons/Win"  # window icons, only if labwsex made them
+    if (icons / "index.theme").is_file() and "\nName=labwsex title bar" in (icons / "index.theme").read_text():
+        shutil.rmtree(icons)
     if os.getenv("DBUS_SESSION_BUS_ADDRESS") and shutil.which("gsettings"):
         key = ["org.gnome.desktop.interface", "gtk-theme"]
         now = subprocess.run(["gsettings", "get", *key], capture_output=True, text=True, check=False).stdout
@@ -408,18 +415,20 @@ def install(stage, updating, pixman, tty):
                               (path == ROOT / "environment" and not pixman)):
             continue
         before = snapshot(path)
-        merging_rc = updating and path == ROOT / "rc.xml" and before is not None
+        merging = updating and path in MERGED and before is not None
         after = snapshot(src)
         original, installed = managed.get(name, (before, None))
         if before == after:
+            if name not in managed and ROOT in path.parents:
+                managed[name] = [before, after]  # already identical: ours from now on
             continue
-        local = before and installed and before != installed and not merging_rc
+        local = before and installed and before != installed and not merging
         legacy_owned = before and hashes.get(name) == before[0]
         foreign = before and not installed and not legacy_owned and ROOT not in path.parents and STATE not in path.parents
         legacy_edit = updating and before and not installed and ROOT in path.parents and not legacy_owned
         if path.parent == ROOT / "bin" or path == ROOT / "VERSION" or ROOT / "src" in path.parents:
             legacy_edit = False
-        if merging_rc:  # only labwsex's own pieces changed: the user's own rc.xml stays, so it is safe to write
+        if merging:  # only labwsex's own pieces changed: the user's own lines stay, so it is safe to write
             foreign = legacy_edit = False
         if path == HOME / ".local/bin/labwsex" and updating and path.is_file() and b"github.com/laopro/labwsex" in path.read_bytes():
             foreign = False
@@ -439,9 +448,11 @@ def install(stage, updating, pixman, tty):
         alt = name + ".labwc-new"  # a leftover copy from an update that kept this file: no longer needed
         if alt in managed and managed[alt][0] is None and snapshot(Path(alt)) == managed[alt][1]:
             changes[alt] = [managed.pop(alt)[1], None]
-    for name in map(str, OBSOLETE):  # no longer shipped: remove them unless the user changed them
-        if name in managed and managed[name][0] is None and snapshot(Path(name)) == managed[name][1]:
-            changes[name] = [managed.pop(name)[1], None]
+    for path, last in OBSOLETE.items():  # remove them unless the user changed them
+        snap = snapshot(path) if path.is_file() and not path.is_symlink() else None
+        if snap and (snap[0] == last or snap == managed.get(str(path), [None, None])[1]):
+            changes[str(path)] = [snap, None]
+            managed.pop(str(path), None)
     for path in [p for ext in ("*.c", "*.h") for p in (ROOT / "src").rglob(ext)]:  # sources that moved or no longer exist
         if path not in files and path.is_file() and not path.is_symlink():
             changes[str(path)] = [snapshot(path), None]
@@ -458,7 +469,7 @@ def install(stage, updating, pixman, tty):
         if os.getenv("XDG_RUNTIME_DIR") and (str(ROOT / "bin/labwc-shell") in changes or str(ROOT / "rc.xml") in changes or shell_outdated()):
             subprocess.run([ROOT / "bin/labwc-msg", "reload-shell"], check=False)
             restart_old_shell()
-    gtk_theme()
+    session_files()
     print(f"Installed {len(changes)} file changes. Recovery data: {STATE}")
 
 

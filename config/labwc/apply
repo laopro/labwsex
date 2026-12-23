@@ -31,11 +31,12 @@ tscroll=$(val touchpad scroll 1.0); mspeed=$(val mouse speed "$speed")   # el ra
 
 # icono de cada ventana en la barra de titulo, un poco mas chico (labwc no deja elegirlo: ver title_icons en settings/title_icons.c).
 # "Win" es el nombre del tema de ventanas; labwc busca sus iconos en el tema de iconos del mismo nombre. Solo se rehace
-# si cambio el tema de iconos o se instalo o quito alguna app.
+# si cambio el tema de iconos, se instalo o quito alguna app, o se actualizo labwsex.
 title_icons() {
   D=${XDG_DATA_HOME:-$HOME/.local/share} ti=$D/icons/Win/index.theme
   if [ -f "$ti" ] && grep -qx "Comment=$icons" "$ti"; then
     old=
+    [ "$d/bin/labwc-settings" -nt "$ti" ] && old=1
     for a in "$D/applications" /usr/share/applications /usr/local/share/applications "$D/flatpak/exports/share/applications" /var/lib/flatpak/exports/share/applications; do
       [ "$a" -nt "$ti" ] && old=1
     done
@@ -210,10 +211,12 @@ fi
 # GTK3 toma el tema de gsettings (asi lo ve en Wayland); sin GTK_THEME, que a las apps con libadwaita les quita su estilo
 sed -i '/^GTK_THEME=\(Adwaita:dark\|labwsex\)$/d' "$env" 2>/dev/null
 }
-# solo GTK: lo corre el instalador (lo demas lo prepara aparte) y autostart si al instalar no habia sesion
+# modos parciales, para el instalador y autostart
+stage=
 case $1 in
-  --gtk) gtk_theme; gtk_session reload; exit 0 ;;
-  --gtk-files) gtk_theme; exit 0 ;;
+  --stage) stage=1 ;;   # el instalador, en una carpeta temporal: solo la configuracion de labwc
+  --files) gtk_theme; title_icons; exit 0 ;;   # el instalador, ya instalado: lo que va fuera de ella
+  --session) gtk_theme; gtk_session reload; title_icons && [ -n "${LABWC_PID:-}" ] && labwc --reconfigure 2>/dev/null; exit 0 ;;   # lo mismo, con la sesion abierta
   --title-icons) title_icons && [ -n "${LABWC_PID:-}" ] && labwc --reconfigure 2>/dev/null; exit 0 ;;   # al entrar: apps nuevas
 esac
 
@@ -265,10 +268,10 @@ setk osd.window-switcher.style-classic.item.active.bg.color "#3a3a3a"
 setk osd.window-switcher.style-classic.item.active.border.color "#$accent"
 setk menu.items.active.bg.color "#414141"   # Windows 10: gris al pasar
 
-gtk_theme; gtk_session
+[ -n "$stage" ] || { gtk_theme; gtk_session; }
 
 # ---- GTK: solo si no hay KDE (KDE comparte estos archivos y se deja como esta) ----
-if ! command -v plasmashell >/dev/null; then
+if [ -z "$stage" ] && ! command -v plasmashell >/dev/null; then
   for v in 3.0 4.0; do
     g=${XDG_CONFIG_HOME:-$HOME/.config}/gtk-$v/settings.ini
     mkdir -p "${g%/*}"; [ -f "$g" ] || echo '[Settings]' > "$g"
@@ -349,6 +352,7 @@ if [ "$old" != "$new" ]; then
   [ -n "$new" ] && sed -i "s|^</labwc_config>|$new\n&|" "$d/rc.xml"
 fi
 
+[ -n "$stage" ] && exit 0
 title_icons
 # ---- recargar labwc (teclado, touchpad, cursor) ----
 [ -n "${LABWC_PID:-}" ] && labwc --reconfigure 2>/dev/null
