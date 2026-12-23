@@ -3,12 +3,11 @@
 #   ./dev.sh build        compila en dist/bin (solo lo que cambio)
 #   ./dev.sh test [NOMBRE...]   compila y corre las pruebas de tests/ a la vez, sin tocar tu escritorio
 #   ./dev.sh asan [NOMBRE...]   lo mismo con detectores de errores de memoria (menus y session)
-#   ./dev.sh live         compila y lo instala en tu escritorio, conservando tus rc.xml, menu.xml, environment y ajustes
+#   ./dev.sh live         lo instala en tu escritorio como lo haria "labwsex update", conservando lo tuyo
 #   ./dev.sh map          rehace el mapa de archivos de AGENTS.md
 set -eu
 cd "$(dirname "$0")"
 OUT=$PWD/dist
-CFG=${XDG_CONFIG_HOME:-$HOME/.config}/labwc
 build() { make -s -j"$(nproc)" -C src BIN="$OUT/bin" BUILD="$OUT/build"; }
 run() { # run CARPETA_BIN CARPETA_BUILD PRUEBA...
   b=$1 o=$2; shift 2
@@ -38,22 +37,10 @@ case $cmd in
     r=0; run "$OUT/asan/bin" "$OUT/asan/build" "$@" || r=1
     for f in "$OUT"/asan/informe.*; do [ -e "$f" ] && { head -n 40 "$f"; r=1; }; done
     exit $r ;;
-  live)
-    build
-    mkdir -p "$CFG/bin" "$HOME/.local/bin"
-    rm -rf "$CFG/src"; cp -r src "$CFG/src"
-    for f in "$OUT"/bin/*; do cp "$f" "$CFG/bin/.nuevo"; mv "$CFG/bin/.nuevo" "$CFG/bin/${f##*/}"; done
-    for f in config/labwc/*; do
-      n=${f##*/}
-      case $n in rc.xml|menu.xml|environment|themerc-override|wallpaper|autostart) [ -e "$CFG/$n" ] && continue ;; esac
-      sed "s|@CFG@|$CFG|g; s|@HOME@|$HOME|g" "$f" > "$CFG/$n"
-      [ ! -x "$f" ] || chmod +x "$CFG/$n"
-    done
-    cp bin/xfce4-mime-helper "$HOME/.local/bin/"
+  live) # el mismo instalador que usa la gente: lo que falle aqui falla en las demas compus
     [ -n "${LABWC_PID:-}" ] || LABWC_PID=$(pgrep -u "$(id -u)" -x -o labwc || true)
     export LABWC_PID
-    "$CFG/apply"
-    [ ! -p "${XDG_RUNTIME_DIR:-/nada}/labwc-shell.fifo" ] || "$CFG/bin/labwc-msg" reload-shell ;;
+    sh install.sh --update --no-packages --no-system ;;
   map) python3 tests/structure.py --write ;;
   *) sed -n 2,7p "$0" ;;
 esac

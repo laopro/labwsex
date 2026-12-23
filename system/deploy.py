@@ -453,7 +453,7 @@ def install(stage, updating, pixman, tty):
         if snap and (snap[0] == last or snap == managed.get(str(path), [None, None])[1]):
             changes[str(path)] = [snap, None]
             managed.pop(str(path), None)
-    for path in [p for ext in ("*.c", "*.h") for p in (ROOT / "src").rglob(ext)]:  # sources that moved or no longer exist
+    for path in (ROOT / "src").rglob("*"):  # sources that moved or no longer exist
         if path not in files and path.is_file() and not path.is_symlink():
             changes[str(path)] = [snapshot(path), None]
             managed.pop(str(path), None)

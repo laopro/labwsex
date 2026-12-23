@@ -66,9 +66,10 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     text = "".join(line for line in text.splitlines(True) if "labwsex bar" not in line and "XF86Launch7" not in line)
     text = text.replace('</labwc_config>', '  <theme>personal-theme</theme>\n</labwc_config>')
     rc.write_text(text)
+    (root/"src/emoji.py").write_text("old\n")
     (root/"src/bar.c").write_text("old flat layout\n")  # sources that moved to folders must not stay behind
     run("install.sh", "--update")
-    assert not (root/"src/bar.c").exists() and (root/"src/bar/bar.c").is_file()
+    assert not (root/"src/bar.c").exists() and not (root/"src/emoji.py").exists() and (root/"src/bar/bar.c").is_file()
     updated_rc = rc.read_text()
     assert 'preview="no" outlines="no"' in updated_rc
     assert '<theme>personal-theme</theme>' in updated_rc

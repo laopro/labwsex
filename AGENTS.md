@@ -77,7 +77,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - Los `sd_bus_*` que esperan respuesta tienen un limite de 2 s (macros de `shell.h`). Dentro de un evento, mejor los `_async`.
 - `Surf` va primero en las estructuras que lo contienen (`Item`, `Shot`): los eventos llegan con el puntero al `Surf`.
 - El instalador corre `apply --stage` en una carpeta temporal: lo que `apply` escriba fuera de `~/.config/labwc` va en `--files` y `--session`,
-  o en las demas compus no se aplica. Probarlo con `tests/install.py`, no solo con `./dev.sh live`.
+  o en las demas compus no se aplica. Se prueba en `tests/install.py`.
 - `rc.xml`, `menu.xml` y `environment` son de cada persona: se actualizan por partes, nunca se reemplazan.
 
 ## Mapa
