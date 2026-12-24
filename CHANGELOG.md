@@ -6,6 +6,7 @@ This is the first numbered development build. Existing installations may show a 
 
 ### Desktop
 - GTK apps look the way you or your other desktop set them: labwsex no longer has a GTK theme of its own, and updating removes the one it had. The accent color is for the desktop and Settings.
+- Screen readers and receiving files by Bluetooth work: labwsex no longer turns off those services.
 - After sleep the screen comes back with the right time already on the lock screen, not the time it went to sleep, and typing works at once. The computer also waits to be locked before every sleep.
 - Settings rows line up with their controls. Alt+Tab options moved to Personalization, and compact icons to Taskbar. Win+P is listed as "Project to another screen".
 - App names, and the actions in their right-click menu, follow the system language in the standard order (`LC_ALL`, `LC_MESSAGES`, `LANG`).

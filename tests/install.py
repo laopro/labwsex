@@ -47,6 +47,17 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     shipped = subprocess.run(["git", "show", "7c2621b:config/labwc/panel"], capture_output=True).stdout
     (root/"panel").write_bytes(shipped)
     (root/"osd").write_text("my own script\n")
+    # accessibility and receiving files by Bluetooth used to be off in labwc
+    blocks = [home/f".config/systemd/user/{name}.service.d/no-labwc.conf" for name in ("obex", "at-spi-dbus-bus")]
+    for block in blocks:
+        assert not block.exists()
+        block.parent.mkdir()
+        block.write_text("""[Service]
+# no arrancar dentro de labwc (lo usa KDE)
+ExecCondition=/bin/sh -c 'case "$XDG_CURRENT_DESKTOP" in labwc*) exit 1;; esac'
+""")
+    with (root/"environment").open("a") as f:
+        f.write("NO_AT_BRIDGE=1\nGTK_A11Y=none\nMINE=1\n")
     # the GTK theme it used to have, next to the user's own style
     (theme/"gtk-3.0").mkdir(parents=True)
     (theme/"gtk-3.0/gtk.css").write_text("old\n")
@@ -54,6 +65,8 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     gtk.parent.mkdir()
     gtk.write_text(f'@import "colors.css";\n\n@import url("file://{theme}/accent.css"); /* labwsex */\n')
     run("install.sh", "--update")
+    assert not any(block.exists() for block in blocks)
+    assert "MINE=1" in (root/"environment").read_text() and not re.search("BRIDGE|A11Y", (root/"environment").read_text())
     assert not theme.exists() and gtk.read_text() == '@import "colors.css";\n'
     assert (icons/"index.theme").is_file()
     assert "active.border.color: #0078d4\n" in look.read_text() # the accent color, in Alt+Tab

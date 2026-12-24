@@ -20,7 +20,9 @@ ROOT = CFG / "labwc"
 MANIFEST = STATE / "managed.json"
 # No longer shipped, with the digest of the last version: old installs may not have them in the manifest
 OBSOLETE = {ROOT / "panel": "e715ea4e0103ca4e948100091e3686e6590425e2b0b98f092b1866e975b4d535",
-            ROOT / "osd": "b0019428f62d915a085e9a8f08588d4ec3bf0718c25f42549886e39404e421d4"}
+            ROOT / "osd": "b0019428f62d915a085e9a8f08588d4ec3bf0718c25f42549886e39404e421d4",
+            **{CFG / f"systemd/user/{service}.service.d/no-labwc.conf": "57f6130c56af132045cbf2468ccc3721af24a91d80d0cf90ff3591a743ac788c"
+               for service in ("obex", "at-spi-dbus-bus")}}
 # apply updates its own lines in these, so the user's copy goes through it instead of being replaced
 MERGED = (ROOT / "rc.xml", ROOT / "themerc-override")
 JOURNAL = STATE / "previous.json"
@@ -114,7 +116,7 @@ def uninstall():
     changes[str(MANIFEST)] = [snapshot(MANIFEST), None]
     transaction(changes)
     remove_window_icons()
-    remove_gtk_theme()
+    remove_app_changes()
     print("Desktop files removed. Kept personal files, recovery data, packages and system settings.")
 
 
@@ -320,8 +322,9 @@ def remove_window_icons():
         shutil.rmtree(icons)
 
 
-def remove_gtk_theme():
-    """Until December 2026 labwsex gave GTK apps its own theme. Take out only that, and go back to the user's theme."""
+def remove_app_changes():
+    """Until December 2026 labwsex gave GTK apps its own theme and turned off accessibility. Take out only that,
+    and go back to the user's theme."""
     def drop(path, ours):
         if path.is_file() and not path.is_symlink():
             text = path.read_text()
@@ -331,7 +334,8 @@ def remove_gtk_theme():
             elif kept != text:
                 path.write_text(kept.rstrip("\n") + "\n")
     drop(CFG / "gtk-4.0/gtk.css", lambda line: "/themes/labwsex/accent.css" in line)
-    drop(ROOT / "environment", lambda line: line.strip() in ("GTK_THEME=labwsex", "GTK_THEME=Adwaita:dark"))
+    drop(ROOT / "environment", lambda line: line.strip() in
+         ("GTK_THEME=labwsex", "GTK_THEME=Adwaita:dark", "NO_AT_BRIDGE=1", "GTK_A11Y=none"))
     theme = DATA / "themes/labwsex"
     for name in ("accent.css", "gtk-3.0/gtk.css", "gtk-4.0/gtk.css", "index.theme"):
         (theme / name).unlink(missing_ok=True)
@@ -443,7 +447,7 @@ def install(stage, updating, pixman, tty):
             managed.pop(str(path), None)
     for name, (original, installed) in list(managed.items()):  # files labwsex no longer ships
         path = Path(name)
-        if (original is None and ROOT in path.parents and path not in files and not name.endswith(".labwc-new")
+        if (original in (None, installed) and ROOT in path.parents and path not in files and not name.endswith(".labwc-new")
                 and path.is_file() and not path.is_symlink() and snapshot(path) == installed):
             changes[name] = [installed, None]
             del managed[name]
@@ -464,7 +468,7 @@ def install(stage, updating, pixman, tty):
             subprocess.run([ROOT / "bin/labwc-msg", "reload-shell"], check=False)
             restart_old_shell()
     window_icons()
-    remove_gtk_theme()
+    remove_app_changes()
     print(f"Installed {len(changes)} file changes. Recovery data: {STATE}")
 
 

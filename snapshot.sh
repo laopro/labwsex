@@ -16,7 +16,6 @@ rmdir "$factory"
 # foot-scroll y ram son solo de esta compu: no se publican
 for f in apply $(cd "$CFG/labwc" && echo apply.d/*) wine-foco lock environment files menu.xml project rc.xml shot.sh terminal themerc-override; do tpl "$CFG/labwc/$f" "config/labwc/$f"; done
 for f in xdg-desktop-portal/labwc-portals.conf xdg-desktop-portal-wlr/config foot/foot.ini libfm/libfm.conf \
-         systemd/user/obex.service.d/no-labwc.conf systemd/user/at-spi-dbus-bus.service.d/no-labwc.conf \
          systemd/user/plasma-xdg-desktop-portal-kde.service.d/no-labwc.conf; do
   [ -e "$CFG/$f" ] && tpl "$CFG/$f" "config/$f"
 done
@@ -45,12 +44,6 @@ sed -i '/^x-scheme-handler\//d; /^text\/html=/d' config/labwc-mimeapps.list   # 
 cur=$(sed -n 's/^XCURSOR_THEME=//p' "$CFG/labwc/environment")
 for d in "$HOME/.icons" "${XDG_DATA_HOME:-$HOME/.local/share}/icons"; do
   [ -n "$cur" ] && [ -d "$d/$cur" ] && { mkdir -p extras/icons; cp -r "$d/$cur" extras/icons/; break; }
-done
-# GTK oscuro igual que aqui
-mkdir -p config/gtk-3.0 config/gtk-4.0
-for v in 3 4; do
-  { echo '[Settings]'; echo 'gtk-application-prefer-dark-theme=true'; echo "gtk-icon-theme-name=Papirus-Dark"
-    [ -n "$cur" ] && echo "gtk-cursor-theme-name=$cur"; echo 'gtk-font-name=Noto Sans 10'; } > config/gtk-$v.0/settings.ini
 done
 cp RELEASE VERSION
 echo "Escritorio copiado a $(pwd)"
