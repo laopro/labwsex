@@ -17,7 +17,7 @@ static bool run_exec(const char *p) {
   if (!script && !elf) return false;
   if (script) {
     const char *v[] = {term_path, "-e", "sh", "-c",
-      "cd \"$(dirname \"$1\")\" && \"$1\"; r=$?; [ $r = 0 ] || { printf '\\n[Termino con error %d. Enter para cerrar]' $r; read x; }", "sh", p, NULL};
+      "cd \"$(dirname \"$1\")\" && \"$1\"; r=$?; [ $r = 0 ] || { printf '\\n[Finished with error %d. Press Enter to close]' $r; read x; }", "sh", p, NULL};
     spawn(v, -1);
   } else {
     const char *v[] = {"sh", "-c", "cd \"$(dirname \"$1\")\" && exec \"$1\"", "sh", p, NULL};

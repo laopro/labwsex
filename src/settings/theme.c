@@ -2,10 +2,7 @@
 #include "settings/settings.h"
 
 static const char *CSS = /* Configuracion de Windows 10 en modo oscuro: plano, sin tarjetas ni esquinas redondas */
-    "window, .sidebar, stack{background:#1f1f1f;color:#fff}"
-    "stacksidebar list{background:#171717;border-right:none}"
-    "stacksidebar row{padding:11px 20px;color:#fff;border-radius:0}stacksidebar row:hover{background:#2b2b2b}"
-    "stacksidebar row:selected{background:transparent;color:#fff;box-shadow:inset 4px 0 0 @accent}stacksidebar row:selected:hover{background:#2b2b2b}"
+    "window, stack{background:#1f1f1f;color:#fff}"
     ".title{font-size:28px;font-weight:300;margin-bottom:4px}"
     ".section{color:#fff;font-size:17px;font-weight:600;margin-top:18px}"
     ".row{background:transparent;border-radius:0;padding:6px 2px;margin:0}"

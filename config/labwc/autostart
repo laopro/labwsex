@@ -1,7 +1,7 @@
 # barra, ventanas, bandeja, avisos, fondo, automontaje, bloqueo por inactividad y portapapeles:
 # un solo programa en C sin GTK (src/). Si falla vuelve solo en 1 s.
 # Win+V: el historial se conserva al reiniciar (se puede cambiar en Settings > Clipboard)
-command -v cliphist >/dev/null && grep -qs "^keep_after_restart=false" "$HOME/.config/labwc/settings.ini" && { cliphist wipe; rm -f "${XDG_CACHE_HOME:-$HOME/.cache}"/labwc-clip/*.png; }
+command -v cliphist >/dev/null && grep -qs "^keep_after_restart=false" "$HOME/.config/labwc/settings.ini" && cliphist wipe
 "$HOME/.config/labwc/bin/labwc-shell" >/dev/null 2>&1 &
 if [ -f "${XDG_DATA_HOME:-$HOME/.local/share}/labwc-ligero/welcome-pending" ]; then
   "$HOME/.config/labwc/bin/labwc-settings" --welcome &

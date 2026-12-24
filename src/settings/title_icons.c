@@ -4,7 +4,7 @@
 /* Iconos de la barra de titulo: labwc los dibuja del alto de la barra y no deja elegir otro tamano. Se le da un tema
  * propio con los mismos iconos y margen transparente alrededor; solo lo usa labwc. */
 int title_icons(const char *dir, const char *theme) {
-  enum { BOX = 64, PX = 44 };
+  enum { BOX = 64, PX = 34 };
   GtkIconTheme *it = gtk_icon_theme_new();
   gtk_icon_theme_set_custom_theme(it, theme);
   g_autofree char *out = g_build_filename(dir, "apps", NULL);

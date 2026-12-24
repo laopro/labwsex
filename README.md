@@ -62,10 +62,6 @@ On a first install this reverses the installation. Changes made since deployment
 Sign out and back in after recovery. Packages, services, groups and system rules are outside the
 per-user backup.
 
-## Publishing changes (author only)
-
-`./publish.sh "what changed"` copies the current desktop into this folder, commits and pushes it to GitHub.
-
 **Distros:** Arch and derivatives (CachyOS, EndeavourOS, Manjaro) are fully supported. Fedora 41+ and
 Debian 13 / Ubuntu 25.04+ should work; if a package is missing the installer says so and keeps going.
 Older distros (Debian 12, Ubuntu 22.04/24.04) ship a labwc that is too old.

@@ -33,6 +33,8 @@ This is the first numbered development build. Existing installations may show a 
 - Reuse search scores, index cached icons and read small previews of pinned clipboard text.
 
 ### Maintenance
+- Title bar icons are smaller, close to the size Windows uses.
+- The author-only publishing scripts are gone.
 - swaylock, slurp and brightnessctl are no longer needed: the shell does all of it. They stay installed if you had them.
 - The first GTK app of a session, such as Thunar, opens about 0.2 s sooner: the desktop portal no longer tries to start the KDE one.
 - Window titles with emoji or letters of other alphabets no longer keep the system font cache loaded (1 to 2 MB).
