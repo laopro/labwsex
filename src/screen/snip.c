@@ -81,7 +81,7 @@ static void save(const Shot *s, int x, int y, int w, int h) {
   bool ok = w > 0 && h > 0 && png_write(png, s, x, y, w, h);
   snip_close();
   if (ok) { const char *v[] = {sh, "done", png, NULL}; spawn(v, -1); }
-  else notify_local("dialog-error", "Screenshot failed", "Could not write the image");
+  else notify_local("Screenshot", "dialog-error", "Screenshot failed", "Could not write the image");
   free(png); free(sh);
 }
 
@@ -397,7 +397,7 @@ static void show(void) {
   int ok = 0;
   for (int i = 0; i < P.n; i++) ok += ppm_load(&P.s[i]);
   for (int i = 0; i < P.n; i++) unlink(P.s[i].path);
-  if (!ok) { snip_close(); notify_local("dialog-error", "Screenshot failed", "Could not capture the screen (grim)"); return; }
+  if (!ok) { snip_close(); notify_local("Screenshot", "dialog-error", "Screenshot failed", "Could not capture the screen (grim)"); return; }
   P.grabbing = false;
   P.open = true;
   if (mode == M_WIN) win_find();

@@ -75,7 +75,7 @@ static int mounted_cb(sd_bus_message *m, void *u, sd_bus_error *e) {
     sd_bus_message_read(m, "s", &path);
     char *body;
     if (asprintf(&body, c->ro ? "%s\nRead-only: Windows did not shut down fully. Turn off Fast Startup in Windows to be able to edit it." : "%s", path) >= 0) {
-      notify_local("drive-removable-media", c->name, body);
+      notify_local("Drives", "drive-removable-media", c->name, body);
       free(body);
     }
   } else {
@@ -87,7 +87,7 @@ static int mounted_cb(sd_bus_message *m, void *u, sd_bus_error *e) {
       return 0;
     }
     if (!strstr(msg, "Not authorized") && !strstr(msg, "already mounted"))
-      notify_local("drive-removable-media", c->name,
+      notify_local("Drives", "drive-removable-media", c->name,
                    strstr(msg, "dirty") || strstr(msg, "hibernat")
                        ? "Windows did not shut down fully. Turn off Fast Startup in Windows to open it here." : msg);
   }
@@ -173,8 +173,8 @@ static int changed(sd_bus_message *m, void *u, sd_bus_error *e) {
 /* ---------- quitar con seguridad ---------- */
 static int powered(sd_bus_message *m, void *u, sd_bus_error *e) {
   const sd_bus_error *err = sd_bus_message_get_error(m);
-  if (err) notify_local("dialog-warning", "Could not power off drive", err->message ? err->message : u);
-  else notify_local("drive-removable-media", "Safe to remove", u);
+  if (err) notify_local("Drives", "dialog-warning", "Could not power off drive", err->message ? err->message : u);
+  else notify_local("Drives", "drive-removable-media", "Safe to remove", u);
   free(u);
   return 0;
 }
@@ -190,9 +190,9 @@ static int unmounted(sd_bus_message *m, void *u, sd_bus_error *e) {
         j->name = NULL;
       sd_bus_message_unref(call);
     }
-    if (j->name) notify_local("dialog-warning", "Could not power off drive", j->name);
+    if (j->name) notify_local("Drives", "dialog-warning", "Could not power off drive", j->name);
   } else
-    notify_local("drive-removable-media", "Can't remove yet",
+    notify_local("Drives", "drive-removable-media", "Can't remove yet",
                  err->message && strstr(err->message, "busy") ? "A program is still using it. Close it and try again." : err->message ? err->message : "");
   free(j->drive); free(j->name); free(j);
   return 0;
@@ -222,7 +222,7 @@ static void drive_action(int id, void *data) {
     sd_bus_message_unref(call);
     if (ret >= 0) return;
   }
-  notify_local("dialog-warning", "Could not unmount drive", j->name);
+  notify_local("Drives", "dialog-warning", "Could not unmount drive", j->name);
   free(j->name); free(j->drive); free(j);
 }
 void mount_menu(Surf *bar, int ax, int aw) {

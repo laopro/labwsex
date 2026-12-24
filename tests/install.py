@@ -104,6 +104,18 @@ ExecCondition=/bin/sh -c 'case "$XDG_CURRENT_DESKTOP" in labwc*) exit 1;; esac'
     assert updated_rc.count("close-window") == 1 and updated_rc.count("labwc-msg shutdown") == 1
     assert updated_rc.count("XF86Launch7") == 1 and updated_rc.count("XF86Launch8") == 1 and updated_rc.count("<!-- labwsex bar -->") == 1
     assert not (root/"rc.xml.labwc-new").exists()
+    # An entry left by an older version, unknown to the record, must not keep calling a command that is gone.
+    # Win+I written the old way becomes the new one, and a key the user already uses is left alone.
+    entry = home/".local/share/applications/labwc-energia.desktop"
+    entry.write_text(f"[Desktop Entry]\nName=Power\nExec={root}/bin/labwc-msg power\n")
+    rc.write_text(re.sub(r' *<keybind key="W-[xi]">.*\n', "", rc.read_text()).replace("</keyboard>",
+        '<keybind key="W-x"><action name="Execute" command="mine"/></keybind>\n'
+        '<keybind key="W-i"><query identifier="labwc-settings"/></keybind>\n</keyboard>', 1))
+    run("install.sh", "--update")
+    assert "labwc-msg shutdown" in entry.read_text() and not Path(f"{entry}.labwc-new").exists()
+    text = rc.read_text()
+    ElementTree.fromstring(text)
+    assert 'command="mine"' in text and "labwc-msg start-menu" not in text and "labwc-msg settings\"" in text
     before = original.read_bytes()
     assert before != b"old\n"
     assert (root/"bin/labwc-shell").is_file()

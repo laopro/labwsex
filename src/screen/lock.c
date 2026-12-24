@@ -29,15 +29,7 @@ static struct {
 } K;
 
 /* el menucito del boton de apagar de Windows 10: Sleep, Shut down, Restart (Hibernate si se puede) */
-typedef struct { const char *label, *icon, *act; } Act;
-static const Act ACTS[] = {
-    {"Sleep", "system-suspend", "suspend"},
-    {"Hibernate", "system-hibernate", "hibernate"},
-    {"Shut down", "system-shutdown", "poweroff"},
-    {"Restart", "system-reboot", "reboot"},
-};
-static const Act *rows[4];
-static int nrows;
+static int rows[4], nrows;
 
 static char *marker(void) { return path_join(G.rt, "labwc-locked"); }
 /* solo redibujar lo que cambia: escribir no repinta toda la pantalla */
@@ -223,7 +215,7 @@ static void paint_menu(Surf *f, Ctx *c, Geo *g) {
   for (int i = 0; i < nrows; i++) {
     int y = g->my + TITLE_H + i * ROW_H;
     if (K.hover == H_ROW0 + i || (K.hover < H_ROW0 && K.sel == i)) fill(c, g->mx + 1, y, g->mw - 2, ROW_H, 0xff414141);
-    text_draw(c, F_NORMAL, g->mx + 12, y, ROW_H, g->mw - 24, C_FG, rows[i]->label);
+    text_draw(c, F_NORMAL, g->mx + 12, y, ROW_H, g->mw - 24, C_FG, POWER[rows[i]].label);
   }
 }
 static void paint_langs(Surf *f, Ctx *c, Geo *g) {
@@ -301,9 +293,7 @@ static void teardown(bool unlock) {
     else ext_session_lock_v1_destroy(K.lk);
   }
   K.lk = NULL;
-  for (int i = 0; i < K.n; i++) {
-    ls_free(K.ls[i]);
-  }
+  for (int i = 0; i < K.n; i++) ls_free(K.ls[i]);
   K.n = 0;
   if (K.back_t) { sd_event_source_disable_unref(K.back_t); K.back_t = NULL; }
   pw_clear();
@@ -406,13 +396,8 @@ static void to_login(void) {
 
 static void run(int i) {
   if (i < 0 || i >= nrows) return;
-  const char *a = rows[i]->act;
-  K.menu = false;
   to_clock();
-  if (!strcmp(a, "reboot") || !strcmp(a, "poweroff")) {
-    const char *v[] = {"systemctl", a, NULL};
-    spawn(v, -1);
-  } else power_do(a);
+  power_do(POWER[rows[i]].act);
 }
 
 /* ---------- entrada ---------- */
@@ -451,7 +436,7 @@ void lock_key(uint32_t sym, const char *u) {
     bool mod = (sym >= XKB_KEY_Shift_L && sym <= XKB_KEY_Hyper_R) || (sym >= 0x1008ff00 && sym <= 0x1008ffff); /* XF86WakeUp, tapa, Fn... */
     if (mod || now_ms() < K.keys_at) return; /* sigue el reloj */
     to_login();
-    if (text) pw_add(u); /* la primera tecla ya cuenta para la contrasena */
+    if (text && *u != ' ') pw_add(u); /* la primera tecla ya cuenta para la contrasena (el espacio solo despierta) */
     return;
   }
   if (K.busy) return;
@@ -504,9 +489,7 @@ static void lk_locked(void *d, struct ext_session_lock_v1 *l) {
   lock_locked();
 }
 static void lk_finished(void *d, struct ext_session_lock_v1 *l) {
-  bool was = K.locked;
-  teardown(false);
-  if (!was) lock_fallback(); /* labwc no quiso: que bloquee swaylock */
+  teardown(false); /* labwc no quiso: ya hay otra pantalla de bloqueo */
 }
 static const struct ext_session_lock_v1_listener LK_EV = {lk_locked, lk_finished};
 
@@ -542,12 +525,12 @@ void lock_now(void) {
     add_surfaces();
     return;
   }
-  if (!G.lock_name || !G.comp) { lock_fallback(); return; }
+  if (!G.lock_name || !G.comp) return;
   if (!K.mgr) K.mgr = wl_registry_bind(G.reg, G.lock_name, &ext_session_lock_manager_v1_interface, 1);
   popups_close(); /* menus y paneles abiertos */
+  static const int ORDER[] = {P_SLEEP, P_HIBERNATE, P_SHUT_DOWN, P_RESTART};
   nrows = 0;
-  for (size_t i = 0; i < sizeof ACTS / sizeof *ACTS; i++)
-    if (strcmp(ACTS[i].act, "hibernate") || can_hibernate()) rows[nrows++] = &ACTS[i];
+  for (int i = 0; i < 4; i++) if (ORDER[i] != P_HIBERNATE || can_hibernate()) rows[nrows++] = ORDER[i];
   struct passwd *pw = getpwuid(getuid());
   snprintf(K.user, sizeof K.user, "%s", pw ? pw->pw_name : "");
   size_t gl = pw && pw->pw_gecos ? strcspn(pw->pw_gecos, ",") : 0;

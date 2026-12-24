@@ -1,7 +1,7 @@
 /* bar/tray.c: bandeja del sistema (StatusNotifierItem), sus menus y la cajita ^ */
 /* Bandeja del sistema (StatusNotifierItem): somos el "watcher" y el "host" a la vez.
  * Los menus de las apps (com.canonical.dbusmenu) se muestran con el mismo menu de la barra. */
-#include "shell.h"
+#include "bar/bar.h"
 
 #define SNI "org.kde.StatusNotifierItem"
 #define WATCHER "org.kde.StatusNotifierWatcher"
@@ -9,7 +9,7 @@
 typedef struct Item {
   struct Item *next;
   char *bus, *path, *key, *id; /* id: el "Id" de la app (steam, discord...), para recordar si va en la barra o en la cajita */
-  char *icon, *att_icon, *theme_path, *menu, *status;
+  char *icon, *att_icon, *theme_path, *menu, *status, *title, *tip;
   bool is_menu;
   uint8_t *pix;
   int pw, ph;
@@ -18,14 +18,13 @@ typedef struct Item {
   sd_bus_slot *get, *sig, *act;
 } Item;
 static Item *items;
-static int nitems;
 
 static void item_free(Item *it) {
   sd_bus_slot_unref(it->get);
   sd_bus_slot_unref(it->sig);
   sd_bus_slot_unref(it->act);
   free(it->bus); free(it->path); free(it->key); free(it->id); free(it->icon); free(it->att_icon);
-  free(it->theme_path); free(it->menu); free(it->status); free(it->pix);
+  free(it->theme_path); free(it->menu); free(it->status); free(it->title); free(it->tip); free(it->pix);
   if (it->img) pixman_image_unref(it->img);
   free(it);
 }
@@ -77,7 +76,7 @@ static int count(bool bar) {
 }
 int tray_count(void) { return count(true); }
 /* los iconos de sistema que no estan en la barra van en la cajita, al final (como Windows 10) */
-static int vkind(int i) { int j = i - count(false); return j >= 0 && j < bar_hidden_n() ? bar_hidden_kind(j) : 0; }
+static int vkind(int i) { int j = i - count(false); return j >= 0 ? bar_hidden_kind(j) : 0; }
 int tray_hidden(void) { return count(false) + bar_hidden_n(); }
 int tray_width(void) {
   int n = tray_count();
@@ -94,7 +93,7 @@ static pixman_image_t *item_img(Item *it, int px) {
     }
     img = it->img;
   }
-  return img ? img : icon_get("application-x-executable", px, NULL);
+  return img ? img : app_icon_get(NULL, px);
 }
 static int drag_slot = -1;
 void tray_drag_slot(int idx) { if (idx != drag_slot) { drag_slot = idx; bar_dirty_all(); } }
@@ -109,7 +108,22 @@ void tray_paint(Ctx *c, int x, int h) {
   }
 }
 
+const char *tray_tip(int idx) { /* el globo que pide la app; si no, su nombre */
+  Item *it = visible(idx);
+  return !it ? NULL : it->tip && *it->tip ? it->tip : it->title && *it->title ? it->title : it->id;
+}
+
 /* ---------- propiedades del elemento ---------- */
+static void read_tip(Item *it, sd_bus_message *m) { /* (icono, imagenes, titulo, descripcion) */
+  const char *icon, *title, *text;
+  if (sd_bus_message_enter_container(m, 'v', "(sa(iiay)ss)") <= 0) return;
+  sd_bus_message_enter_container(m, 'r', "sa(iiay)ss");
+  free(it->tip);
+  it->tip = NULL;
+  if (sd_bus_message_read(m, "s", &icon) > 0 && sd_bus_message_skip(m, "a(iiay)") > 0 && sd_bus_message_read(m, "ss", &title, &text) > 0) it->tip = strdup(title);
+  sd_bus_message_exit_container(m);
+  sd_bus_message_exit_container(m);
+}
 static void read_pixmap(Item *it, sd_bus_message *m) {
   if (sd_bus_message_enter_container(m, 'v', "a(iiay)") <= 0) return;
   sd_bus_message_enter_container(m, 'a', "(iiay)");
@@ -145,10 +159,12 @@ static int got_props(sd_bus_message *m, void *u, sd_bus_error *e) {
   free(it->pix); it->pix = NULL;
   for (const char *k = NULL; bus_next(m, "sv", &k);) {
     char **s = !strcmp(k, "IconName") ? &it->icon : !strcmp(k, "Id") ? &it->id : !strcmp(k, "AttentionIconName") ? &it->att_icon
-               : !strcmp(k, "IconThemePath") ? &it->theme_path : !strcmp(k, "Menu") ? &it->menu : !strcmp(k, "Status") ? &it->status : NULL;
+               : !strcmp(k, "IconThemePath") ? &it->theme_path : !strcmp(k, "Menu") ? &it->menu : !strcmp(k, "Status") ? &it->status
+               : !strcmp(k, "Title") ? &it->title : NULL;
     if (s) { free(*s); *s = bus_str(m); }
     else if (!strcmp(k, "ItemIsMenu")) it->is_menu = bus_int(m, "b", it->is_menu);
     else if (!strcmp(k, "IconPixmap")) read_pixmap(it, m);
+    else if (!strcmp(k, "ToolTip")) read_tip(it, m);
   }
   bar_dirty_all();
   return 0;
@@ -176,7 +192,6 @@ static void add_item(const char *bus, const char *path) {
   Item **tail = &items;
   while (*tail) tail = &(*tail)->next;
   *tail = it;
-  nitems++;
   sd_bus_match_signal_async(G.user, &it->sig, bus, path, NULL, NULL, item_signal, match_ok, it);
   fetch(it);
   sd_bus_emit_signal(G.user, "/StatusNotifierWatcher", WATCHER, "StatusNotifierItemRegistered", "s", key);
@@ -222,7 +237,6 @@ static int name_changed(sd_bus_message *m, void *u, sd_bus_error *e) {
     Item *it = *p;
     if (!strcmp(it->bus, name)) {
       *p = it->next;
-      nitems--;
       sd_bus_emit_signal(G.user, "/StatusNotifierWatcher", WATCHER, "StatusNotifierItemUnregistered", "s", it->key);
       item_free(it);
       bar_dirty_all();
@@ -266,11 +280,11 @@ static void parse_node(sd_bus_message *m, int depth, Vec *v) {
     else if (!strcmp(k, "visible")) vis = bus_int(m, "b", 1);
     else if (!strcmp(k, "toggle-state")) state = bus_int(m, "i", -1);
   }
-  if (depth > 0 && vis && v->n < 60) {
+  if (depth > 0 && vis && v->n < 200) {
     if (v->n == v->cap) v->v = realloc(v->v, sizeof(MItem) * (v->cap = v->cap ? v->cap * 2 : 16));
     bool sep = type && !strcmp(type, "separator");
     v->v[v->n++] = (MItem){sep ? strdup("") : clean_label(label ? label : ""), id, enabled && !sep, sep, toggle && *toggle, state == 1,
-                           kids && !strcmp(kids, "submenu"), depth - 1};
+                           .indent = depth - 1, .submenu = kids && !strcmp(kids, "submenu")};
   }
   free(label); free(type); free(toggle); free(kids);
   sd_bus_message_enter_container(m, 'a', "v");
@@ -293,7 +307,7 @@ static int got_layout(sd_bus_message *m, void *u, sd_bus_error *e) {
   /* sin separadores al principio, al final ni repetidos */
   int n = 0;
   for (int i = 0; i < v.n; i++) {
-    if (v.v[i].sep && (n == 0 || v.v[n - 1].sep)) { free(v.v[i].label); continue; }
+    if (v.v[i].sep && (n == 0 || v.v[n - 1].sep || v.v[n - 1].indent < v.v[i].indent)) { free(v.v[i].label); continue; }
     v.v[n++] = v.v[i];
   }
   while (n && v.v[n - 1].sep) free(v.v[--n].label);
@@ -325,11 +339,11 @@ static int activated(sd_bus_message *m, void *u, sd_bus_error *e) {
 }
 static void item_click(Item *it, Surf *bar, int x, uint32_t button) {
   pend.bar = bar; pend.x = x;
-  if (button == 0x111 || (button == 0x110 && it->is_menu)) open_menu(it);
-  else if (button == 0x110) {
+  if (button == BTN_RIGHT || (button == BTN_LEFT && it->is_menu)) open_menu(it);
+  else if (button == BTN_LEFT) {
     it->act = sd_bus_slot_unref(it->act);
     sd_bus_call_method_async(G.user, &it->act, it->bus, it->path, SNI, "Activate", activated, it, "ii", 0, 0);
-  } else if (button == 0x112) sd_bus_call_method_async(G.user, NULL, it->bus, it->path, SNI, "SecondaryActivate", NULL, NULL, "ii", 0, 0);
+  } else if (button == BTN_MIDDLE) sd_bus_call_method_async(G.user, NULL, it->bus, it->path, SNI, "SecondaryActivate", NULL, NULL, "ii", 0, 0);
 }
 void tray_press(Surf *bar, int x, int idx, uint32_t button) {
   Item *it = visible(idx);
@@ -404,14 +418,14 @@ static void box_release(Surf *f, int x, int y, uint32_t button) {
   if (!it && !vk) return;
   bool out = S.bar_top ? y < 0 : y >= f->h; /* soltado sobre la barra: se queda en la barra */
   if (vk) {
-    if (moved) { if (out && button == 0x110) { tray_box_close(); bar_stat_set(vk, true); } return; }
+    if (moved) { if (out && button == BTN_LEFT) { tray_box_close(); bar_stat_set(vk, true); } return; }
     if (box_at(x, y) != i) return;
     Surf *bar = F.bar; int ax = F.ax, aw = F.aw;
     tray_box_close();
     bar_stat_open(vk, bar, ax, aw, button);
     return;
   }
-  if (moved) { if (out && button == 0x110) { set_on_bar(it, true); tray_box_close(); } return; }
+  if (moved) { if (out && button == BTN_LEFT) { set_on_bar(it, true); tray_box_close(); } return; }
   if (box_at(x, y) != i) return;
   Surf *bar = F.bar;
   int ax = F.ax;

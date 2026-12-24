@@ -1,7 +1,7 @@
 /* bar/network.c: icono y texto de la red */
 #include "bar/bar.h"
 
-char net_text[32], net_icon[2][48]; /* iconos [2]: el de panel del tema y, si no existe, el simbolico */
+struct NetState net = {.pct = -2};
 
 /* interfaz de la ruta por defecto; IPv6 solo si no hay IPv4 */
 static void route_iface(char *out, size_t n) {
@@ -15,40 +15,44 @@ static void route_iface(char *out, size_t n) {
     if (f) fclose(f);
   }
 }
+static int wifi_signal(const char *iface) { /* 0..100, -1 si no se sabe */
+  char line[256];
+  int pct = -1;
+  FILE *f = fopen("/proc/net/wireless", "re");
+  while (f && fgets(line, sizeof line, f)) {
+    char *c = strchr(line, ':');
+    float link, level;
+    if (!c) continue;
+    *c = 0;
+    if (!strcmp(line + strspn(line, " "), iface) && sscanf(c + 1, "%*x %f %f", &link, &level) == 2)
+      pct = CLAMP((int)(level < 0 ? (level + 90) * 100 / 45 : link * 100 / 70), 0, 100);
+  }
+  if (f) fclose(f);
+  return pct;
+}
 void bar_refresh_net(void) {
-  char iface[32] = "", s[32], line[256];
+  char iface[32] = "", p[128];
   route_iface(iface, sizeof iface);
-  if (!*iface) snprintf(s, sizeof s, "Offline");
-  else {
-    char p[128];
-    snprintf(p, sizeof p, "/sys/class/net/%s/wireless", iface);
-    if (access(p, F_OK)) snprintf(s, sizeof s, "Wired");
-    else {
-      int pct = -1;
-      FILE *f = fopen("/proc/net/wireless", "re");
-      while (f && fgets(line, sizeof line, f)) {
-        char *c = strchr(line, ':');
-        if (!c) continue;
-        *c = 0;
-        char *n = line;
-        while (*n == ' ') n++;
-        if (strcmp(n, iface)) continue;
-        float link, level;
-        if (sscanf(c + 1, "%*x %f %f", &link, &level) == 2)
-          pct = level < 0 ? CLAMP((int)((level + 90) * 100 / 45), 0, 100) : CLAMP((int)(link * 100 / 70), 0, 100);
-      }
-      if (f) fclose(f);
-      if (pct >= 0) snprintf(s, sizeof s, "Wifi %d%%", pct); else snprintf(s, sizeof s, "Wifi");
-    }
+  snprintf(p, sizeof p, "/sys/class/net/%s/wireless", iface);
+  int kind = !*iface ? NET_OFF : access(p, F_OK) ? NET_WIRED : NET_WIFI, pct = kind == NET_WIFI ? wifi_signal(iface) : -1;
+  if (kind == net.kind && pct == net.pct) return;
+  net.kind = kind; net.pct = pct;
+  const char *q = pct < 0 ? "good" : pct >= 75 ? "excellent" : pct >= 50 ? "good" : pct >= 25 ? "ok" : pct > 5 ? "weak" : "none";
+  if (kind == NET_WIFI) snprintf(net.icon[0], sizeof net.icon[0], "network-wireless-signal-%s", q);
+  else snprintf(net.icon[0], sizeof net.icon[0], kind == NET_OFF ? "network-offline" : "network-wired");
+  snprintf(net.icon[1], sizeof net.icon[1], "%.38s-symbolic", net.icon[0]);
+  bar_dirty_all();
+}
+void net_tip(char *out, size_t n) { /* globo: el nombre de la red (el Wi-Fi) y si hay conexion */
+  char *id = NULL, *path = NULL;
+  sd_bus_message *m = NULL;
+  if (net.kind == NET_OFF) { snprintf(out, n, "Not connected\nNo connections are available"); return; }
+  if (G.sys && BUS_WAIT(G.sys, sd_bus_get_property(b_, NMS, "/org/freedesktop/NetworkManager", NMS, "PrimaryConnection", NULL, &m, "o")) >= 0) {
+    const char *o;
+    if (sd_bus_message_read(m, "o", &o) > 0 && strcmp(o, "/")) path = strdup(o);
   }
-  if (strcmp(s, net_text)) {
-    snprintf(net_text, sizeof net_text, "%s", s);
-    int pct = !strncmp(s, "Wifi ", 5) ? atoi(s + 5) : -1;
-    const char *q = pct < 0 ? "good" : pct >= 75 ? "excellent" : pct >= 50 ? "good" : pct >= 25 ? "ok" : pct > 5 ? "weak" : "none";
-    const char *base = !strcmp(s, "Offline") ? "network-offline" : !strcmp(s, "Wired") ? "network-wired" : NULL;
-    if (base) snprintf(net_icon[0], sizeof net_icon[0], "%s", base);
-    else snprintf(net_icon[0], sizeof net_icon[0], "network-wireless-signal-%s", q);
-    snprintf(net_icon[1], sizeof net_icon[1], "%.38s-symbolic", net_icon[0]);
-    bar_dirty_all();
-  }
+  sd_bus_message_unref(m);
+  if (path) sd_bus_get_property_string(G.sys, NMS, path, NMS ".Connection.Active", "Id", NULL, &id);
+  snprintf(out, n, "%s\nInternet access", id ? id : net.kind == NET_WIRED ? "Network" : "Wi-Fi");
+  free(id); free(path);
 }

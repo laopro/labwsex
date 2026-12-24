@@ -3,9 +3,17 @@
 
 char layout_text[8];
 static void xkb_env(void);
-
-char *layouts[4];
+static char *layouts[4];
 int nlayouts;
+static char *led_paths[8]; /* luz de Bloq Despl: encendida con el segundo teclado (grp_led:scroll) */
+static int nleds;
+static void leds_find(void) {
+  DIR *d = opendir("/sys/class/leds");
+  struct dirent *e;
+  while (d && (e = readdir(d)) && nleds < 8)
+    if (strstr(e->d_name, "::scrolllock") && asprintf(&led_paths[nleds], "/sys/class/leds/%s/brightness", e->d_name) > 0) nleds++;
+  if (d) closedir(d);
+}
 void refresh_layout(void) {
   bool second = false;
   for (int i = 0; i < nleds && !second; i++) {
@@ -35,6 +43,14 @@ void layouts_load(void) {
   free(ls);
 }
 bool layout_told; /* Win+Espacio avisa por el fifo ("labwc-msg layout"): no hace falta mirar cada segundo */
+void layouts_init(void) {
+  layouts_load();
+  leds_find();
+  const char *opt = getenv("XKB_DEFAULT_OPTIONS");
+  char *rc = read_in(G.cfg, "rc.xml");
+  layout_told = opt && strstr(opt, "grp:win_space_toggle") && rc && strstr(rc, "labwc-msg layout");
+  free(rc);
+}
 static int layout_later(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_unref(s);
   layouts_load();
@@ -100,7 +116,7 @@ void layout_pick(int i) {
 /* pantalla de bloqueo: el idioma actual y pasar al siguiente con un clic */
 const char *bar_layout_name(void) { return nlayouts > 1 ? layout_text : ""; }
 const char *layout_code(int i) { return i >= 0 && i < nlayouts ? layouts[i] : NULL; }
-void layout_menu(Surf *bar, int x, int w) {
+void layout_menu(Surf *bar) {
   layouts_load();
   refresh_layout();
   if (nlayouts > 1) pane_toggle(PANE_LANG, bar);

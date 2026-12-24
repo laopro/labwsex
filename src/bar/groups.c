@@ -19,11 +19,10 @@ Win *group_active(Win *w) {
   return w;
 }
 /* las miniaturas salen al pasar el raton por un grupo y se van al salir de el y de ellas (como Windows 10) */
-static bool win_alive(Win *w) { Win *o; wl_list_for_each(o, &wins, link) if (o == w) return true; return false; }
 static void group_preview_pick(void *k) { if (win_alive(k)) win_activate(k); }
 static void group_preview_close(void *k) { if (win_alive(k)) zwlr_foreign_toplevel_handle_v1_close(((Win *)k)->h); }
 void group_hover_open(void) {
-  if (!win_alive(group_hover.w) || menu_st.open) return;
+  if (!win_alive(group_hover.w) || menu_is_open()) return;
   int n = S.task_group ? group_count(group_hover.w) : 1, k = 0; /* sin agrupar: cada boton es una ventana */
   PvItem *it = calloc(n, sizeof *it);
   if (!it) return;
@@ -48,7 +47,7 @@ void group_hover_over(Surf *bar, Win *lead, int x, int wd) { /* lead: el grupo b
   if (lead && open && lead == group_hover.w) { group_hover_cancel(); return; }
   group_hover_cancel();
   if (lead) {
-    if (menu_st.open) return; /* hay un menu abierto */
+    if (menu_is_open()) return;
     group_hover.w = lead; group_hover.bar = bar; group_hover.x = x; group_hover.wd = wd;
     group_hover.t = timer_after(open ? 0 : 400, group_hover_fire, (void *)1);
   } else if (open) group_hover.t = timer_after(300, group_hover_fire, NULL);

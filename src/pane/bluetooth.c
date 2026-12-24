@@ -74,7 +74,7 @@ static int bt_done(sd_bus_message *m, void *u, sd_bus_error *e) {
 }
 static char bt_path[128], bt_name[96];
 /* el resultado tambien como aviso: el panel puede estar cerrado */
-static void bt_tell(const char *title, const char *body) { notify_local("bluetooth", title, body); }
+static void bt_tell(const char *title, const char *body) { notify_local("Bluetooth", "bluetooth", title, body); }
 static int bt_tries;
 static int bt_retry(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_unref(s);

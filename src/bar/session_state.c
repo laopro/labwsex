@@ -51,7 +51,7 @@ int session_restore(sd_event_source *src, uint64_t t, void *u) {
   if (!session_get("keyboard", v, sizeof v)) { if (layout_text[0]) session_put("keyboard", layout_text); }
   else {
     layouts_load();
-    for (int i = 1; i < nlayouts; i++) if (!strcmp(layouts[i], v) && strcmp(layout_text, v)) { layout_pick(i); break; }
+    for (int i = 1; i < nlayouts; i++) if (!strcmp(layout_code(i), v) && strcmp(layout_text, v)) { layout_pick(i); break; }
   }
   session_ready = true;
   return 0;

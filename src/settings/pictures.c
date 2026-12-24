@@ -2,6 +2,17 @@
 #include "settings/settings.h"
 
 /* file: "wallpaper" o "lockscreen" (este ademas puede volver a usar el fondo del escritorio) */
+/* copia que la barra sabe leer (WebP, GIF...), de 3840 px como mucho */
+static gboolean to_jpeg(const char *src, const char *dst) {
+  g_autoptr(GdkPixbuf) p = gdk_pixbuf_new_from_file(src, NULL);
+  if (!p) return FALSE;
+  int w = gdk_pixbuf_get_width(p), h = gdk_pixbuf_get_height(p);
+  g_autoptr(GdkPixbuf) small = w > 3840 ? gdk_pixbuf_scale_simple(p, 3840, (int)((double)h * 3840 / w), GDK_INTERP_BILINEAR) : g_object_ref(p);
+  g_autofree char *tmp = g_strconcat(dst, ".tmp", NULL);
+  gboolean ok = small && gdk_pixbuf_save(small, tmp, "jpeg", NULL, "quality", "92", NULL) && !g_rename(tmp, dst);
+  g_unlink(tmp);
+  return ok;
+}
 static void picture_dialog(const char *file) {
   gboolean lockscr = !strcmp(file, "lockscreen");
   GtkWidget *d = gtk_file_chooser_dialog_new(lockscr ? "Choose lock screen background" : "Choose wallpaper", NULL, GTK_FILE_CHOOSER_ACTION_OPEN,
@@ -36,7 +47,7 @@ static void picture_dialog(const char *file) {
     char *name = fmt ? gdk_pixbuf_format_get_name(fmt) : NULL, *copy = g_strconcat(cfg, ".jpg", NULL);
     /* labwc-shell solo lee JPEG y PNG: de lo demas (WebP, GIF, BMP...) se guarda una copia */
     gboolean direct = !g_strcmp0(name, "jpeg") || !g_strcmp0(name, "png");
-    if (direct || (path && !dim_image(path, copy, 0))) g_file_set_contents(cfg, direct ? path : copy, -1, NULL);
+    if (direct || (path && to_jpeg(path, copy))) g_file_set_contents(cfg, direct ? path : copy, -1, NULL);
     g_free(name); g_free(copy);
     g_free(path);
   }
@@ -48,30 +59,5 @@ void wallpaper(GtkButton *b, gpointer u) { wallpaper_dialog(); }
 void on_dim(GtkRange *r, gpointer u) {
   g_key_file_set_integer(cfg_file, "lock", "dim", (int)gtk_range_get_value(r));
   cfg_changed(FALSE);
-}
-/* labwc-settings dim ORIGEN DESTINO PORCENTAJE: copia oscurecida para la pantalla de bloqueo */
-int dim_image(const char *src, const char *dst, int pct) {
-  GdkPixbuf *p = gdk_pixbuf_new_from_file(src, NULL);
-  if (!p) return 1;
-  int w = gdk_pixbuf_get_width(p), h = gdk_pixbuf_get_height(p);
-  if (w > 3840) { /* mas grande no se nota y tarda en bloquear */
-    GdkPixbuf *s = gdk_pixbuf_scale_simple(p, 3840, (int)((double)h * 3840 / w), GDK_INTERP_BILINEAR);
-    g_object_unref(p); p = s;
-    if (!p) return 1;
-  }
-  if (gdk_pixbuf_get_has_alpha(p)) { GdkPixbuf *s = gdk_pixbuf_add_alpha(p, FALSE, 0, 0, 0); g_object_unref(p); p = s; }
-  int n = gdk_pixbuf_get_n_channels(p), rs = gdk_pixbuf_get_rowstride(p), k = 100 - CLAMP(pct, 0, 95);
-  w = gdk_pixbuf_get_width(p); h = gdk_pixbuf_get_height(p);
-  guchar *px = gdk_pixbuf_get_pixels(p);
-  for (int y = 0; y < h; y++)
-    for (int x = 0; x < w; x++) {
-      guchar *q = px + y * rs + x * n;
-      for (int c = 0; c < 3; c++) q[c] = q[c] * k / 100;
-    }
-  char *tmp = g_strconcat(dst, ".tmp", NULL);
-  gboolean ok = gdk_pixbuf_save(p, tmp, "jpeg", NULL, "quality", "92", NULL) && !g_rename(tmp, dst);
-  g_unlink(tmp); g_free(tmp);
-  g_object_unref(p);
-  return !ok;
 }
 void lock_bg(GtkButton *b, gpointer u) { picture_dialog("lockscreen"); }

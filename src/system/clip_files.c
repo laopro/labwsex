@@ -42,7 +42,7 @@ void clip_files(char *const *paths, int n, bool cut) {
     for (const unsigned char *p = (const unsigned char *)paths[i]; *p; p++)
       total += isalnum(*p) || strchr("/-._~", *p) ? 1 : 3;
     if (total > (1 << 20)) {
-      notify_local("dialog-error", "Too many files", "Copy fewer files at a time.");
+      notify_local("Files", "dialog-error", "Too many files", "Copy fewer files at a time.");
       return;
     }
   }
@@ -126,7 +126,7 @@ void file_errors(const char *out, const char *what) {
   char body[320];
   if (n > 1) snprintf(body, sizeof body, "%s (and %d more)", first, n - 1);
   else snprintf(body, sizeof body, "%s", first);
-  notify_local("dialog-error", what, body);
+  notify_local("Files", "dialog-error", what, body);
 }
 static void paste_do(Paste *P) {
   char *s = P->buf ? P->buf : (char *)"";
@@ -166,7 +166,7 @@ static int paste_read(sd_event_source *es, int fd, uint32_t ev, void *u) {
   if (k > 0 && P->n + k <= (1 << 20)) { str_append(&P->buf, &P->n, b, k); return 0; }
   if (k < 0 && errno == EAGAIN) return 0;
   if (!k) paste_do(P);
-  else notify_local("dialog-error", "Could not paste files", "The file list is too large or incomplete.");
+  else notify_local("Files", "dialog-error", "Could not paste files", "The file list is too large or incomplete.");
   if (P->offer) { /* hasta ahora: si se avisa antes de leer, GTK (Thunar) da el arrastre por acabado y no manda nada */
     if (k >= 0) wl_data_offer_finish(P->offer);
     wl_data_offer_destroy(P->offer);
@@ -207,7 +207,7 @@ char *file_uris(char *const *paths, int n) {
 }
 /* Propiedades de un archivo: la ventana de Thunar (por D-Bus; Thunar se abre solo si no estaba). NULL = Papelera */
 static int props_reply(sd_bus_message *m, void *u, sd_bus_error *e) {
-  if (sd_bus_message_is_method_error(m, NULL)) notify_local("dialog-error", "Properties", "Thunar is needed to show properties");
+  if (sd_bus_message_is_method_error(m, NULL)) notify_local("Files", "dialog-error", "Properties", "Thunar is needed to show properties");
   return 0;
 }
 bool file_properties_ok(void) {

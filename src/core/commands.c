@@ -18,7 +18,9 @@ static void c_pane(const char *a) { snip_close(); launcher_close(); menu_close()
 static void c_snip(const char *a) { snip_start(false); }
 static void c_menu(const char *a) { launcher_toggle(L_APPS, true); }
 static void c_start(const char *a) { launcher_toggle(L_APPS, false); }
-static void c_power(const char *a) { launcher_toggle(L_POWER, false); }
+static void c_start_menu(const char *a) { launcher_close(); bar_start_menu_key(); }
+static void c_settings(const char *a) { open_settings(NULL); }
+static void c_settings_page(const char *a) { open_settings(a); }
 static void c_shutdown(const char *a) { launcher_toggle(L_SHUTDOWN, false); }
 static void c_clip(const char *a) { launcher_toggle(L_CLIP, false); }
 
@@ -26,7 +28,8 @@ static void c_clip(const char *a) { launcher_toggle(L_CLIP, false); }
 static const struct { const char *name; void (*fn)(const char *arg); bool args; } COMMANDS[] = {
     {"menu", c_menu},           /* tecla Win: cierra si habia algo abierto */
     {"start", c_start},         /* boton de Inicio */
-    {"power", c_power},
+    {"start-menu", c_start_menu}, /* Win+X */
+    {"settings", c_settings}, {"settings", c_settings_page, true}, /* Win+I; con el nombre de una pagina */
     {"shutdown", c_shutdown},
     {"close-window", c_close_window}, /* Alt+F4 */
     {"clip", c_clip},           /* Win+V */

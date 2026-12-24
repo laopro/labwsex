@@ -162,9 +162,8 @@ struct G {
   struct xdg_wm_base *wm;
   struct wp_viewporter *vp;
   struct zwlr_foreign_toplevel_manager_v1 *ftm;
-  bool popup_nograb; /* el siguiente popup sin agarre (sale al pasar el raton, no con clic) */
+  bool popup_nograb; /* el siguiente popup sin agarre: las miniaturas salen al pasar el raton, no con clic */
   uint32_t extl_name, opm_name, tcap_name, ccap_name; /* se piden solo al usarse: recortar una ventana, miniaturas de la barra */
-  bool on_bat; /* laptop desenchufada: pantalla y suspension antes */ /* ext_foreign_toplevel_list: se pide solo al recortar una ventana */
   struct wl_seat *seat;
   struct wl_data_device_manager *ddm;
   struct wl_data_device *ddev;
@@ -218,7 +217,9 @@ typedef struct MItem {
 typedef void (*MenuFn)(int id, void *data);
 typedef struct { void *key; const char *title, *app_id, *icon; bool min; } PvItem;
 enum { PANE_BAT = 1, PANE_NET, PANE_BT, PANE_VOL, PANE_NOTIF, PANE_CAL, PANE_PROJ, PANE_LANG };
-enum { L_APPS = 1, L_POWER, L_SHUTDOWN, L_CLIP }; /* que muestra el lanzador */
+enum { L_APPS = 1, L_SHUTDOWN, L_CLIP }; /* que muestra el lanzador */
+typedef struct { const char *label, *icon, *act; } PowerItem;
+enum { P_LOCK, P_SLEEP, P_HIBERNATE, P_SIGN_OUT, P_RESTART, P_SHUT_DOWN, P_N }; /* indices de POWER */
 typedef struct { uint32_t id; const char *app, *summary, *body, *icon, *entry; } NoteView;
 enum { U_MOVE = 1, U_COPY, U_TRASH };
 typedef struct UndoOp UndoOp;
@@ -228,7 +229,6 @@ enum { DO_UNFOCUS = 1, DO_MAXIMIZE, DO_ONTOP, DO_CLOSE }; /* XF86Launch9, 8, 7 y
 /* ---------- funciones publicas, por archivo ---------- */
 
 /* bar/bar.c */
-void bar_create(Output *o);
 void bar_destroy(Output *o);
 void bar_tick(void);
 bool bar_needs_seconds(void);
@@ -237,8 +237,11 @@ void bars_sync(void);
 void tasks_init(void);
 void bar_task_key(int k);
 void bar_pane_key(const char *name);
+void bar_start_menu_key(void); /* Win+X */
+void bar_set_layer(void);
 
 /* bar/battery.c */
+bool on_battery(void); /* laptop desenchufada */
 int battery_minutes(bool charging);
 void bar_refresh_battery(void);
 
@@ -258,7 +261,6 @@ const char *bar_layout_name(void); /* "US", "LATAM"... (vacio con un solo idioma
 void menu_show(Surf *bar, int ax, int aw, MItem *items, int n, MenuFn fn, void *data, void (*free_data)(void *));
 void menu_close(void);
 void menu_show_at(Surf *parent, int x, int y, MItem *items, int n, MenuFn fn, void *data, void (*free_data)(void *));
-void bar_set_layer(void);
 bool menu_is_open(void);
 void menu_key(uint32_t sym); /* flechas, Enter y Esc en los menus emergentes */
 
@@ -266,48 +268,23 @@ void menu_key(uint32_t sym); /* flechas, Enter y Esc en los menus emergentes */
 bool bar_meters_running(void);
 void bar_meters_changed(void);
 
-/* bar/network.c */
-void bar_refresh_net(void);
-
 /* bar/pins.c */
 bool taskbar_pinned(const char *desktop_id); /* "firefox.desktop" */
 void taskbar_pin(const char *desktop_id, bool on);
 
 /* bar/preview.c */
-void preview_open(Surf *bar, int ax, int aw, const PvItem *items, int n, void (*pick)(void *), void (*close)(void *), void (*inout)(bool));
-void preview_close(void);
 void preview_reset(void);
-bool preview_is_open(void);
 
-/* bar/start_menu.c */
-void open_settings(const char *page);
-
-/* bar/status.c */
-int bar_hidden_n(void);                          /* iconos de sistema (red, volumen, bateria, Bluetooth) que van en la cajita */
-int bar_hidden_kind(int j);
-pixman_image_t *bar_stat_img(int kind, int px);
-void bar_stat_set(int kind, bool show);
-void bar_stat_open(int kind, Surf *bar, int ax, int aw, uint32_t button);
-void drag_icon(Surf *from, pixman_image_t *img); /* icono que sigue al raton al arrastrar (NULL: quitarlo) */
+/* bar/context_menus.c */
+void open_settings(const char *page); /* NULL: la que estaba */
 
 /* bar/tray.c */
-pixman_image_t *tray_img(int idx, bool bar, int px);
-void tray_drag_slot(int idx);                    /* hueco del que se esta arrastrando en la barra (-1: ninguno) */
 void tray_init(void);
-int tray_count(void);
-int tray_width(void);
-void tray_paint(Ctx *c, int x, int h);
-void tray_press(Surf *bar, int x, int idx, uint32_t button);
-void tray_scroll(int idx, int dir);
-int tray_hidden(void);                           /* cuantos van en la cajita (la flechita ^) */
-void tray_box(Surf *bar, int x, int w);         /* abre o cierra la cajita */
 bool tray_box_open(void);
 void tray_box_close(void);
-bool tray_box_drop(void);                        /* se solto sobre la barra un icono arrastrado desde la cajita */
-void tray_hide(int idx);                         /* el icono idx de la barra pasa a la cajita */
 
 /* bar/volume.c */
-void bar_set_volume(int pct, int muted);
+void bar_set_volume(int pct, bool muted);
 void bar_refresh_volume(void);
 void bar_osd(const char *what);                                     /* teclas de volumen, microfono y brillo */
 
@@ -317,6 +294,7 @@ void win_alttab_key(void);
 void win_close_key(void);
 void show_desktop(void);
 bool bar_win_active(void);
+const char *last_app(void); /* app_id de la ultima ventana activa ("" si ninguna) */
 
 /* core/bus.c */
 bool bus_next(sd_bus_message *m, const char *pair, const char **k); /* recorrer un diccionario */
@@ -375,7 +353,6 @@ void toplevels_get(Toplevels *w, void (*ready)(void)); /* llama a ready cuando y
 void toplevels_free(Toplevels *w);
 
 /* core/util.c */
-bool proc_running(const char *comm);
 char xml_entity(const char **s);
 char *read_file(const char *path, size_t *len);
 char *read_in(const char *dir, const char *name);
@@ -446,6 +423,9 @@ void fonts_reset(void);
 
 /* draw/icon_theme.c */
 void draw_icon(Ctx *c, const char *name, int x, int y, int px);
+pixman_image_t *app_icon_get(const char *name, int px);              /* icono de app, o el generico si no lo hay */
+void app_icon(Ctx *c, const char *name, int x, int y, int px);
+pixman_image_t *icon_mono(const char *name, int px);                 /* del color del texto, para la barra */
 void icons_reset(void);
 pixman_image_t *icon_get(const char *name, int px, const char *theme_path);
 
@@ -489,9 +469,10 @@ int notify_history(NoteView *out, int max);
 int notify_unread(void);
 int notify_count(void);
 void notify_seen(void);
+void notify_clear(void);
 
 /* notify/local.c */
-void notify_local(const char *icon, const char *summary, const char *body);
+void notify_local(const char *app, const char *icon, const char *summary, const char *body);
 void notify_osd(const char *icon, const char *summary, int value); /* indicador de volumen/brillo */
 void notify_urgent(const char *icon, const char *summary, const char *body);
 
@@ -514,7 +495,6 @@ void layout_info(int i, const char **abbr, const char **name, const char **keybo
 /* pane/notifications.c */
 bool notif_dnd(void);
 void notif_dnd_toggle(void);
-void notif_clear_all(void);
 
 /* pane/pane.c */
 int pane_kind(void);                  /* panel abierto (0 = ninguno) */
@@ -579,7 +559,8 @@ int mount_count(void);
 void mount_menu(Surf *bar, int ax, int aw);
 
 /* system/power.c */
-void power_do(const char *what); /* suspend, hibernate, poweroff */
+extern const PowerItem POWER[P_N];  /* bloquear, suspender... lo que se ofrece en los menus */
+void power_do(const char *act);     /* PowerItem.act */
 bool can_hibernate(void);
 void power_key(void);               /* lo que diga Settings > Power */
 
@@ -592,7 +573,6 @@ bool screens_off(void); /* apagadas por inactividad o para dormir */
 
 /* system/sleep.c */
 void lock_locked(void);             /* ya se ve bloqueado (suelta la espera de la suspension) */
-void lock_fallback(void);           /* sin ext-session-lock, swaylock */
 
 /* system/wallpaper.c */
 void wall_create(Output *o);

@@ -9,7 +9,7 @@
 static struct { char path[128], name[96]; int tries; bool busy; } bta;
 static void bt_done_all(void) { bta.path[0] = 0; bta.busy = false; }
 static void bt_finish(const char *say) {
-  notify_local("bluetooth", bta.name[0] ? bta.name : "Bluetooth", say);
+  notify_local("Bluetooth", "bluetooth", bta.name[0] ? bta.name : "Bluetooth", say);
   bt_done_all();
 }
 static int bt_ensure_later(sd_event_source *s, uint64_t t, void *u) {

@@ -154,7 +154,7 @@ void settings_set(const char *section, const char *key, const char *val) {
   if (!done) d += in ? sprintf(d, "%s=%s\n", key, val) : sprintf(d, "%s[%s]\n%s=%s\n", d > o ? "\n" : "", section, key, val);
   *d = 0;
   if (cur && *cur) save_cfg("settings.ini.bak", cur); /* respaldo: la version anterior */
-  if (!save_cfg("settings.ini", o)) notify_local("dialog-error", "Settings could not be saved", "Check space and permissions.");
+  if (!save_cfg("settings.ini", o)) notify_local("System", "dialog-error", "Settings could not be saved", "Check space and permissions.");
   free(o); free(cur);
   settings_load();
 }

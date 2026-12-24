@@ -1,85 +1,62 @@
 /* system/idle.c: inactividad: oscurecer, apagar pantallas, bloquear y suspender */
 #include "system/system.h"
 
-/* tiempo cumplido mientras algo se reproduce: no bloquear y volver a mirar cada minuto */
-static sd_event_source *recheck[2];
-static void idle_act(int which) {
-  if (which) power_do("suspend");
-  else lock_now();
+/* oscurecer antes de lo demas, como Windows 10: brillo al 30 % y se devuelve al tocar algo */
+static char dim_dev[64];
+static long dim_was; /* 0: no esta oscurecida */
+static void undim(void) {
+  if (dim_was) backlight_set(dim_dev, dim_was);
+  dim_was = 0;
 }
-static int idle_recheck(sd_event_source *s, uint64_t t, void *u) {
-  int which = (int)(intptr_t)u;
-  sd_event_source_unref(s);
-  recheck[which] = NULL;
-  if (media_playing()) recheck[which] = timer_after(60000, idle_recheck, u);
-  else idle_act(which);
+static void dim(void) {
+  long max, cur = dim_was ? 0 : backlight_get(dim_dev, sizeof dim_dev, &max);
+  if (cur <= 1) return; /* sin pantalla de laptop o ya al minimo */
+  dim_was = cur;
+  backlight_set(dim_dev, MAX(1, cur * 3 / 10));
+}
+static void screens_out(void) { screens_power(false); }
+static void screens_back(void) { screens_power(true); }
+static void suspend(void) { power_do("suspend"); }
+
+/* cada cosa con su tiempo. media: espera mientras algo se reproduce, y lo vuelve a mirar cada minuto */
+static struct { void (*go)(void), (*back)(void); bool media; struct ext_idle_notification_v1 *n; sd_event_source *again; } W[] = {
+    {dim, undim, true}, {lock_now, NULL, true}, {screens_out, screens_back, false}, {suspend, NULL, true}};
+enum { W_DIM, W_LOCK, W_SCREEN, W_SLEEP, NW };
+static void reached(void *d, struct ext_idle_notification_v1 *n);
+static int look_again(sd_event_source *s, uint64_t t, void *u) {
+  int i = (int)(intptr_t)u;
+  W[i].again = sd_event_source_unref(s);
+  reached(u, NULL);
   return 0;
 }
-static void idled(void *d, struct ext_idle_notification_v1 *n) {
-  int which = d != NULL;
-  if (recheck[which]) return;
-  if (media_playing()) recheck[which] = timer_after(60000, idle_recheck, d);
-  else idle_act(which);
+static void reached(void *d, struct ext_idle_notification_v1 *n) {
+  int i = (int)(intptr_t)d;
+  if (W[i].again) return;
+  if (W[i].media && media_playing()) W[i].again = timer_after(60000, look_again, d);
+  else W[i].go();
 }
 static void resumed(void *d, struct ext_idle_notification_v1 *n) {
-  int which = d != NULL;
-  if (recheck[which]) { sd_event_source_disable_unref(recheck[which]); recheck[which] = NULL; }
+  int i = (int)(intptr_t)d;
+  W[i].again = sd_event_source_disable_unref(W[i].again);
+  if (W[i].back) W[i].back();
 }
-static const struct ext_idle_notification_v1_listener IDLE_EV = {idled, resumed};
-/* oscurecer antes de bloquear, como Windows 10: brillo al 30 % y se devuelve al tocar algo */
-static bool dimmed;
-static void undim(void) {
-  if (!dimmed) return;
-  dimmed = false;
-  const char *v[] = {"brightnessctl", "-q", "-r", NULL};
-  spawn(v, -1);
+static const struct ext_idle_notification_v1_listener EV = {reached, resumed};
+static void watch(int i, int ms) { /* 0: nunca */
+  if (W[i].n) ext_idle_notification_v1_destroy(W[i].n);
+  W[i].n = NULL;
+  resumed((void *)(intptr_t)i, NULL);
+  if (ms <= 0 || !G.idle || !G.seat) return;
+  W[i].n = ext_idle_notifier_v1_get_idle_notification(G.idle, ms, G.seat);
+  ext_idle_notification_v1_add_listener(W[i].n, &EV, (void *)(intptr_t)i);
 }
-static void dim_idled(void *d, struct ext_idle_notification_v1 *n) {
-  if (dimmed || media_playing()) return;
-  char dev[64];
-  long max, cur = backlight_get(dev, sizeof dev, &max);
-  if (cur <= 1) return; /* sin pantalla de laptop o ya al minimo */
-  char t[24];
-  snprintf(t, sizeof t, "%ld", MAX(1, cur * 3 / 10));
-  const char *v[] = {"brightnessctl", "-q", "-s", "set", t, NULL};
-  if (spawn(v, -1) > 0) dimmed = true;
-}
-static void dim_resumed(void *d, struct ext_idle_notification_v1 *n) { undim(); }
-static const struct ext_idle_notification_v1_listener DIM_EV = {dim_idled, dim_resumed};
-static struct ext_idle_notification_v1 *idle_dim;
-static struct ext_idle_notification_v1 *idle_lock, *idle_sleep, *idle_scr;
-static void scr_idled(void *d, struct ext_idle_notification_v1 *n) { screens_power(false); }
-static void scr_resumed(void *d, struct ext_idle_notification_v1 *n) { screens_power(true); }
-static const struct ext_idle_notification_v1_listener SCR_EV = {scr_idled, scr_resumed};
 static int min_nz(int a, int b) { return a && b ? MIN(a, b) : MAX(a, b); }
-void idle_reload(void) { /* minutos de ajustes; 0 = nunca */
-  if (idle_lock) ext_idle_notification_v1_destroy(idle_lock);
-  if (idle_sleep) ext_idle_notification_v1_destroy(idle_sleep);
-  if (idle_dim) ext_idle_notification_v1_destroy(idle_dim);
-  if (idle_scr) ext_idle_notification_v1_destroy(idle_scr);
-  idle_lock = idle_sleep = idle_dim = idle_scr = NULL;
-  screens_power(true);
-  resumed(NULL, NULL); resumed((void *)1, NULL);
-  undim();
-  if (!G.idle || !G.seat) return;
-  int sus = G.on_bat ? S.suspend_min_bat : S.suspend_min, scr = G.on_bat ? S.screen_min_bat : S.screen_min; /* como Windows: con bateria, antes */
+void idle_reload(void) { /* minutos de ajustes; con bateria, antes (como Windows) */
+  int sus = on_battery() ? S.suspend_min_bat : S.suspend_min, scr = on_battery() ? S.screen_min_bat : S.screen_min;
   int first = min_nz(min_nz(S.lock_min, sus), scr);
-  if (S.dim_idle && first) {
-    idle_dim = ext_idle_notifier_v1_get_idle_notification(G.idle, first * 60000 - 30000, G.seat);
-    ext_idle_notification_v1_add_listener(idle_dim, &DIM_EV, NULL);
-  }
-  if (S.lock_min) {
-    idle_lock = ext_idle_notifier_v1_get_idle_notification(G.idle, S.lock_min * 60000, G.seat);
-    ext_idle_notification_v1_add_listener(idle_lock, &IDLE_EV, NULL);
-  }
-  if (scr) {
-    idle_scr = ext_idle_notifier_v1_get_idle_notification(G.idle, scr * 60000, G.seat);
-    ext_idle_notification_v1_add_listener(idle_scr, &SCR_EV, NULL);
-  }
-  if (sus) {
-    idle_sleep = ext_idle_notifier_v1_get_idle_notification(G.idle, sus * 60000, G.seat);
-    ext_idle_notification_v1_add_listener(idle_sleep, &IDLE_EV, (void *)1);
-  }
+  watch(W_DIM, S.dim_idle && first ? first * 60000 - 30000 : 0);
+  watch(W_LOCK, S.lock_min * 60000);
+  watch(W_SCREEN, scr * 60000);
+  watch(W_SLEEP, sus * 60000);
 }
 void idle_init(void) {
   idle_reload();

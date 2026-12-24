@@ -8,6 +8,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
+#include <sys/stat.h>
 
 /* cada control sabe su grupo, clave y si hace falta "apply" */
 typedef struct { const char *group, *key; gboolean apply; } Key;
@@ -63,7 +64,6 @@ void ui_text_row(GtkWidget *box, const char *t);
 void wallpaper_dialog(void);
 void wallpaper(GtkButton *b, gpointer u);
 void on_dim(GtkRange *r, gpointer u);
-int dim_image(const char *src, const char *dst, int pct);
 void lock_bg(GtkButton *b, gpointer u);
 
 /* settings/start_button.c */
@@ -157,6 +157,7 @@ extern char *search_query; /* lo escrito en el buscador (minusculas) */
 const char *page_words(const char *name);
 void open_page(const char *name);
 void window_open(const char *page);
+gboolean page_send(const char *name);
 void welcome(void);
 
 /* settings/icons.c */

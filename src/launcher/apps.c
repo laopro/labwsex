@@ -1,4 +1,4 @@
-/* launcher/apps.c: lista de apps instaladas, buscarlas y abrirlas */
+/* launcher/apps.c: lista de apps instaladas, abrirlas y cuantas veces se abre cada una */
 #include "launcher/launcher.h"
 
 static bool list_has(const char *list, const char *word) { /* "a;b;c" contiene word */
@@ -19,7 +19,7 @@ static bool desktop_match(const char *list) { /* alguno de XDG_CURRENT_DESKTOP (
     if (list_has(list, t)) return true;
   return false;
 }
-App *app_new(void) {
+static App *app_new(void) {
   if (L.napps == L.app_capacity) {
     int cap = L.app_capacity ? L.app_capacity * 2 : 64;
     App *apps = reallocarray(L.apps, cap, sizeof *apps);
@@ -41,15 +41,14 @@ static void load_desktop(const char *path, const char *id) {
     a->name = e.name; a->generic = e.generic; a->exec = e.exec; a->icon = e.icon; a->keywords = e.keywords;
     e.name = e.generic = e.exec = e.icon = e.keywords = NULL;
     a->term = e.term;
-    a->setting = false;
     a->uses = 0;
   }
   dentry_free(&e);
 }
-/* Watch only during use and the short reopen interval. Drain on demand. */
-int app_watch = -1;
-sd_event_source *app_expiry;
-void release_apps(void) {
+/* la lista se queda 30 s tras cerrar Inicio, por si se vuelve a abrir; mientras, inotify avisa si cambio algo */
+static int app_watch = -1;
+static sd_event_source *app_expiry;
+static void release_apps(void) {
   if (app_watch >= 0) close(app_watch);
   app_watch = -1;
   for (int i = 0; i < L.napps; i++) {
@@ -60,11 +59,15 @@ void release_apps(void) {
   L.apps = NULL;
   L.napps = L.app_capacity = 0;
 }
-int expire_apps(sd_event_source *src, uint64_t t, void *data) {
+static int expire_apps(sd_event_source *src, uint64_t t, void *data) {
   app_expiry = sd_event_source_unref(src);
   release_apps();
   malloc_trim(0);
   return 0;
+}
+void apps_idle(void) {
+  if (app_watch >= 0) app_expiry = timer_after(30000, expire_apps, NULL);
+  if (!app_expiry) release_apps();
 }
 static void scan_dir(const char *dir) {
   DIR *d = opendir(dir);
@@ -83,25 +86,19 @@ static void scan_dir(const char *dir) {
   }
   if (d) closedir(d);
 }
-void load_apps(void) {
+void apps_load(void) {
   app_expiry = sd_event_source_disable_unref(app_expiry);
   char events[4096];
   if (L.apps && app_watch >= 0 && read(app_watch, events, sizeof events) < 0 && errno == EAGAIN) return;
   release_apps();
   app_watch = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
-  char *home = xdg_dir("XDG_DATA_HOME", ".local/share");
-  char *ud = path_join(home, "applications");
-  scan_dir(ud);
-  free(ud); free(home);
-  char *buf = data_dirs(false), *sv;
-  for (char *t = strtok_r(buf, ":", &sv); t; t = strtok_r(NULL, ":", &sv)) {
-    char p[1024];
-    snprintf(p, sizeof p, "%s/applications", t);
+  char *dirs = data_dirs(true), *sv;
+  for (char *d = strtok_r(dirs, ":", &sv); d; d = strtok_r(NULL, ":", &sv)) {
+    char *p = path_join(d, "applications");
     scan_dir(p);
+    free(p);
   }
-  free(buf);
-  load_settings();
-  /* veces que se abrio cada app: las mas usadas salen primero */
+  free(dirs);
   char *cp = cache_file("launch-counts"), *s = read_file(cp, NULL), *rest = s, *l;
   while ((l = strsep(&rest, "\n"))) {
     char id[512];
@@ -111,33 +108,21 @@ void load_apps(void) {
   }
   free(s); free(cp);
 }
-static bool ci_starts(const char *s, const char *q) { return s && !strncasecmp(s, q, strlen(q)); }
-bool ci_has(const char *s, const char *q) { return s && strcasestr(s, q); }
-int app_score(App *a) {
-  if (!L.q[0]) return a->setting ? 0 : 1;
-  if (ci_starts(a->name, L.q)) return 100;
-  for (const char *p = a->name; p && *p; p++) /* inicio de una palabra */
-    if ((p == a->name || p[-1] == ' ' || p[-1] == '-') && ci_starts(p, L.q)) return 80;
-  if (ci_has(a->name, L.q)) return 60;
-  if (ci_has(a->generic, L.q) || ci_has(a->keywords, L.q)) return 40;
-  if (!a->setting && ci_has(a->exec, L.q)) return 20;
-  return 0;
-}
-int cmp_app(const void *x, const void *y) {
-  App *a = &L.apps[*(const int *)x], *b = &L.apps[*(const int *)y];
-  int sa = a->score, sb = b->score;
-  if (sa != sb) return sb - sa;
-  if (a->setting != b->setting) return a->setting - b->setting; /* a igual coincidencia, primero las apps */
-  if (S.menu_frequent && a->uses != b->uses) return b->uses - a->uses;
-  return strcasecmp(a->name, b->name);
-}
 void app_exec(const char *exec, bool term) {
   char *cmd = exec_line(exec, false);
   const char *v[] = {term_path, "-e", "sh", "-c", cmd, NULL};
   spawn(term ? v : v + 2, -1);
   free(cmd);
 }
-void app_launch(App *a) {
+void app_used(App *a) { /* las mas usadas salen primero (Most used y al buscar) */
+  a->uses++;
+  char *p = cache_file("launch-counts");
+  FILE *f = save_begin(p);
+  for (int i = 0; f && i < L.napps; i++) if (L.apps[i].uses > 0) fprintf(f, "%d %s\n", L.apps[i].uses, L.apps[i].id);
+  save_end(f, p, true);
+  free(p);
+}
+void app_launch(App *a) { /* dos clics seguidos no la abren dos veces */
   static uint64_t last;
   static char *prev;
   uint64_t now = now_ms();
@@ -146,5 +131,5 @@ void app_launch(App *a) {
   prev = strdup(a->exec);
   last = now;
   app_exec(a->exec, a->term);
-  save_use(a);
+  app_used(a);
 }

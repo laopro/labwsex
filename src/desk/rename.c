@@ -87,12 +87,12 @@ void rename_commit(void) {
   while (*start == ' ') start++;
   if (*start && strcmp(start, t->app ? t->label : t->file)) {
     char *p = item_path(t);
-    if (t->app) { if (!rename_entry(p, start)) notify_local("dialog-error", "Couldn't rename", t->label); }
-    else if (strchr(start, '/')) notify_local("dialog-error", "Couldn't rename", "A name can't contain /");
+    if (t->app) { if (!rename_entry(p, start)) notify_local("Files", "dialog-error", "Couldn't rename", t->label); }
+    else if (strchr(start, '/')) notify_local("Files", "dialog-error", "Couldn't rename", "A name can't contain /");
     else {
       char *np = path_join(D.dir, start);
-      if (!access(np, F_OK)) notify_local("dialog-error", "Couldn't rename", "There's already a file with that name");
-      else if (renameat2(AT_FDCWD, p, AT_FDCWD, np, RENAME_NOREPLACE) < 0) notify_local("dialog-error", "Couldn't rename", t->label);
+      if (!access(np, F_OK)) notify_local("Files", "dialog-error", "Couldn't rename", "There's already a file with that name");
+      else if (renameat2(AT_FDCWD, p, AT_FDCWD, np, RENAME_NOREPLACE) < 0) notify_local("Files", "dialog-error", "Couldn't rename", t->label);
       else {
         UndoOp *u = undo_new(U_MOVE);
         undo_pair(u, p, np);

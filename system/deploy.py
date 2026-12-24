@@ -290,6 +290,14 @@ def merge_rc(current, template):
         if block and "</labwc_config>" in current:
             i = current.rindex("</labwc_config>")
             current = current[:i] + block.group(0) + current[i:]
+    for key in ("W-i", "W-Pause", "W-x", "W-a", "W-k", "W-s", "W-m"):
+        new = re.search(rf'[ \t]*<keybind key="{key}">.*</keybind>\n', template)
+        old = re.search(rf'[ \t]*<keybind\b[^>]*\bkey="{key}".*?</keybind>\n?', current, re.S)
+        if new and old and 'identifier="labwc-settings"' in old.group(0):  # Win+I before "labwc-msg settings"
+            current = current.replace(old.group(0), new.group(0), 1)
+        elif new and not old and "</keyboard>" in current:
+            i = current.rindex("\n", 0, current.index("</keyboard>")) + 1
+            current = current[:i] + new.group(0) + current[i:]
     osd_new = re.search(r'<osd\b[^>]*/>', template)  # the thumbnails and their label, as labwsex ships them
     sw = re.search(r'<windowSwitcher\b[^>]*>.*?</windowSwitcher>', current, re.S)
     if osd_new and sw and re.search(r'<osd\b[^>]*/>', sw.group(0)):
@@ -411,8 +419,8 @@ def install(stage, updating, pixman, tty):
         after = snapshot(src)
         original, installed = managed.get(name, (before, None))
         if before == after:
-            if name not in managed and ROOT in path.parents:
-                managed[name] = [before, after]  # already identical: ours from now on
+            if name in managed or ROOT in path.parents:
+                managed[name] = [original, after]  # already identical: ours from now on
             continue
         local = before and installed and before != installed and not merging
         legacy_owned = before and hashes.get(name) == before[0]
@@ -426,6 +434,8 @@ def install(stage, updating, pixman, tty):
             foreign = False
         if path == ROOT / "environment" and pixman:
             local = False
+        if updating and path.parent == DATA / "applications" and path.is_file() and f"Exec={ROOT}/bin/".encode() in path.read_bytes():
+            local = foreign = False  # labwsex's own entries: an old one could call a command that no longer exists
         if (local or foreign or legacy_edit) and path.name not in (".profile", ".bash_profile", ".zprofile"):
             alt = Path(name + ".labwc-new")
             if not alt.is_symlink():

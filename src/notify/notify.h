@@ -44,14 +44,13 @@ char *text_plain(const char *s);
 pixman_image_t *note_icon(Note *n, int px);
 void popups_relayout(void);
 void note_close(Note *n, uint32_t reason);
-uint32_t popup_show(Note *n, uint32_t replaces, int timeout, int urgency);
+uint32_t popup_show(Note *n, uint32_t replaces, int timeout);
 
 /* notify/history.c */
 void note_free(Note *n);
 bool app_muted(const char *app);
 void history_trim(void);
 void history_add(Note *n);
-bool dnd_active(void);
 void history_load(void);
 
 /* notify/osd.c */

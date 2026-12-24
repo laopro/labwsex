@@ -1,14 +1,15 @@
 /* launcher/clips.c: historial del portapapeles (Win+V): leerlo, miniaturas, usar, borrar y fijar */
 #include "launcher/launcher.h"
 
-static char *clip_dir(const char *sub, bool cache) {
-  char *base = cache ? xdg_dir("XDG_CACHE_HOME", ".cache") : xdg_dir("XDG_DATA_HOME", ".local/share");
-  char *d = path_join(base, "labwc-clip"), *r = sub ? path_join(d, sub) : strdup(d);
-  free(base); free(d);
-  return r;
-}
 static uintptr_t clip_epoch;
-bool thumb_busy, clip_loading;
+static bool thumb_busy;
+bool clip_loading;
+static char *pins_dir(void) { /* los anclados, un archivo cada uno */
+  char *base = xdg_dir("XDG_DATA_HOME", ".local/share"), *d = path_join(base, "labwc-clip"), *p = path_join(d, "pins");
+  mkdir(d, 0700); mkdir(p, 0700);
+  free(base); free(d);
+  return p;
+}
 void clips_free(void) {
   clip_epoch++;
   thumb_busy = clip_loading = false;
@@ -16,9 +17,8 @@ void clips_free(void) {
     free(L.clips[i].text); free(L.clips[i].line);
     if (L.clips[i].thumb) pixman_image_unref(L.clips[i].thumb);
   }
-  free(L.clips);
-  L.clips = NULL;
-  L.nclips = 0;
+  free(L.clips); L.clips = NULL; L.nclips = 0;
+  free(L.idx); L.idx = NULL; L.nidx = 0;
 }
 typedef struct { char *path; struct timespec modified; } PinFile;
 static int cmp_mtime(const void *a, const void *b) {
@@ -33,45 +33,15 @@ static Clip *clip_add(void) {
   memset(c, 0, sizeof *c);
   return c;
 }
-static void clip_listed(const char *text, int status, void *token) {
-  if ((uintptr_t)token != clip_epoch) return;
-  clip_loading = false;
-  char *out = strdup(text);
-  char *sv;
-  for (char *l = out ? strtok_r(out, "\n", &sv) : NULL; l; l = strtok_r(NULL, "\n", &sv)) {
-    char *tab = strchr(l, '\t');
-    if (!tab) continue;
-    Clip *c = clip_add();
-    c->line = strdup(l);
-    const char *t = tab + 1;
-    c->image = !strncmp(t, "[[ binary data ", 15);
-    if (c->image) { /* "[[ binary data 120 KiB png 1920x1080 ]]" -> "Image 1920x1080" */
-      char buf[96] = "Image", cp[256], *sv2;
-      snprintf(cp, sizeof cp, "%s", t);
-      for (char *k = strtok_r(cp, " ", &sv2); k; k = strtok_r(NULL, " ", &sv2)) {
-        int a, b;
-        char x;
-        if (sscanf(k, "%d%c%d", &a, &x, &b) == 3 && x == 'x') snprintf(buf, sizeof buf, "Image %dx%d", a, b);
-      }
-      c->text = strdup(buf);
-    } else c->text = strdup(t);
-  }
-  free(out);
-  if (L.open && L.mode == L_CLIP) { launcher_refilter(); surf_dirty(&L.surf); }
-}
-void load_clips(void) {
-  clips_free();
-  /* anclados primero, el mas nuevo arriba */
-  char *pd = clip_dir("pins", false);
-  mkdir(pd, 0700);
+static void pins_read(void) { /* anclados primero, el mas nuevo arriba */
+  char *pd = pins_dir();
   DIR *d = opendir(pd);
   struct dirent *e;
   PinFile *files = NULL;
   int nf = 0, cap = 0;
   while (d && (e = readdir(d))) {
-    if (e->d_name[0] == '.') continue;
     struct stat st;
-    if (fstatat(dirfd(d), e->d_name, &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode)) continue;
+    if (e->d_name[0] == '.' || fstatat(dirfd(d), e->d_name, &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode)) continue;
     if (nf == cap) {
       cap = cap ? cap * 2 : 16;
       PinFile *next = reallocarray(files, cap, sizeof *next);
@@ -81,6 +51,7 @@ void load_clips(void) {
     files[nf++] = (PinFile){path_join(pd, e->d_name), st.st_mtim};
   }
   if (d) closedir(d);
+  free(pd);
   if (nf > 1) qsort(files, nf, sizeof *files, cmp_mtime);
   for (int i = 0; i < nf; i++) {
     Clip *c = clip_add();
@@ -88,22 +59,44 @@ void load_clips(void) {
     c->line = files[i].path;
     size_t n = strlen(c->line);
     c->image = n > 4 && !strcmp(c->line + n - 4, ".png");
-    if (c->image) c->text = strdup("Pinned image");
-    else {
-      char t[220] = {0};
+    char t[220] = "Pinned image";
+    if (!c->image) {
+      memset(t, 0, sizeof t);
       int fd = open(c->line, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
       if (fd >= 0) { if (read(fd, t, sizeof t - 1) < 0) t[0] = 0; close(fd); }
-      for (char *p = t; *p; p++) if (*p == '\n' || *p == '\t') *p = ' ';
-      c->text = strdup(t);
     }
+    c->text = strdup(t);
   }
   free(files);
-  free(pd);
+}
+static void clip_listed(const char *text, int status, void *token) {
+  if ((uintptr_t)token != clip_epoch) return;
+  int sel = L.sel;
+  clips_free();
+  L.sel = sel;
+  pins_read();
+  char *out = strdup(text), *rest = out, *l;
+  while ((l = strsep(&rest, "\n"))) {
+    char *t = strchr(l, '\t');
+    if (!t++) continue;
+    Clip *c = clip_add();
+    c->line = strdup(l);
+    c->image = !strncmp(t, "[[ binary data ", 15);
+    int w, h;
+    char size[32] = "Image";
+    if (c->image) for (char *k = t; (k = strchr(k, ' ')); k++) /* "[[ binary data 120 KiB png 1920x1080 ]]" */
+      if (sscanf(k, " %dx%d", &w, &h) == 2) snprintf(size, sizeof size, "Image %dx%d", w, h);
+    c->text = strdup(c->image ? size : t);
+  }
+  free(out);
+  clips_filter();
+}
+void clips_load(void) { /* lo de antes se queda a la vista hasta que llega la lista nueva */
   clip_loading = true;
   const char *a[] = {"cliphist", "list", NULL};
   capture(a, clip_listed, (void *)clip_epoch);
 }
-static pixman_image_t *str_trim(pixman_image_t *im) { /* quitar el marco transparente (las miniaturas vienen en un cuadrado) */
+static pixman_image_t *trim(pixman_image_t *im) { /* quitar el marco transparente (las miniaturas vienen en un cuadrado) */
   if (!im) return NULL;
   int w = pixman_image_get_width(im), h = pixman_image_get_height(im), st = pixman_image_get_stride(im) / 4;
   uint32_t *d = pixman_image_get_data(im);
@@ -128,7 +121,7 @@ int clip_worker(const char *kind, const char *id, int px) {
     im = icon_from_memory((const uint8_t *)buf, n, px);
     free(buf);
   }
-  im = str_trim(im);
+  im = trim(im);
   if (!im) return 1;
   int dim[] = {pixman_image_get_width(im), pixman_image_get_height(im)};
   fwrite(dim, sizeof dim, 1, stdout);
@@ -166,41 +159,39 @@ void clip_thumb(Clip *c, int px) {
 /* copia y despues pega en la ventana que vuelve a tener el foco, como Windows.
  * Todo en un solo proceso: el atajo de pegar sale solo cuando la copia ya termino. */
 #define PASTE "[ \"$3\" = 1 ] && command -v wtype >/dev/null || exit 0\n" \
-              "sleep 0.25; app=$(cat \"$2\" 2>/dev/null)\n" \
-              "case $app in foot|footclient|*onsole|*erminal*|kitty|Alacritty|*term|org.wezfurlong.wezterm) wtype -M ctrl -M shift -k v -m shift -m ctrl ;;\n" \
+              "sleep 0.25\n" \
+              "case $2 in foot|footclient|*onsole|*erminal*|kitty|Alacritty|*term|org.wezfurlong.wezterm) wtype -M ctrl -M shift -k v -m shift -m ctrl ;;\n" \
               "*) wtype -M ctrl -k v -m ctrl ;; esac"
 void clip_use(Clip *c) {
-  char *act = path_join(G.rt, "labwc-active");
   const char *how = !c->pin ? "printf '%s' \"$1\" | cliphist decode | wl-copy\n" PASTE
                     : c->image ? "wl-copy -t image/png < \"$1\"\n" PASTE : "wl-copy < \"$1\"\n" PASTE;
-  const char *v[] = {"sh", "-c", how, "sh", c->line, act, S.clip_paste ? "1" : "0", NULL};
+  const char *v[] = {"sh", "-c", how, "sh", c->line, last_app(), S.clip_paste ? "1" : "0", NULL};
   spawn(v, -1);
-  free(act);
 }
 /* cambios al historial: los hace otro programa y al terminar se vuelve a leer; mientras tanto no se acepta otro */
-static void clip_changed(int status, void *token) { if ((uintptr_t)token == clip_epoch) reload_clips_keep(); }
+static void clip_changed(int status, void *token) { if ((uintptr_t)token == clip_epoch) clips_load(); }
 static void clip_change(const char *cmd, const char *line, const char *file) {
   const char *v[] = {"/bin/sh", "-c", cmd, "sh", line, file, NULL};
-  clip_loading = true;
-  wait_child(spawn(v, -1), clip_changed, (void *)clip_epoch);
+  pid_t pid = spawn(v, -1);
+  clip_loading = pid > 0;
+  wait_child(pid, clip_changed, (void *)clip_epoch);
 }
 void clip_delete(Clip *c) {
   if (clip_loading) return;
-  if (c->pin) { unlink(c->line); reload_clips_keep(); }
+  if (c->pin) { unlink(c->line); clips_load(); }
   else clip_change("printf '%s' \"$1\" | cliphist delete", c->line, NULL);
 }
 void clip_pin(Clip *c) {
   if (clip_loading) return;
+  if (c->pin) { clip_delete(c); return; }
   L.sel = 0;
-  if (c->pin) { unlink(c->line); reload_clips_keep(); return; }
-  char *pd = clip_dir("pins", false), *top = clip_dir(NULL, false), name[64];
-  mkdir(top, 0700); mkdir(pd, 0700); /* la primera vez no existen */
+  char *pd = pins_dir(), name[64];
   struct timespec ts;
   clock_gettime(CLOCK_REALTIME, &ts);
   snprintf(name, sizeof name, "%lld%09ld%s", (long long)ts.tv_sec, ts.tv_nsec, c->image ? ".png" : ".txt");
   char *f = path_join(pd, name);
   clip_change("printf '%s' \"$1\" | cliphist decode > \"$2\"", c->line, f);
-  free(f); free(pd); free(top);
+  free(f); free(pd);
 }
 void clip_clear_all(void) { /* los anclados se quedan */
   if (clip_loading) return;

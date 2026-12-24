@@ -1,14 +1,12 @@
 /* bar/battery.c: bateria: icono, porcentaje, avisos de bateria baja y critica, ahorro de bateria (brillo y perfil) */
 #include "bar/bar.h"
 
-char bat_text[32], bat_icon[2][48], bat_pct_text[8];
-bool bat_low, have_bat;
+struct BatState bat;
+bool on_battery(void) { return bat.have && !bat.plugged; }
 
 /* aviso de bateria baja (una vez por descarga) y, en nivel critico, suspender/hibernar/apagar al minuto */
 static bool warned_low, warned_crit;
 static sd_event_source *crit_timer;
-static int bat_pct = 100;
-static bool bat_chg = true;
 static const char *crit_word(void) {
   const char *a = S.bat_action;
   return !strcmp(a, "hibernate") ? (can_hibernate() ? "hibernate" : "sleep") : !strcmp(a, "poweroff") ? "shut down" : !strcmp(a, "none") ? NULL : "sleep";
@@ -17,7 +15,7 @@ static int crit_fire(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_unref(s);
   crit_timer = NULL;
   bar_refresh_battery();
-  if (!bat_chg && S.bat_crit && bat_pct <= S.bat_crit && crit_word()) power_do(S.bat_action);
+  if (on_battery() && S.bat_crit && bat.pct <= S.bat_crit && crit_word()) power_do(S.bat_action);
   return 0;
 }
 /* ahorro de bateria (Windows 10): al bajar de S.saver % sin cargador, perfil de bajo consumo y brillo 30 % menos;
@@ -44,7 +42,7 @@ static void saver_set_on(bool on) {
       snprintf(saver_dev, sizeof saver_dev, "%s", dev);
       backlight_set(dev, saver_set);
     }
-    notify_local("battery-low", "Battery saver is on", "Brightness was lowered and the computer is saving power until you plug it in.");
+    notify_local("Power", "battery-low", "Battery saver is on", "Brightness was lowered and the computer is saving power until you plug it in.");
   } else {
     if (cur && saver_prof[0] && !strcmp(cur, "power-saver") && strcmp(saver_prof, "power-saver"))
       bus_set(PP, PP_PATH, PP, "ActiveProfile", NULL, "s", saver_prof);
@@ -54,14 +52,13 @@ static void saver_set_on(bool on) {
   }
   free(cur);
 }
-static void battery_warn(int pct, bool chg) {
-  bat_pct = pct; bat_chg = chg;
-  if (G.on_bat != !chg) { G.on_bat = !chg; idle_reload(); } /* con bateria la pantalla se apaga y suspende antes */
-  if (!chg && S.saver && pct <= S.saver) saver_set_on(true);
-  else if (chg) saver_set_on(false);
-  if (chg) {
+static void battery_warn(void) {
+  int pct = bat.pct;
+  if (bat.plugged) saver_set_on(false);
+  else if (S.saver && pct <= S.saver) saver_set_on(true);
+  if (bat.plugged) {
     warned_low = warned_crit = false;
-    if (crit_timer) { sd_event_source_disable_unref(crit_timer); crit_timer = NULL; }
+    crit_timer = sd_event_source_disable_unref(crit_timer);
     return;
   }
   char b[160];
@@ -87,39 +84,25 @@ int battery_minutes(bool charging) { /* lo que falta para llenarse o vaciarse, s
 void bar_refresh_battery(void) {
   DIR *d = opendir("/sys/class/power_supply");
   struct dirent *e;
-  char p[300], s[32] = "";
-  bool low = false, found = false;
-  while (d && !found && (e = readdir(d))) {
+  struct BatState now = {0};
+  while (d && !now.have && (e = readdir(d))) {
     if (e->d_name[0] == '.') continue;
+    char p[300];
     snprintf(p, sizeof p, "/sys/class/power_supply/%s", e->d_name);
-    char *t = line_of(p, "type");
-    if (t && !strcmp(t, "Battery")) {
-      char *scope = line_of(p, "scope"); /* "Device" = raton o mando, no la bateria del equipo */
-      if (!scope || strcmp(scope, "Device")) {
-        char *cap = line_of(p, "capacity"), *st = line_of(p, "status");
-        if (cap) {
-          int c = atoi(cap);
-          bool chg = st && (!strcmp(st, "Charging") || !strcmp(st, "Full"));
-          snprintf(s, sizeof s, "%s %d%%", chg ? "Chg" : "Bat", c);
-          int lv = CLAMP((c + 5) / 10 * 10, 0, 100);
-          snprintf(bat_icon[0], sizeof bat_icon[0], "battery-%03d%s", lv, chg ? "-charging" : "");
-          snprintf(bat_icon[1], sizeof bat_icon[1], "battery-level-%d%s-symbolic", lv, chg ? "-charging" : "");
-          snprintf(bat_pct_text, sizeof bat_pct_text, "%d%%", c);
-          low = !chg && c <= MAX(S.bat_low, 15);
-          battery_warn(c, chg);
-          on_battery = st && !strcmp(st, "Discharging");
-          found = true;
-        }
-        free(cap); free(st);
-      }
-      free(scope);
+    char *type = line_of(p, "type"), *scope = line_of(p, "scope"), *cap = line_of(p, "capacity"), *st = line_of(p, "status");
+    if (type && !strcmp(type, "Battery") && cap && !(scope && !strcmp(scope, "Device"))) { /* "Device": un raton o un mando */
+      now.have = true;
+      now.pct = atoi(cap);
+      now.plugged = !st || strcmp(st, "Discharging"); /* tambien "Not charging": enchufada con limite de carga */
+      int lv = CLAMP((now.pct + 5) / 10 * 10, 0, 100);
+      snprintf(now.icon[0], sizeof now.icon[0], "battery-%03d%s", lv, now.plugged ? "-charging" : "");
+      snprintf(now.icon[1], sizeof now.icon[1], "battery-level-%d%s-symbolic", lv, now.plugged ? "-charging" : "");
     }
-    free(t);
+    free(type); free(scope); free(cap); free(st);
   }
   if (d) closedir(d);
-  if (found != have_bat || low != bat_low || strcmp(s, bat_text)) {
-    have_bat = found; bat_low = low;
-    snprintf(bat_text, sizeof bat_text, "%s", s);
-    bar_dirty_all();
-  }
+  bool was = on_battery();
+  if (memcmp(&now, &bat, sizeof bat)) { bat = now; bar_dirty_all(); }
+  if (on_battery() != was) idle_reload(); /* con bateria la pantalla se apaga y suspende antes */
+  if (bat.have) battery_warn();
 }

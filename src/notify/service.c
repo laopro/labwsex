@@ -1,7 +1,7 @@
 /* notify/service.c: servicio org.freedesktop.Notifications (D-Bus) */
 #include "notify/notify.h"
 
-static void read_hints(sd_bus_message *m, Note *n, int *urgency) {
+static void read_hints(sd_bus_message *m, Note *n) {
   for (const char *k = NULL; bus_next(m, "sv", &k);) {
     char **s = !strcmp(k, "image-path") || !strcmp(k, "image_path") ? &n->icon : !strcmp(k, "desktop-entry") ? &n->entry
                : !strcmp(k, "x-canonical-private-synchronous") ? &n->sync : NULL;
@@ -9,7 +9,6 @@ static void read_hints(sd_bus_message *m, Note *n, int *urgency) {
       char *v = bus_str(m);
       if (v && (*v || s != &n->icon)) { free(*s); *s = v; } else free(v);
     } else if (!strcmp(k, "value")) n->value = bus_int(m, "i", bus_int(m, "u", n->value));
-    else if (!strcmp(k, "urgency")) *urgency = bus_int(m, "y", *urgency);
     else if ((!strcmp(k, "image-data") || !strcmp(k, "image_data") || !strcmp(k, "icon_data")) && sd_bus_message_enter_container(m, 'v', "(iiibiiay)") > 0) {
       sd_bus_message_enter_container(m, 'r', "iiibiiay");
       int32_t w, h, stride, bits, ch;
@@ -35,7 +34,6 @@ static int m_notify(sd_bus_message *m, void *u, sd_bus_error *e) {
   const char *app, *icon, *sum, *body;
   uint32_t replaces;
   int32_t timeout;
-  int urgency = 1;
   if (sd_bus_message_read(m, "susss", &app, &replaces, &icon, &sum, &body) < 0) return -EINVAL;
   if (strlen(app) > 1024 || strlen(icon) > 4096 || strlen(sum) > 4096 || strlen(body) > 65536)
     return sd_bus_error_set_const(e, SD_BUS_ERROR_LIMITS_EXCEEDED, "Notification text is too large");
@@ -61,19 +59,19 @@ static int m_notify(sd_bus_message *m, void *u, sd_bus_error *e) {
   n->actions = acts;
   n->nactions = na / 2;
   if (na % 2) free(acts[na - 1]);
-  read_hints(m, n, &urgency);
+  read_hints(m, n);
   sd_bus_message_read(m, "i", &timeout);
   if (n->osd) { /* la barra toma el volumen del aviso: no hace falta preguntar al servidor de sonido */
     if (!strncmp(n->summary, "Volume ", 7)) bar_set_volume(atoi(n->summary + 7), 0);
     else if (!strcmp(n->summary, "Muted")) bar_set_volume(0, 1);
   }
   uint32_t id;
-  if (!n->osd && (dnd_active() || app_muted(n->app))) { /* No molestar: solo al historial */
+  if (!n->osd && (notif_dnd() || app_muted(n->app))) { /* No molestar: solo al historial */
     id = n->id = replaces ? replaces : next_id++;
     history_add(n);
     note_free(n);
   } else {
-    id = popup_show(n, replaces, timeout, urgency);
+    id = popup_show(n, replaces, timeout);
     if (!n->osd) history_add(n);
   }
   return sd_bus_reply_method_return(m, "u", id);

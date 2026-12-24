@@ -28,7 +28,7 @@ Un `.c` nuevo se compila solo con crearlo en su carpeta. Las cabeceras comunes d
 ## Globales
 
 `G` conexiones (Wayland, D-Bus, `G.ev`) y puntero · `S` ajustes · `P` panel abierto · `L` lanzador · `D` escritorio · `wins` ventanas ·
-`menu_st` menu emergente. En Settings: `cfg_file`. Lo demas es `static` de su archivo.
+En Settings: `cfg_file`. Lo demas es `static` de su archivo.
 
 ## Recetas
 
@@ -96,7 +96,8 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `bar.c`: crear, quitar y refrescar la barra; reloj; atajos Win+N y abrir paneles; cambios de bateria y red (netlink); margen de rc.xml
 - `battery.c`: bateria: icono, porcentaje, avisos de bateria baja y critica, ahorro de bateria (brillo y perfil)
 - `bluetooth.c`: icono de Bluetooth: encendido o apagado (BlueZ), y restaurarlo al iniciar sesion
-- `brightness.c`: teclas de brillo de pantalla y teclado
+- `brightness.c`: subir o bajar el brillo un paso (teclas y rueda sobre la bateria)
+- `context_menus.c`: menus de clic derecho de Inicio (Win+X), de la barra vacia y de los iconos de la derecha; abrir Settings
 - `groups.c`: agrupar ventanas de una misma app en un boton, y sus miniaturas al pasar el raton
 - `input.c`: raton sobre la barra: clic, arrastrar botones, rueda, y arrastrar archivos encima
 - `layouts.c`: idioma del teclado: lista, cual esta activo, cambiarlo y su menu
@@ -108,9 +109,8 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `pins.c`: apps ancladas: archivo taskbar-pins, abrirlas, moverlas y su menu
 - `preview.c`: globo con miniaturas en vivo de las ventanas (barra)
 - `session_state.c`: recordar Wi-Fi, Bluetooth e idioma entre sesiones (~/.config/labwc/state)
-- `start_menu.c`: menu del clic derecho en Inicio (Win+X) y en la barra vacia; abrir Settings
-- `status.c`: iconos de sistema que van a la cajita ^, sus menus de clic derecho y el icono que sigue al raton
-- `tooltip.c`: globos de texto de los medidores y la bateria
+- `status.c`: iconos de sistema (red, volumen, Bluetooth y bateria): su imagen, mandarlos a la cajita ^ y el icono que sigue al raton
+- `tooltip.c`: globos de la barra, como los de Windows: salen tras medio segundo sobre un icono, sin tomar el raton
 - `tray.c`: bandeja del sistema (StatusNotifierItem), sus menus y la cajita ^
 - `volume.c`: volumen: icono, teclas y el indicador en pantalla
 - `windows.c`: lista de ventanas abiertas (foreign-toplevel): eventos, activar, minimizar, menu del boton, mostrar escritorio, Win+Arriba, Alt+Tab
@@ -161,18 +161,17 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `thumbnails.c`: miniaturas de archivos (cache estandar ~/.cache/thumbnails)
 
 **src/launcher/**
-- `app_actions.c`: acciones de una app al hacer clic derecho en Inicio
-- `app_usage.c`: cuantas veces se abre cada app, y paginas de Settings que salen al buscar
-- `apps.c`: lista de apps instaladas, buscarlas y abrirlas
+- `apps.c`: lista de apps instaladas, abrirlas y cuantas veces se abre cada una
+- `clip_list.c`: ventana de Win+V: dibujo, raton y teclado (los datos, en clips.c)
 - `clips.c`: historial del portapapeles (Win+V): leerlo, miniaturas, usar, borrar y fijar
-- `launcher.c`: ventana del lanzador (Inicio, energia, Win+V): abrir, cerrar, tamano y teclado
-- `list_input.c`: raton del lanzador
-- `list_paint.c`: dibujo del lanzador: Win+V y lista de energia; reparte a Inicio y busqueda
-- `search.c`: busqueda de Inicio: resultados por secciones, dibujo y teclado
+- `launcher.c`: ventana del lanzador (Inicio, Win+V y el cuadro de apagar): abrir, cerrar y teclado
+- `search.c`: busqueda de Inicio: que coincide (apps, paginas de Settings y archivos), en que orden y que hace cada una
+- `search_view.c`: busqueda de Inicio: pestanas, resultados, vista previa y cuadro de texto (dibujo, raton y teclado)
 - `shutdown.c`: cuadro "Apagar" de Alt+F4
-- `start.c`: menu Inicio: lista por letras, mosaicos anclados y menu chico
+- `start.c`: menu Inicio: abrir, medir y sus filas (apps, mosaicos y riel)
 - `start_input.c`: raton y teclado del menu Inicio
 - `start_paint.c`: dibujo del menu Inicio
+- `start_pop.c`: menu chico dentro de Inicio: energia, usuario, y anclar o acciones de una app
 
 **src/notify/**
 - `history.c`: historial de avisos (guardado en ~/.cache) y No molestar
@@ -246,7 +245,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `mount.c`: montar memorias USB solo (UDisks2) y su menu
 - `night_light.c`: luz nocturna
 - `one_shot.c`: buffer de imagen que se usa una vez y se suelta
-- `power.c`: suspender, hibernar, apagar y el boton de encendido (logind)
+- `power.c`: bloquear, suspender, hibernar, cerrar sesion, reiniciar y apagar (POWER, power_do), y el boton de encendido
 - `screens.c`: pantallas que se conectan y desconectan: aplicar su acomodo guardado
 - `screens_power.c`: apagar y prender las pantallas
 - `sleep.c`: bloquear antes de dormir y al pedirlo logind

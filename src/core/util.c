@@ -87,21 +87,6 @@ char xml_entity(const char **s) { /* "&amp;..." -> '&' y avanza; 0 si ahi no hay
     if (!strncmp(*s, E[i][0], strlen(E[i][0]))) { *s += strlen(E[i][0]); return E[i][1][0]; }
   return 0;
 }
-bool proc_running(const char *comm) {
-  DIR *d = opendir("/proc");
-  struct dirent *e;
-  bool found = false;
-  while (d && !found && (e = readdir(d))) {
-    if (e->d_name[0] < '1' || e->d_name[0] > '9') continue;
-    char p[64];
-    snprintf(p, sizeof p, "/proc/%s", e->d_name);
-    char *s = line_of(p, "comm");
-    found = s && !strcmp(s, comm);
-    free(s);
-  }
-  if (d) closedir(d);
-  return found;
-}
 uint64_t now_ms(void) {
   struct timespec t;
   clock_gettime(CLOCK_MONOTONIC, &t);

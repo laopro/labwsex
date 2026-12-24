@@ -1,19 +1,12 @@
-/* launcher/launcher.c: ventana del lanzador (Inicio, energia, Win+V): abrir, cerrar, tamano y teclado */
+/* launcher/launcher.c: ventana del lanzador (Inicio, Win+V y el cuadro de apagar): abrir, cerrar y teclado */
 #include "launcher/launcher.h"
 
-struct LauncherState L = {.hover = -1};
+struct LauncherState L;
 
-#define W_CLIP 380
-#define W_POWER 218
-#define ROW_H 40
-#define CLIP_ROW_H 76 /* tarjeta de 70 y 6 de separacion, como Windows 10 */
 bool launcher_open(void) { return L.open; }
 bool launcher_start(void) { return L.open && L.mode == L_APPS; }
 bool launcher_owns(Surf *f) { return L.open && f == &L.surf; }
-
-int rows_visible(void) { return L.mode == L_CLIP ? MAX(3, S.clip_rows * 2 / 3) : MAX(1, L.nidx); }
-int launcher_row_h(void) { return L.mode == L_CLIP ? CLIP_ROW_H : ROW_H; }
-int list_y(void) { return L.mode == L_CLIP ? CLIP_HEAD : PAD; }
+void launcher_key(uint32_t sym, const char *utf8) { if (L.open) L.key(sym, utf8); }
 void launcher_fit(int *w, int *h) { /* que quepa en la pantalla mas chica, sin tapar la barra */
   Output *o;
   wl_list_for_each(o, &G.outputs, link) {
@@ -21,178 +14,50 @@ void launcher_fit(int *w, int *h) { /* que quepa en la pantalla mas chica, sin t
     if (o->wall.h > BAR_H) *h = MIN(*h, o->wall.h - BAR_H);
   }
 }
-int start_rows(void) { /* 14 renglones: lo mismo que mide la busqueda */
-  int w = 0, h = 2 * PAD + (L.rows ? L.rows : S.menu_rows) * SROW;
-  launcher_fit(&w, &h);
-  return (h - 2 * PAD) / SROW;
+void scrollbar(Ctx *c, int x, int y, int h, int pos, int total) { /* barrita delgada: por donde va la lista */
+  if (total <= h) return;
+  int th = MAX(16, h * h / total);
+  fill_round(c, x, y + (h - th) * pos / (total - h), 3, th, 1, C_BTN_LINE);
 }
-static int tiles_w(void) { return L.npins ? 2 * PAD + TCOLS * TILE + (TCOLS - 1) * TGAP : 0; }
-int launcher_width(void) { return L.mode == L_SHUTDOWN ? 440 : L.mode == L_APPS ? S.menu_width + tiles_w() : L.mode == L_CLIP ? W_CLIP : W_POWER; }
-int launcher_height(void) {
-  return L.mode == L_SHUTDOWN ? 304 : L.mode == L_APPS ? 2 * PAD + start_rows() * SROW : list_y() + rows_visible() * launcher_row_h() + PAD;
-}
-
-/* ================= menu de energia ================= */
-const char *const power_items[][3] = {
-    {"Lock", "system-lock-screen", "\"$HOME\"/.config/labwc/lock"},
-    {"Sleep", "system-suspend", "@suspend"},
-    {"Hibernate", "system-hibernate", "@hibernate"}, /* solo si el equipo puede */
-    {"Sign out", "system-log-out", "labwc --exit"},
-    {"Restart", "system-reboot", "systemctl reboot"},
-    {"Shut down", "system-shutdown", "systemctl poweroff"},
-};
-
-/* ================= filtro ================= */
-void launcher_refilter(void) {
-  free(L.idx);
-  L.idx = NULL;
-  L.nidx = 0;
-  int total = L.mode == L_CLIP ? L.nclips : 6;
-  L.idx = malloc(MAX(1, total) * sizeof *L.idx);
-  for (int i = 0; i < total; i++) {
-    if (L.mode == L_CLIP ? !L.q[0] || ci_has(L.clips[i].text, L.q) : i != 2 || can_hibernate()) L.idx[L.nidx++] = i;
-  }
-  L.sel = CLAMP(L.sel, 0, MAX(0, L.nidx - 1));
-  if (L.sel < L.top) L.top = L.sel;
-  if (L.sel >= L.top + rows_visible()) L.top = L.sel - rows_visible() + 1;
-  L.top = CLAMP(L.top, 0, MAX(0, L.nidx - rows_visible()));
-  L.off = 0;
-}
-
-/* ================= acciones ================= */
-void launcher_activate(void) {
-  if (L.sel < 0 || L.sel >= L.nidx) return;
-  int i = L.idx[L.sel];
-  if (L.mode == L_CLIP) { clip_use(&L.clips[i]); launcher_close(); return; }
-  pwr_run(i);
-}
-void launcher_move_sel(int d) {
-  if (!L.nidx) return;
-  L.sel = CLAMP(L.sel + d, 0, L.nidx - 1);
-  if (L.sel < L.top) L.top = L.sel;
-  if (L.sel >= L.top + rows_visible()) L.top = L.sel - rows_visible() + 1;
-  L.off = 0;
-  surf_dirty(&L.surf);
-}
-void reload_clips_keep(void) {
-  int sel = L.sel;
-  load_clips();
-  L.sel = sel;
-  launcher_refilter();
-  surf_dirty(&L.surf);
-}
-void launcher_key(uint32_t sym, const char *utf8) {
-  if (L.open && L.mode == L_SHUTDOWN) {
-    switch (sym) {
-    case XKB_KEY_Escape: if (!power_list) { launcher_close(); return; } power_list = false; break;
-    case XKB_KEY_Tab: case XKB_KEY_ISO_Left_Tab: power_list = false; power_focus = (power_focus + (kb_shift() ? 1 : 0)) % 3 + 1; break;
-    case XKB_KEY_Up: case XKB_KEY_Down: launcher_move_sel(sym == XKB_KEY_Up ? -1 : 1); break;
-    case XKB_KEY_space: case XKB_KEY_Return: case XKB_KEY_KP_Enter:
-      if (power_list) { power_list = false; power_focus = 2; }
-      else if (power_focus == 1) power_list = true;
-      else if (power_focus == 3) { launcher_close(); return; }
-      else { launcher_activate(); return; }
-      break;
-    }
-    surf_dirty(&L.surf);
-    return;
-  }
-  if (!L.open) return;
-  if (L.mode == L_APPS) { start_key(sym, utf8); return; }
-  size_t n = strlen(L.q);
-  switch (sym) {
-  case XKB_KEY_Escape: launcher_close(); return;
-  case XKB_KEY_Return: case XKB_KEY_KP_Enter: launcher_activate(); return;
-  case XKB_KEY_Up: case XKB_KEY_KP_Up: case XKB_KEY_ISO_Left_Tab: L.kbd = true; launcher_move_sel(-1); return;
-  case XKB_KEY_Down: case XKB_KEY_KP_Down: case XKB_KEY_Tab: L.kbd = true; launcher_move_sel(1); return;
-  case XKB_KEY_Page_Up: launcher_move_sel(-rows_visible()); return;
-  case XKB_KEY_Page_Down: launcher_move_sel(rows_visible()); return;
-  case XKB_KEY_Home: if (!n) { launcher_move_sel(-L.nidx); return; } break;
-  case XKB_KEY_End: if (!n) { launcher_move_sel(L.nidx); return; } break;
-  case XKB_KEY_Delete: case XKB_KEY_KP_Delete:
-    if (L.mode == L_CLIP) {
-      if (kb_ctrl() && kb_shift()) clip_clear_all();
-      else if (L.nidx) clip_delete(&L.clips[L.idx[L.sel]]);
-      return;
-    }
-    break;
-  }
-  if (L.mode == L_CLIP && kb_ctrl() && (sym == XKB_KEY_p || sym == XKB_KEY_P)) {
-    if (L.nidx) clip_pin(&L.clips[L.idx[L.sel]]);
-    return;
-  }
-  if (L.mode != L_CLIP || !text_key(L.q, sizeof L.q, sym, utf8)) return; /* Win+V: sin caja, pero escribir filtra */
-  L.sel = 0;
-  L.top = 0; L.off = 0;
-  launcher_refilter();
-  surf_dirty(&L.surf);
-}
-
-/* ================= abrir / cerrar ================= */
+static void closed(Surf *f) { launcher_close(); }
 void launcher_close(void) {
-  search_reset();
   if (!L.open) return;
-  pop_free_actions();
   L.open = false;
   kb_release();
   surf_destroy(&L.surf);
-  if (L.mode == L_APPS) {
-    if (app_watch >= 0) app_expiry = timer_after(30000, expire_apps, NULL);
-    if (!app_expiry) release_apps();
-  }
-  clips_free();
-  free(L.ent); L.ent = NULL; L.nent = 0;
-  free(L.pins); L.pins = NULL; L.npins = 0;
-  free(L.idx);
-  L.idx = NULL;
-  L.nidx = 0;
+  if (L.mode == L_APPS) start_free();
+  else if (L.mode == L_CLIP) clips_free();
   icons_reset(); /* los iconos de las apps no se quedan en memoria (la barra recarga los suyos) */
   bar_dirty_all();
   bar_set_layer();
   malloc_trim(0); /* lo que se abrio y se cerro vuelve al sistema */
 }
-
+/* cada modo carga lo suyo, dice su tamano y pone en L.surf y L.key sus funciones */
 static void open_mode(int mode) {
   L.mode = mode;
   L.q[0] = 0;
-  L.sel = L.top = 0; L.off = 0;
-  L.hover = -1;
-  L.grid = L.kbd = false;
-  L.pop_n = L.ttop = L.resizing = 0;
-  L.drag = -1;
-  L.pressing = L.moving = false;
-  L.hz = Z_NONE;
-  if (mode == L_APPS) { load_apps(); load_pins(); start_build(); }
-  else if (mode == L_CLIP) {
-    load_clips(); /* como Windows 10: sin buscador ni ayuda; escribir igual filtra */
-  }
-  if (mode != L_APPS) launcher_refilter();
-  if (mode == L_SHUTDOWN) { power_focus = 2; power_hover = 0; power_list = false; L.sel = L.nidx - 1; L.top = 0; L.off = 0; } /* "Shut down" marcado */
-  L.open = true;
+  L.sel = L.top = L.off = 0;
+  L.acc = 0;
+  L.kbd = false;
   surf_init(&L.surf);
-  L.surf.paint = list_paint;
-  L.surf.motion = list_motion;
-  L.surf.leave = list_leave;
-  L.surf.press = list_press;
-  L.surf.release = list_release;
-  L.surf.scroll = list_scroll;
-  L.surf.scroll_px = list_scroll_px;
-  L.surf.closed = launcher_closed;
+  L.surf.closed = closed;
   L.surf.flyout = true;
+  int w = 0, h = 0;
+  if (mode == L_APPS) start_open(&w, &h);
+  else if (mode == L_CLIP) clips_open(&w, &h);
+  else shutdown_open(&w, &h);
+  L.open = true;
   uint32_t edge = S.bar_top ? ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP : ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM;
-  uint32_t anchor = mode == L_SHUTDOWN ? 0
-                    : mode != L_APPS ? edge | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT
-                                      : edge | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT;
-  surf_layer(&L.surf, NULL, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, anchor, launcher_width(), launcher_height(), 0, "labwc-launcher");
+  uint32_t anchor = mode == L_APPS ? edge | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT : mode == L_CLIP ? edge | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT : 0;
+  surf_layer(&L.surf, NULL, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, anchor, w, h, 0, "labwc-launcher");
   zwlr_layer_surface_v1_set_keyboard_interactivity(L.surf.ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
   wl_surface_commit(L.surf.s);
   kb_acquire();
   bar_set_layer();
 }
-
-/* abre un modo (L_*); repetirlo lo cierra. 0: solo cerrar */
+/* abre un modo (L_*); repetirlo lo cierra */
 void launcher_toggle(int mode, bool win_key) {
   bool same = L.open && L.mode == mode, any = popups_close();
-  if (!mode || same || (win_key && any)) return; /* la tecla Win solo cierra si habia algo abierto */
+  if (same || (win_key && any)) return; /* la tecla Win solo cierra si habia algo abierto */
   if (!wl_list_empty(&G.outputs)) open_mode(mode);
 }

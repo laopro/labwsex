@@ -12,7 +12,7 @@ void trash_check(void) {
 static bool trash_busy;
 static void trash_done(int status, void *data) {
   trash_busy = false;
-  if (status) notify_local("dialog-error", "Some items could not be moved to the Recycle Bin", "Check the selected files and permissions.");
+  if (status) notify_local("Files", "dialog-error", "Some items could not be moved to the Recycle Bin", "Check the selected files and permissions.");
   undo_done(data);
 }
 void trash_selected(void) {
@@ -41,5 +41,5 @@ void trash_selected(void) {
   free(v);
 }
 void emptied(int status, void *data) {
-  if (status) notify_local("dialog-error", "Could not empty the Recycle Bin", "Check file permissions.");
+  if (status) notify_local("Files", "dialog-error", "Could not empty the Recycle Bin", "Check file permissions.");
 }

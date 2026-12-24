@@ -12,8 +12,7 @@ void bar_tick(void) {
   strftime(s, sizeof s, fmt, localtime(&t));
   if (strcmp(s, clock_text)) { snprintf(clock_text, sizeof clock_text, "%s", s); bar_dirty_all(); pane_tick(); }
   refresh_layout();
-  static time_t last;
-  static time_t last_vol;
+  static time_t last, last_vol;
   if (t - last >= 60 || t < last) { last = t - t % 60; bar_refresh_battery(); bar_refresh_net(); }
   /* el volumen se lee al momento con las teclas y el panel; esto solo atrapa cambios hechos desde fuera */
   if (t - last_vol >= 300 || t < last_vol) { last_vol = t; bar_refresh_volume(); }
@@ -50,27 +49,13 @@ static void watch_netlink(int proto, uint32_t groups, void *tag) {
 }
 void tasks_init(void) {
   wl_list_init(&wins);
-  last_min = NULL;
   bt_watch();
   if (G.sys)
     sd_bus_match_signal(G.sys, NULL, NMS, "/org/freedesktop/NetworkManager", "org.freedesktop.DBus.Properties", "PropertiesChanged", wifi_changed,
         NULL);
   timer_after(2000, session_restore, NULL); /* BlueZ y NetworkManager ya respondieron */
   if (G.ftm) zwlr_foreign_toplevel_manager_v1_add_listener(G.ftm, &FTM_EV, NULL);
-  layouts_load();
-  const char *opt = getenv("XKB_DEFAULT_OPTIONS");
-  char *rc = read_in(G.cfg, "rc.xml");
-  layout_told = opt && strstr(opt, "grp:win_space_toggle") && rc && strstr(rc, "labwc-msg layout");
-  free(rc);
-  DIR *d = opendir("/sys/class/leds");
-  struct dirent *e;
-  while (d && (e = readdir(d)) && nleds < 8)
-    if (strstr(e->d_name, "::scrolllock")) {
-      char p[300];
-      snprintf(p, sizeof p, "/sys/class/leds/%s/brightness", e->d_name);
-      led_paths[nleds++] = strdup(p);
-    }
-  if (d) closedir(d);
+  layouts_init();
   watch_netlink(NETLINK_ROUTE, RTMGRP_LINK | RTMGRP_IPV4_IFADDR | RTMGRP_IPV4_ROUTE | RTMGRP_IPV6_ROUTE, NULL);
   watch_netlink(NETLINK_KOBJECT_UEVENT, 1, (void *)1);
   pins_load();
@@ -93,7 +78,17 @@ static bool margin_fixed(Output *o) {
   fclose(f);
   return ok;
 }
-void bar_create(Output *o) {
+void bar_set_layer(void) { /* con un menu, un panel o Inicio abierto, encima de las ventanas a pantalla completa */
+  bool up = menu_is_open() || pane_open() || launcher_open();
+  Output *o;
+  wl_list_for_each(o, &G.outputs, link) {
+    if (!o->bar.ls || o->bar_up == up) continue;
+    o->bar_up = up;
+    zwlr_layer_surface_v1_set_layer(o->bar.ls, up ? ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY : ZWLR_LAYER_SHELL_V1_LAYER_TOP);
+    wl_surface_commit(o->bar.s);
+  }
+}
+static void bar_create(Output *o) {
   Surf *f = &o->bar;
   f->paint = bar_paint;
   f->motion = bar_motion;
@@ -119,6 +114,15 @@ static Output *main_output(void) {
   }
   return first;
 }
+void bar_destroy(Output *o) {
+  if (group_hover.bar == &o->bar) { group_hover_cancel(); group_hover.bar = NULL; group_hover.w = NULL; }
+  preview_close();
+  tooltip_output_gone(o);
+  menu_close();
+  surf_destroy(&o->bar);
+  free(o->bar.data);
+  o->bar.data = NULL;
+}
 void bars_sync(void) {
   Output *m = S.bar_all ? NULL : main_output(), *o;
   wl_list_for_each(o, &G.outputs, link) {
@@ -135,15 +139,6 @@ void bars_rebuild(void) {
   task_drag.w = NULL;
   Output *o;
   wl_list_for_each(o, &G.outputs, link) if (o->bar.s) { bar_destroy(o); bar_create(o); }
-}
-void bar_destroy(Output *o) {
-  if (group_hover.bar == &o->bar) { group_hover_cancel(); group_hover.bar = NULL; group_hover.w = NULL; }
-  preview_close();
-  if (tooltip.out == o) tooltip_hide();
-  if (menu_st.open && menu_st.top.surf.out == o) menu_close();
-  surf_destroy(&o->bar);
-  free(o->bar.data);
-  o->bar.data = NULL;
 }
 
 /* ---------- atajos (core/commands.c) ---------- */
@@ -177,18 +172,24 @@ int bar_button_pane(int kind) {
   for (size_t i = 0; i < sizeof PANES / sizeof *PANES; i++) if (PANES[i].button == kind) return PANES[i].pane;
   return 0;
 }
+static Hit *hit_of(Output *o, int kind) {
+  BarData *b = o->bar.data;
+  for (int k = 0; b && k < b->n; k++) if (b->hit[k].kind == kind) return &b->hit[k];
+  return NULL;
+}
+void bar_start_menu_key(void) {
+  Output *o = current_bar();
+  Hit *h = o ? hit_of(o, K_START) : NULL;
+  if (h) start_context_menu(&o->bar, h->x, h->w);
+}
 void bar_pane_key(const char *name) { /* abre un panel pegado a su boton; oculto, a la derecha */
   Output *o = current_bar();
   if (!o) return;
-  BarData *b = o->bar.data;
   for (size_t i = 0; i < sizeof PANES / sizeof *PANES; i++) {
     if (strcmp(name, PANES[i].name)) continue;
-    int x = o->bar.w - 40, w = 40;
-    bool found = false;
-    for (int k = 0; b && k < b->n && !found; k++)
-      if (b->hit[k].kind == PANES[i].button) { x = b->hit[k].x; w = b->hit[k].w; found = true; }
+    Hit *h = hit_of(o, PANES[i].button);
     if (PANES[i].pane) pane_toggle(PANES[i].pane, &o->bar);
-    else if (found) tray_box(&o->bar, x, w); /* la cajita de iconos ocultos (la flechita ^) */
+    else if (h) tray_box(&o->bar, h->x, h->w); /* la cajita de iconos ocultos (la flechita ^) */
     return;
   }
 }

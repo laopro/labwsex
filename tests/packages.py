@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory() as tmp:
             cmd = 'PKGS=1 UPD=0\nsay() { :; }\nroot() { :; }\n' + section + ' echo "$LIST"\n fi\nfi\n'
             env = dict(PATH=tmp, MODE=mode)
             packages = set(subprocess.check_output(['/bin/sh','-c',cmd], env=env, text=True).lower().split())
-            assert {'labwc','thunar','swaylock','foot'} <= packages
+            assert {'labwc','thunar','grim','foot'} <= packages
             assert 'bluetui' not in packages
             extras = {'mpv','swayimg','l3afpad','zathura','xarchiver','zip','7zip'}
             if mode == 'full':

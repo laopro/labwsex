@@ -63,11 +63,11 @@ auth() {
 root() { auth; if [ -n "$SUDO" ]; then echo "+ $SUDO $*" >> "$LOG"; $SUDO "$@" </dev/tty 2>>"$LOG"; else su -c "$*" </dev/tty; fi; }
 
 # ---------- paquetes ----------
-CORE="labwc foot swaylock grim slurp wl-clipboard wlr-randr"
+CORE="labwc foot grim wl-clipboard wlr-randr"
 if [ $PKGS = 1 ]; then
   if command -v pacman >/dev/null; then
     PM=pacman
-    LIST="$CORE cliphist wtype brightnessctl playerctl libnotify btop thunar tumbler ffmpegthumbnailer python
+    LIST="$CORE cliphist wtype playerctl libnotify btop thunar tumbler ffmpegthumbnailer python
       networkmanager bluez bluez-utils pipewire wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
       udisks2 gvfs polkit upower power-profiles-daemon papirus-icon-theme noto-fonts noto-fonts-emoji xdg-user-dirs
       base-devel pkgconf gtk3 libpulse json-glib wayland fcft pixman systemd-libs libxkbcommon pam libjpeg-turbo libpng wayland-protocols"
@@ -90,7 +90,7 @@ if [ $PKGS = 1 ]; then
     }
   elif command -v dnf >/dev/null; then
     PM=dnf
-    LIST="$CORE cliphist wtype brightnessctl playerctl libnotify btop Thunar tumbler ffmpegthumbnailer python3
+    LIST="$CORE cliphist wtype playerctl libnotify btop Thunar tumbler ffmpegthumbnailer python3
       NetworkManager-tui bluez pipewire-pulseaudio wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
       udisks2 gvfs polkit upower power-profiles-daemon papirus-icon-theme google-noto-sans-fonts google-noto-color-emoji-fonts xdg-user-dirs
       gcc make pkgconf-pkg-config gtk3-devel pulseaudio-utils json-glib-devel wayland-devel fcft-devel pixman-devel systemd-devel libxkbcommon-devel pam-devel libjpeg-turbo-devel
@@ -100,7 +100,7 @@ if [ $PKGS = 1 ]; then
     inst() { root dnf install -y "$@"; }
   elif command -v apt-get >/dev/null; then
     PM=apt
-    LIST="labwc foot swaylock grim slurp wl-clipboard wlr-randr cliphist wtype brightnessctl playerctl libnotify-bin btop
+    LIST="$CORE cliphist wtype playerctl libnotify-bin btop
       thunar tumbler ffmpegthumbnailer python3 network-manager bluez pipewire-pulse wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr
       xdg-desktop-portal-gtk udisks2 gvfs polkitd upower power-profiles-daemon papirus-icon-theme fonts-noto-core fonts-noto-color-emoji xdg-user-dirs
       build-essential pkg-config libgtk-3-dev qt6-gtk-platformtheme pulseaudio-utils libjson-glib-dev libwayland-dev libfcft-dev libpixman-1-dev libsystemd-dev libxkbcommon-dev libpam0g-dev libjpeg-dev libgtk-3-bin

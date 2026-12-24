@@ -3,5 +3,5 @@ Type=Application
 Name=Shut down, restart or log out
 Keywords=power;suspend;lock;
 Icon=system-shutdown
-Exec=@CFG@/bin/labwc-msg power
-OnlyShowIn=labwc;wlroots;
+Exec=@CFG@/bin/labwc-msg shutdown
+OnlyShowIn=labwc;

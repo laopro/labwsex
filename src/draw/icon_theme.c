@@ -6,6 +6,12 @@ void draw_icon(Ctx *c, const char *name, int x, int y, int px) {
   if (img) icon_draw(c, img, x, y, px);
 }
 
+pixman_image_t *app_icon_get(const char *name, int px) {
+  pixman_image_t *img = icon_get(name, px, NULL);
+  return img ? img : icon_get("application-x-executable", px, NULL);
+}
+void app_icon(Ctx *c, const char *name, int x, int y, int px) { icon_draw(c, app_icon_get(name, px * c->s), x, y, px); }
+
 /* ---------- tema de iconos ---------- */
 typedef struct { char *path; int size, min, max, scale, thr; char type; } IDir;
 typedef struct Theme {
@@ -254,10 +260,10 @@ void icons_reset(void) { /* otro tema de iconos: olvidar lo cargado */
   free(paths_file); paths_file = NULL;
   paths_read = false;
 }
-pixman_image_t *icon_get(const char *name, int px, const char *extra) {
+static pixman_image_t *find(const char *name, int px, const char *extra, bool mono) { /* mono: del color del texto */
   if (!name || !*name) return NULL;
   char key[600];
-  if (strpbrk(name, "\r\n\t") || snprintf(key, sizeof key, "%s|%d|%s", name, px, extra ? extra : "") >= (int)sizeof key) return NULL;
+  if (strpbrk(name, "\r\n\t") || snprintf(key, sizeof key, "%s|%d|%s|%d", name, px, extra ? extra : "", mono) >= (int)sizeof key) return NULL;
   unsigned hash = 0;
   for (const unsigned char *k = (const unsigned char *)key; *k; k++) hash = hash * 31 + *k;
   ICache **bucket = &icache[hash % ICON_BUCKETS];
@@ -276,10 +282,12 @@ pixman_image_t *icon_get(const char *name, int px, const char *extra) {
     }
     if (f) img = icon_load_file(f, px);
   done:
-    if (img && strstr(name, "-symbolic")) image_tint(img);
+    if (img && (mono || strstr(name, "-symbolic"))) image_tint(img);
     free(f);
   }
   ICache *c = calloc(1, sizeof *c);
   c->key = strdup(key); c->img = img; c->next = *bucket; *bucket = c;
   return img;
 }
+pixman_image_t *icon_get(const char *name, int px, const char *extra) { return find(name, px, extra, false); }
+pixman_image_t *icon_mono(const char *name, int px) { return find(name, px, NULL, true); }

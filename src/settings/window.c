@@ -141,7 +141,30 @@ static void restore_size(void) {
   gtk_window_set_default_size(GTK_WINDOW(main_win), MIN(w, MAX(1, area.width - 32)), MIN(h, MAX(1, area.height - 64)));
 }
 /* como Configuracion de Windows 10: a la izquierda el buscador y todas las paginas, agrupadas por categoria */
+static gboolean page_got(GIOChannel *ch, GIOCondition cond, gpointer u) {
+  g_autofree char *line = NULL;
+  if (g_io_channel_read_line(ch, &line, NULL, NULL, NULL) == G_IO_STATUS_NORMAL) open_page(g_strchomp(line));
+  return G_SOURCE_CONTINUE;
+}
+static char *page_fifo(void) { return g_build_filename(g_get_user_runtime_dir(), "labwc-settings.fifo", NULL); }
+gboolean page_send(const char *name) { /* a la ventana abierta; FALSE: no hay */
+  g_autofree char *path = page_fifo(), *line = g_strconcat(name, "\n", NULL);
+  int fd = open(path, O_WRONLY | O_NONBLOCK | O_CLOEXEC); /* sin nadie que lea, falla */
+  if (fd < 0) return FALSE;
+  gboolean ok = write(fd, line, strlen(line)) > 0;
+  close(fd);
+  return ok;
+}
+static void page_listen(void) {
+  g_autofree char *path = page_fifo();
+  g_unlink(path);
+  int fd = mkfifo(path, 0600) ? -1 : open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+  if (fd < 0) return;
+  GIOChannel *ch = g_io_channel_unix_new(fd);
+  g_io_add_watch(ch, G_IO_IN, page_got, NULL);
+}
 void window_open(const char *page) {
+  page_listen();
   main_win = gtk_window_new(GTK_WINDOW_TOPLEVEL); /* sin icono propio: en Wayland no se usa y GTK lo cargaria en cinco tamanos */
   gtk_window_set_title(GTK_WINDOW(main_win), "Settings");
   restore_size();

@@ -20,7 +20,7 @@ void items_drop(Item *t) {
         Item *x = D.it[i];
         if (!x->mv || !x->file) continue;
         char *src = item_path(x), *dd = item_path(on), *dst = path_join(dd, x->file);
-        if (renameat2(AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE) < 0) notify_local("dialog-error", "Couldn't move", x->label);
+        if (renameat2(AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE) < 0) notify_local("Files", "dialog-error", "Couldn't move", x->label);
         else undo_pair(u, src, dst);
         free(src); free(dd); free(dst);
       }

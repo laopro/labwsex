@@ -5,6 +5,12 @@
 This is the first numbered development build. Existing installations may show a date and commit instead.
 
 ### Desktop
+- Menus open their submenus to the side, like Windows, also in the menus of tray apps. The mouse can cross to them diagonally, and the arrow keys go in and out.
+- Every taskbar button has a tooltip: the network name, the volume, how many notifications are new, the full date, the keyboard language, and what each tray app says about itself.
+- New Windows shortcuts: Win+X (Start button menu), Win+A (notifications), Win+K (Bluetooth), Win+S (search) and Win+M (minimize everything). Existing installations get them unless the key is already in use.
+- Settings is a single window: opening another page from a menu, Start or a shortcut changes the page of the one already open.
+- A laptop that is plugged in but not charging, for example with a charge limit, counts as plugged in: it no longer sleeps early or turns on battery saver.
+- The mouse wheel over the Start tiles moves one row at a time, and the clipboard panel no longer flashes "Nothing here" while it loads.
 - GTK apps look the way you or your other desktop set them: labwsex no longer has a GTK theme of its own, and updating removes the one it had. The accent color is for the desktop and Settings.
 - Screen readers and receiving files by Bluetooth work: labwsex no longer turns off those services.
 - After sleep the screen comes back with the right time already on the lock screen, not the time it went to sleep, and typing works at once. The computer also waits to be locked before every sleep.
@@ -27,6 +33,7 @@ This is the first numbered development build. Existing installations may show a 
 - Reuse search scores, index cached icons and read small previews of pinned clipboard text.
 
 ### Maintenance
+- swaylock, slurp and brightnessctl are no longer needed: the shell does all of it. They stay installed if you had them.
 - The first GTK app of a session, such as Thunar, opens about 0.2 s sooner: the desktop portal no longer tries to start the KDE one.
 - Window titles with emoji or letters of other alphabets no longer keep the system font cache loaded (1 to 2 MB).
 - The emoji panel is gone, with its Win+. and Win+; shortcuts: a third of the program was its table. Updates remove those shortcuts from an existing `rc.xml`, unless you gave them another use. Emojis still show in titles and notifications.

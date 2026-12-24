@@ -9,14 +9,14 @@ static Note *note_new(const char *app, const char *icon, const char *summary, co
 }
 void notify_urgent(const char *icon, const char *summary, const char *body) { /* bateria: sale aunque este "No molestar" */
   Note *n = note_new("Power", icon, summary, body, -1);
-  popup_show(n, 0, -1, 1);
+  popup_show(n, 0, -1);
   history_add(n);
 }
-void notify_local(const char *icon, const char *summary, const char *body) {
-  Note *n = note_new(!strcmp(icon, "bluetooth") ? "Bluetooth" : "Files", icon, summary, body, -1);
-  bool quiet = dnd_active() || app_muted(n->app);
+void notify_local(const char *app, const char *icon, const char *summary, const char *body) {
+  Note *n = note_new(app, icon, summary, body, -1);
+  bool quiet = notif_dnd() || app_muted(n->app);
   if (quiet) n->id = next_id++;
-  else popup_show(n, 0, -1, 1);
+  else popup_show(n, 0, -1);
   history_add(n);
   if (quiet) note_free(n);
 }
@@ -26,5 +26,5 @@ void notify_osd(const char *icon, const char *summary, int value) {
   Note *n = note_new("osd", icon, summary, NULL, value);
   n->osd = true;
   n->sync = strdup("osd");
-  popup_show(n, 0, -1, 1);
+  popup_show(n, 0, -1);
 }

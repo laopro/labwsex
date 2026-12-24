@@ -1,8 +1,8 @@
 /* bar/meters.c: barritas de RAM, CPU, red, temperatura y GHz: lectura de /proc y /sys */
 #include "bar/bar.h"
 
-int meter_v[NM]; /* 0..100 */
-char meter_tip[NM][64], meter_val[NM][16]; /* meter_val: el numero que se ve (temperatura, GHz) */ /* el valor exacto, para el globo al pasar el raton */
+int meter_v[NM];
+char meter_tip[NM][64], meter_val[NM][16];
 static sd_event_source *meter_t;
 
 static unsigned long long cpu_busy, cpu_all, net_bytes;
@@ -74,7 +74,7 @@ static void meters_dirty(void) { /* solo el pedazo de la barra donde estan los m
     bool any = false;
     for (int i = 0; b && i < b->n; i++) {
       Hit *t = &b->hit[i];
-      if (t->kind == K_SYS || t->kind == K_TEMP || t->kind == K_FREQ) { surf_dirty_rect(&o->bar, t->x, 0, t->w, BAR_H); any = true; }
+      if (is_meter(t->kind)) { surf_dirty_rect(&o->bar, t->x, 0, t->w, BAR_H); any = true; }
     }
     if (!any) surf_dirty(&o->bar);
   }
@@ -168,7 +168,7 @@ static int meter_fire(sd_event_source *s, uint64_t t, void *u) {
   Win *w;
   wl_list_for_each(w, &wins, link) if (w->full && w->active && !w->min) hidden = true;
   if (!hidden) meter_sample();
-  meter_t = timer_after(hidden ? 10000 : on_battery ? 5000 : 2000, meter_fire, NULL);
+  meter_t = timer_after(hidden ? 10000 : on_battery() ? 5000 : 2000, meter_fire, NULL);
   sd_event_source_set_time_accuracy(meter_t, 500000); /* puede llegar 0.5 s tarde: se junta con otros despertares */
   return 0;
 }

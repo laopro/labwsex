@@ -78,7 +78,7 @@ static int note_height(Ctx *c, Note *n) {
   if (action_count(n)) h += BTN_H + 4;
   return h;
 }
-static void action_rect(Note *n, int k, int nact, int *x, int *w) {
+static void action_rect(int k, int nact, int *x, int *w) {
   int aw = (W_NOTE - 2 * PAD - (nact - 1) * 4) / nact;
   *x = PAD + k * (aw + 4);
   *w = aw;
@@ -116,7 +116,7 @@ static void paint_note(Ctx *c, Note *n, int y, int w, int idx) {
   for (int i = 0; i < n->nactions && nact; i++) {
     if (!strcmp(n->actions[2 * i], "default")) continue;
     int ax, aw, ay = y + n->h - PAD - BTN_H;
-    action_rect(n, k, nact, &ax, &aw);
+    action_rect(k, nact, &ax, &aw);
     bool hot = over && hover_act == i;
     fill(c, ax, ay, aw, BTN_H, hot ? 0xff4a4a4a : C_BTN);
     int tw2 = text_width(c, F_NORMAL, n->actions[2 * i + 1]);
@@ -205,7 +205,7 @@ static void popup_hit(int x, int y, int *ni, int *ai) {
       for (int i = 0; i < n->nactions && nact; i++) {
         if (!strcmp(n->actions[2 * i], "default")) continue;
         int ax, aw;
-        action_rect(n, j++, nact, &ax, &aw);
+        action_rect(j++, nact, &ax, &aw);
         int ay = n->y + n->h - PAD - BTN_H;
         if (x >= ax && x < ax + aw && y >= ay && y < ay + BTN_H) *ai = i;
       }
@@ -228,7 +228,7 @@ static void stack_press(Surf *f, int x, int y, uint32_t button, uint32_t serial)
   popup_hit(x, y, &ni, &ai);
   Note *n = note_visible(ni);
   if (!n) return;
-  if (button == 0x110 && ai != ACT_X) {
+  if (button == BTN_LEFT && ai != ACT_X) {
     if (ai >= 0) note_invoke(n, n->actions[2 * ai]);
     else
       for (int i = 0; i < n->nactions; i++)
@@ -236,7 +236,7 @@ static void stack_press(Surf *f, int x, int y, uint32_t button, uint32_t serial)
   }
   note_close(n, 2);
 }
-uint32_t popup_show(Note *n, uint32_t replaces, int timeout, int urgency) {
+uint32_t popup_show(Note *n, uint32_t replaces, int timeout) {
   /* reemplazar: mismo id o misma etiqueta "sincrona" (osd) */
   Note *old = NULL;
   for (Note *o = notes; o && !old; o = o->next)
@@ -252,7 +252,6 @@ uint32_t popup_show(Note *n, uint32_t replaces, int timeout, int urgency) {
   if (timeout < 0) timeout = n->osd ? 1500 : S.notif_timeout * 1000;
   if (timeout > 0) n->timer = timer_after(timeout, note_expired, n);
   popups_relayout();
-  (void)urgency;
   return n->id;
 }
 /* labwc no avisa cuando desaparece la pantalla de un aviso: rehacerlos en una que exista */

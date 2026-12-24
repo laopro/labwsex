@@ -2,7 +2,7 @@
 /* Miniaturas de un grupo de la barra al pasar el raton (como Windows 10): cada ventana con su nombre y una X.
  * La imagen se pide al compositor una vez al abrir (sin procesos ni archivos), se achica y se suelta la grande.
  * Al cerrar, las miniaturas chicas se guardan unos segundos por si vuelve el raton; despues se libera todo. */
-#include "shell.h"
+#include "bar/bar.h"
 #include "ext-capture-source.h"
 #include "ext-copy-capture.h"
 
@@ -186,7 +186,7 @@ static void leave(Surf *f) {
 static void press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   bool onx;
   P.press = at(x, y, &onx);
-  P.pressx = onx || button == 0x112; /* BTN_MIDDLE tambien cierra, como Windows */
+  P.pressx = onx || button == BTN_MIDDLE; /* el boton central tambien cierra, como Windows */
 }
 static void drop_item(int i) {
   it_free(&P.it[i]);
@@ -202,7 +202,7 @@ static void drop_item(int i) {
 static void release(Surf *f, int x, int y, uint32_t button) {
   bool onx;
   int i = at(x, y, &onx);
-  bool cl = onx || button == 0x112;
+  bool cl = onx || button == BTN_MIDDLE;
   if (i < 0 || i != P.press || cl != P.pressx) { P.press = -1; return; }
   P.press = -1;
   void *key = P.it[i].key;

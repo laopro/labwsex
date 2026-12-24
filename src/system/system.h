@@ -17,8 +17,6 @@ struct wl_buffer *one_shot(int w, int h, bool half, uint32_t **px);
 int name_reply(sd_bus_message *m, void *u, sd_bus_error *e);
 
 /* system/inhibit.c */
-extern int sleep_fd;
-extern sd_event_source *sleep_timeout;
 bool media_playing(void);
 void screensaver_init(void);
 

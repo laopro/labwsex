@@ -1,8 +1,6 @@
 /* system/inhibit.c: no bloquear mientras algo se reproduce (ScreenSaver, portal, MPRIS) */
 #include "system/system.h"
 
-int sleep_fd = -1;
-sd_event_source *sleep_timeout;
 /* ¿Hay algo reproduciendose? Apps que piden no bloquear (org.freedesktop.ScreenSaver) o un reproductor
  * MPRIS en "Playing" (Firefox, Chrome, mpv, Spotify...). Solo se pregunta al cumplirse el tiempo. */
 typedef struct Hold { struct Hold *next; uint32_t cookie; char *owner; } Hold;
@@ -58,7 +56,7 @@ static const sd_bus_vtable SS_VT[] = {
     SD_BUS_VTABLE_END};
 /* "Mostrar en la carpeta" de navegadores y descargas (FileManager1): sin esto DBus arranca Dolphin.
  * Solo vive lo que vive la barra, asi que KDE no cambia. Se abre con el gestor de archivos predeterminado. */
-static int portal_inhibit_m(sd_bus_message *m, void *u, sd_bus_error *e) {
+static int m_show_folder(sd_bus_message *m, void *u, sd_bus_error *e) {
   bool items = !strcmp(sd_bus_message_get_member(m), "ShowItems"); /* archivos: se abre su carpeta */
   char **uris = NULL;
   if (sd_bus_message_read_strv(m, &uris) >= 0 && uris)
@@ -78,9 +76,9 @@ static int portal_inhibit_m(sd_bus_message *m, void *u, sd_bus_error *e) {
 }
 static const sd_bus_vtable FM_VT[] = {
     SD_BUS_VTABLE_START(0),
-    SD_BUS_METHOD("ShowFolders", "ass", "", portal_inhibit_m, SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("ShowItems", "ass", "", portal_inhibit_m, SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("ShowItemProperties", "ass", "", portal_inhibit_m, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("ShowFolders", "ass", "", m_show_folder, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("ShowItems", "ass", "", m_show_folder, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("ShowItemProperties", "ass", "", m_show_folder, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_VTABLE_END};
 void screensaver_init(void) {
   if (!G.user) return;

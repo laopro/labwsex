@@ -1,8 +1,6 @@
-/* bar/brightness.c: teclas de brillo de pantalla y teclado */
+/* bar/brightness.c: subir o bajar el brillo un paso (teclas y rueda sobre la bateria) */
 #include "bar/bar.h"
 
-char *led_paths[8];
-int nleds;
 int brightness_step(int dir) {
   char dev[64];
   long max, cur = backlight_get(dev, sizeof dev, &max);

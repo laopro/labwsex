@@ -24,7 +24,7 @@ diagnose() {
     if [ -x "$CFG/labwc/bin/$name" ]; then state=installed; else state=missing; fi
     printf '%s: %s\n' "$name" "$state"
   done
-  for cmd in labwc foot swaylock gio wlr-randr nmcli bluetoothctl pactl cliphist grim wtype lpstat; do
+  for cmd in labwc foot gio wlr-randr nmcli bluetoothctl pactl cliphist grim wtype lpstat; do
     if command -v "$cmd" >/dev/null; then state=available; else state=missing; fi
     printf '%s: %s\n' "$cmd" "$state"
   done

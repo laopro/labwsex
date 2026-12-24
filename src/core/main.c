@@ -66,7 +66,7 @@ int main(int argc, char **argv) {
     if (!getenv("LABWC_SAFE_MODE"))
       tray_init();
     else
-      notify_local("dialog-warning", "Recovery mode", "Tray, thumbnails and desktop icons paused. Win + Ctrl + Shift + R to retry.");
+      notify_local("System", "dialog-warning", "Recovery mode", "Tray, thumbnails and desktop icons paused. Win + Ctrl + Shift + R to retry.");
   }
   if (G.sys) mount_init();
   idle_init();

@@ -11,12 +11,12 @@ int main(int argc, char **argv) {
   if (argc == 3 && !strcmp(mode, "--find")) return find_local(argv[2]);
   if (argc >= 4 && !strcmp(mode, "--restore-trash")) return restore_files(argc, argv);
   if (argc > 2 && !strcmp(mode, "keys")) return keys_apply(argv[2]); /* lo llama apply */
-  if (argc > 4 && !strcmp(mode, "dim")) return dim_image(argv[2], argv[3], atoi(argv[4]));
   if (argc == 4 && !strcmp(mode, "--title-icons")) { g_setenv("GIO_USE_VFS", "local", TRUE); return title_icons(argv[2], argv[3]); }
   if (argc == 2 && !strcmp(mode, "--startup")) {
     if (cfg_open(NULL)) start_session_apps();
     return 0;
   }
+  if (argc == 2 && *mode != '-' && page_send(mode)) return 0; /* ya hay una ventana: cambia de pagina */
   g_set_prgname("labwc-settings");
   gtk_init(&argc, &argv);
   if (argc == 2 && !strcmp(mode, "--welcome")) { welcome(); return 0; }

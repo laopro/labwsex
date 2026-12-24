@@ -2,7 +2,7 @@
 #include "shell.h"
 
 /* K_SYS: RAM, CPU y red juntas */
-enum { K_NONE, K_START, K_TASK, K_PIN, K_METER, K_TRAY, K_DRIVES, K_NET, K_BT, K_VOL, K_LAYOUT, K_BAT, K_CLOCK, K_POWER, K_NOTIF, K_DESK, K_TRAYBOX,
+enum { K_NONE, K_START, K_TASK, K_PIN, K_TRAY, K_DRIVES, K_NET, K_BT, K_VOL, K_LAYOUT, K_BAT, K_CLOCK, K_POWER, K_NOTIF, K_DESK, K_TRAYBOX,
     K_SYS, K_TEMP, K_FREQ, K_NKIND };
 typedef struct { int x, w, kind, idx; } Hit;
 typedef struct { Hit hit[96]; int n, hk, hi; } BarData;
@@ -33,56 +33,32 @@ struct DndSpringState { Win *w; sd_event_source *t; };
 typedef struct { char *id, *icon, *name; } TPin;
 /* orden en la barra: cada anclada en su lugar (sus ventanas ahi, o el boton solo si esta cerrada) y luego las demas */
 typedef struct { Win *w; int pin, idx; } Slot; /* idx: su numero en la lista de ventanas */
-/* ---------- menu emergente ---------- */
-/* Una lista de renglones; los que tienen "submenu" abren a un lado los que les siguen con mas sangria. */
-typedef struct {
-  Surf surf;
-  MItem *items; /* copias de los renglones visibles (las etiquetas son de M.all) */
-  int *map;     /* renglon visible -> indice en M.all */
-  int n, hover, pressed;
-} MList;
-struct MenuState {
-  MList top, sub;
-  MItem *all;
-  int nall, owner; /* owner: renglon de arriba cuyo submenu esta abierto (-1 ninguno) */
-  MenuFn fn;
-  void *data;
-  void (*free_data)(void *);
-  bool open, sub_open;
-};
-enum { X_SETTINGS = 1, X_SYSTEM, X_POWER, X_DISPLAY, X_NET, X_TERM, X_ADMIN, X_TASKS, X_FILES, X_SEARCH, X_LOCK, X_SLEEP, X_HIB,
-       X_LOGOUT, X_REBOOT, X_OFF, X_DESK, X_TASKBAR,
-       X_BATPCT, X_NETRESET, X_MIXER, X_SOUND, X_MUTE, X_BTSET, X_KBD, X_CLK24, X_CLKDATE, X_DND, X_CLEAR, X_NETSET, X_DATE, X_HIDEM0 };
 #define MI(l, id) (MItem){strdup(l), id, true}
 #define MSEP (MItem){strdup(""), 0, false, true}
 /* ---------- recordar Wi-Fi, Bluetooth e idioma del teclado entre sesiones (~/.config/labwc/state) ---------- */
 #define NMS "org.freedesktop.NetworkManager"
-/* ---------- barritas de RAM, CPU y red: se leen cada 2 s de /proc solo si alguna esta encendida ---------- */
-enum { NM = 5 };
-/* globo con el valor exacto (como los de Windows): sale tras medio segundo sobre la barrita, sin tomar el raton */
-struct TooltipState { Surf s; int i, x; Output *out; sd_event_source *t; char bat[64]; };
-enum { TIP_BAT = 100 }; /* el globo de la bateria (los demas son los medidores) */
+enum { M_RAM, M_CPU, M_NET, M_TEMP, M_FREQ, NM }; /* los medidores: su lugar en S.meter y meter_v */
 /* orden de Wi-Fi, Bluetooth, volumen, idioma y bateria (de izquierda a derecha): se arrastran para acomodarlos */
 #define NSTAT 8
 
+/* estado de los iconos de la derecha: lo pone cada modulo y lo leen el dibujo, los globos y los menus.
+ * icon: el de panel del tema y, si no existe, el simbolico */
+extern struct BatState { bool have, plugged; int pct; char icon[2][48]; } bat;
+extern struct NetState { enum { NET_OFF, NET_WIRED, NET_WIFI } kind; int pct; char icon[2][48]; } net; /* pct: senal, -1 si no se sabe */
+extern struct VolState { int pct; bool muted; char icon[2][48]; } vol; /* pct -1: sin sonido */
+
 /* bar/windows.c */
 extern struct wl_list wins;
-extern bool on_battery; /* lo pone bar_refresh_battery */
-extern bool desk_restore;
-extern uint64_t desk_restore_ms, marks_dead_ms, none_ms, from_desk_ms;
-extern Win *from_desk;
-extern Win *last_min, *last_lost; /* la ultima ventana que se minimizo estando activa: Win+Flecha arriba la trae de vuelta */
+bool win_alive(const Win *w);
 void win_activate(Win *w);
 void launch_desktop(const char *app_id);
 void task_menu(Surf *bar, Win *w, int x, int width);
-void restore_hidden(Win *front);
 extern const struct zwlr_foreign_toplevel_manager_v1_listener FTM_EV;
 
 /* bar/input.c */
 extern struct TaskDragState task_drag;
 extern struct StatusDragState status_drag; /* last: con el que se acaba de cambiar (evita que tiemble) */
 extern struct PinDragState pin_drag;
-extern int nwins;
 extern struct RefocusState refocus;
 extern struct DndSpringState dnd_spring;
 extern Win *dnd_spring_last; /* la ultima que se abrio: volver a otra (incluida la de origen) si funciona */
@@ -108,7 +84,12 @@ void pin_launch(int p);
 void pin_menu(Surf *bar, int p, int x, int width);
 
 /* bar/menu.c */
-extern struct MenuState menu_st;
+void menu_forget(void *data);
+
+/* bar/preview.c */
+void preview_open(Surf *bar, int ax, int aw, const PvItem *items, int n, void (*pick)(void *), void (*close)(void *), void (*inout)(bool));
+void preview_close(void);
+bool preview_is_open(void);
 
 /* bar/groups.c */
 extern struct GroupHoverState group_hover; /* miniaturas de un grupo al pasar el raton */
@@ -119,39 +100,57 @@ void group_hover_open(void);
 void group_hover_cancel(void);
 void group_hover_over(Surf *bar, Win *lead, int x, int wd);
 
-/* bar/start_menu.c */
-void start_context_action(int id, void *u);
+/* bar/context_menus.c */
 void start_context_menu(Surf *bar, int x, int w);
-void bar_context_menu(Surf *bar, int x);
-
-/* bar/status.c */
-extern char bt_icon[2][2][48];
+void power_menu(Surf *bar, int x, int w);
 void status_menu(Surf *bar, int kind, int idx, int x, int w);
 
+/* bar/status.c */
+bool bar_stat_shown(int kind);
+int bar_hidden_n(void);
+int bar_hidden_kind(int j);
+pixman_image_t *bar_stat_img(int kind, int px);
+void bar_stat_set(int kind, bool show);
+void bar_stat_open(int kind, Surf *bar, int ax, int aw, uint32_t button);
+void drag_icon(Surf *from, pixman_image_t *img); /* icono que sigue al raton al arrastrar (NULL: quitarlo) */
+
+/* bar/tray.c */
+const char *tray_tip(int idx);
+pixman_image_t *tray_img(int idx, bool bar, int px);
+void tray_drag_slot(int idx);                    /* hueco del que se esta arrastrando en la barra (-1: ninguno) */
+int tray_count(void);
+int tray_width(void);
+void tray_paint(Ctx *c, int x, int h);
+void tray_press(Surf *bar, int x, int idx, uint32_t button);
+void tray_scroll(int idx, int dir);
+int tray_hidden(void);                           /* cuantos van en la cajita (la flechita ^) */
+void tray_box(Surf *bar, int x, int w);          /* abre o cierra la cajita */
+bool tray_box_drop(void);                        /* se solto sobre la barra un icono arrastrado desde la cajita */
+void tray_hide(int idx);                         /* el icono idx de la barra pasa a la cajita */
+
 /* bar/battery.c */
-extern char bat_text[32], bat_icon[2][48], bat_pct_text[8];
-extern bool bat_low, have_bat;
+int battery_minutes(bool charging);
+void bar_refresh_battery(void);
 
 /* bar/network.c */
-extern char net_text[32], net_icon[2][48];
+void bar_refresh_net(void);
+void net_tip(char *out, size_t n);
 
 /* bar/volume.c */
-extern char vol_text[32], vol_icon[2][48];
 void volume_step(int dir);
+void volume_mute(void);
 
 /* bar/brightness.c */
-extern char *led_paths[8];
-extern int nleds;
 int brightness_step(int dir);
 
 /* bar/layouts.c */
 extern char layout_text[8];
-extern char *layouts[4];
 extern int nlayouts;
-void refresh_layout(void);
-void layouts_load(void);
 extern bool layout_told; /* Win+Espacio avisa por el fifo ("labwc-msg layout"): no hace falta mirar cada segundo */
-void layout_menu(Surf *bar, int x, int w);
+void layouts_init(void);
+void layouts_load(void);
+void refresh_layout(void);
+void layout_menu(Surf *bar);
 
 /* bar/bar.c */
 extern char clock_text[64];
@@ -170,24 +169,24 @@ int wifi_changed(sd_bus_message *m, void *u, sd_bus_error *e);
 int session_restore(sd_event_source *src, uint64_t t, void *u);
 
 /* bar/meters.c */
-extern int meter_v[NM]; /* 0..100 */
-extern char meter_tip[NM][64], meter_val[NM][16]; /* meter_val: el numero que se ve (temperatura, GHz) */ /* el valor exacto, para el globo al pasar el raton */
+extern int meter_v[NM];                              /* 0..100 */
+extern char meter_tip[NM][64], meter_val[NM][16];    /* el valor exacto (globo) y el numero que se ve (temperatura, GHz) */
 
 /* bar/paint.c */
 void anim_on(void);
 void bar_paint(Surf *f, Ctx *c);
 
 /* bar/tooltip.c */
-extern struct TooltipState tooltip;
 void tooltip_hide(void);
 void tooltip_update(void);
-void tooltip_hover(Surf *bar, int i, int cx);
+void tooltip_hover(Surf *bar, int kind, int idx, int x);
+void tooltip_output_gone(Output *o);
 
 /* bar/order.c */
 extern int status_order[NSTAT]; /* como Windows 10; los medidores a la izquierda */
 bool is_meter(int k);
 bool is_stat(int k);
-bool status_drag_gap(int kind);
+bool status_drag_gap(int kind); /* se esta arrastrando */
 void status_order_load(void);
 void status_order_save(void);
 void status_order_move(int kind, int to);

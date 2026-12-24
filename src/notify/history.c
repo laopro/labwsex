@@ -101,11 +101,11 @@ void history_add(Note *n) {
   history = h;
   history_trim();
 }
-bool dnd_active(void) {
-  char *p = path_join(G.rt, "labwc-dnd");
-  bool r = !access(p, F_OK);
-  free(p);
-  return r;
+void notify_clear(void) {
+  while (history) { Hist *h = history; history = h->next; hist_free(h); }
+  unread = 0;
+  history_write();
+  bar_dirty_all();
 }
 /* ---------- recuperar el historial si el programa se reinicio ---------- */
 static char *jstr(const char **pp) {
@@ -154,7 +154,7 @@ void history_load(void) {
     if (!h->id) { hist_free(h); continue; }
     char **f[] = {&h->app, &h->summary, &h->body, &h->icon, &h->entry};
     for (int i = 0; i < 5; i++) if (!*f[i]) *f[i] = strdup("");
-    if (h->id >= next_id) next_id = h->id + 1; /* los numeros siguen: "Clear all" los usa */
+    if (h->id >= next_id) next_id = h->id + 1; /* los numeros siguen */
     *tail = h;
     tail = &h->next;
   }

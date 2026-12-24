@@ -2,14 +2,17 @@
 #include "bar/bar.h"
 
 struct wl_list wins;
-bool on_battery; /* lo pone bar_refresh_battery */
 /* Mostrar escritorio (Win+D) recuerda que oculto (Win.hidden). Alt+Tab desde el escritorio: al elegir una ventana vuelven
  * tambien las demas detras, como Windows. marks_dead: alguien activo una ventana a mano (las marcas ya no valen) */
-bool desk_restore; uint64_t desk_restore_ms, marks_dead_ms, none_ms, from_desk_ms; Win *from_desk;
-Win *last_min, *last_lost; /* la ultima ventana que se minimizo estando activa: Win+Flecha arriba la trae de vuelta */
+static bool desk_restore;
+static uint64_t desk_restore_ms, marks_dead_ms, none_ms, from_desk_ms;
+static Win *from_desk, *last_min, *last_lost; /* last_min: la ultima ventana que se minimizo estando activa: Win+Flecha arriba la trae de vuelta */
 static uint64_t min_ms;
 
 /* ---------- acciones sobre ventanas ---------- */
+bool win_alive(const Win *w) { Win *o; wl_list_for_each(o, &wins, link) if (o == w) return true; return false; }
+static char last_id[64];
+const char *last_app(void) { return last_id; }
 void win_activate(Win *w) {
   if (w->min) zwlr_foreign_toplevel_handle_v1_unset_minimized(w->h);
   zwlr_foreign_toplevel_handle_v1_activate(w->h, G.seat);
@@ -27,22 +30,19 @@ static Win *ontop_pending;
 static int ontop_tries;
 static int ontop_fire(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_unref(s);
-  Win *w, *hit = NULL;
-  wl_list_for_each(w, &wins, link) if (w == ontop_pending) hit = w;
-  if (!hit) { ontop_pending = NULL; return 0; }
-  if (!hit->active) { /* esperar a que labwc la active (hasta ~1.5 s) */
+  Win *w = ontop_pending;
+  if (!win_alive(w)) { ontop_pending = NULL; return 0; }
+  if (!w->active) { /* esperar a que labwc la active (hasta ~1.5 s) */
     if (++ontop_tries < 15) timer_after(100, ontop_fire, NULL); else ontop_pending = NULL;
     return 0;
   }
-  if (labwc_do(DO_ONTOP)) hit->ontop = !hit->ontop;
+  if (labwc_do(DO_ONTOP)) w->ontop = !w->ontop;
   ontop_pending = NULL;
   return 0;
 }
 static void task_action(int id, void *data) {
-  Win *w = data, *x;
-  bool alive = false;
-  wl_list_for_each(x, &wins, link) alive |= x == w;
-  if (!alive) return;
+  Win *w = data;
+  if (!win_alive(w)) return;
   switch (id) {
   case A_NEW: launch_desktop(w->app_id); break;
   case A_RESTORE:
@@ -66,29 +66,27 @@ static void task_action(int id, void *data) {
   case A_PIN: if (w->desk) taskbar_pin(w->desk, !taskbar_pinned(w->desk)); break;
   }
 }
-void task_menu(Surf *bar, Win *w, int x, int width) {
+void task_menu(Surf *bar, Win *w, int x, int width) { /* solo lo que tiene sentido para como esta la ventana, sin opciones apagadas */
   MItem *it = calloc(12, sizeof *it);
   int n = 0;
-  char *name = desktop_lookup(w->app_id, "Name");
-  it[n++] = (MItem){strdup(name ? name : w->title && *w->title ? w->title : "Window"), 0, false, false, false, false, true};
-  free(name);
   char *path = desktop_lookup(w->app_id, "path");
-  if (path) { it[n++] = (MItem){strdup("New window"), A_NEW, true}; free(path); }
-  if (w->desk) it[n++] = (MItem){strdup(taskbar_pinned(w->desk) ? "Unpin from taskbar" : "Pin to taskbar"), A_PIN, true};
-  it[n++] = (MItem){strdup(""), 0, false, true};
-  /* solo lo que tiene sentido para el estado actual, sin opciones apagadas */
-  if (w->min || w->max) it[n++] = (MItem){strdup("Restore"), A_RESTORE, true};
-  if (!w->min) it[n++] = (MItem){strdup("Minimize"), A_MIN, true};
-  if (!w->max || w->min) it[n++] = (MItem){strdup("Maximize"), A_MAX, true};
-  it[n++] = (MItem){strdup(w->full ? "Exit full screen" : "Full screen"), A_FULL, true};
-  it[n++] = (MItem){strdup("Always on top"), A_TOP, true, false, true, w->ontop};
-  it[n++] = (MItem){strdup(""), 0, false, true};
-  it[n++] = (MItem){strdup("Close window"), A_CLOSE, true};
+  it[n++] = (MItem){strdup(w->name ? w->name : w->title && *w->title ? w->title : "Window"), .header = true};
+  if (path) it[n++] = MI("New window", A_NEW);
+  if (w->desk) it[n++] = MI(taskbar_pinned(w->desk) ? "Unpin from taskbar" : "Pin to taskbar", A_PIN);
+  it[n++] = MSEP;
+  if (w->min || w->max) it[n++] = MI("Restore", A_RESTORE);
+  if (!w->min) it[n++] = MI("Minimize", A_MIN);
+  if (!w->max || w->min) it[n++] = MI("Maximize", A_MAX);
+  it[n++] = MI(w->full ? "Exit full screen" : "Full screen", A_FULL);
+  it[n++] = (MItem){strdup("Always on top"), A_TOP, true, .toggle = true, .checked = w->ontop};
+  it[n++] = MSEP;
+  it[n++] = MI("Close window", A_CLOSE);
+  free(path);
   menu_show(bar, x, width, it, n, task_action, w, NULL);
 }
 static void marks_clear(void) { Win *w; wl_list_for_each(w, &wins, link) w->hidden = 0; marks_dead_ms = 0; desk_restore = false; }
 /* devolver las que oculto Win+D, la mas vieja primero (cada una sale al frente al restaurarse), y front al final arriba */
-void restore_hidden(Win *front) {
+static void restore_hidden(Win *front) {
   for (;;) {
     Win *w, *p = NULL;
     wl_list_for_each(w, &wins, link) if (w->hidden && w != front && (!p || w->act_ms < p->act_ms)) p = w;
@@ -175,17 +173,7 @@ static void win_on_state(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, str
   /* ya tocaste otra ventana (el enfoque automatico justo al minimizar no cuenta) */
   else if (last_min && last_min != w && w->active && !was_active && now_ms() - min_ms > 500) last_min = NULL;
   else if (last_min == w && !w->min) last_min = NULL;
-  if (w->active && w->app_id) { /* Win+V lo usa para pegar con el atajo correcto */
-    static char *last;
-    if (!last || strcmp(last, w->app_id)) {
-      free(last);
-      last = strdup(w->app_id);
-      char *p = path_join(G.rt, "labwc-active");
-      FILE *f = fopen(p, "we");
-      if (f) { fputs(last, f); fclose(f); }
-      free(p);
-    }
-  }
+  if (w->active && w->app_id) snprintf(last_id, sizeof last_id, "%s", w->app_id);
   refocus_set(w);
 }
 /* Solo cambio el titulo (terminales y navegadores lo cambian a cada rato): redibujar como mucho cada 2 s */
@@ -227,14 +215,13 @@ static void win_on_closed(void *d, struct zwlr_foreign_toplevel_handle_v1 *h) {
   if (last_lost == d) last_lost = NULL;
   if (from_desk == d) from_desk = NULL;
   Win *w = d;
-  if (menu_st.open && menu_st.data == w) menu_close();
+  menu_forget(w);
   if (task_drag.w == w) task_drag.w = NULL;
   if (refocus.w == w) refocus_stop();
   if (ontop_pending == w) ontop_pending = NULL;
   if (dnd_spring.w == w) dnd_spring_stop();
   if (dnd_spring_last == w) dnd_spring_last = NULL;
   wl_list_remove(&w->link);
-  nwins--;
   zwlr_foreign_toplevel_handle_v1_destroy(w->h);
   bool th = is_thunar(w);
   free(w->title); free(w->app_id); free(w->icon); free(w->desk); free(w->name); free(w);
@@ -249,7 +236,6 @@ static void win_on_new(void *d, struct zwlr_foreign_toplevel_manager_v1 *m, stru
   w->h = h;
   w->chg = true;
   wl_list_insert(wins.prev, &w->link);
-  nwins++;
   zwlr_foreign_toplevel_handle_v1_add_listener(h, &WIN_EV, w);
 }
 static void win_on_finished(void *d, struct zwlr_foreign_toplevel_manager_v1 *m) {}

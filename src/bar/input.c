@@ -7,7 +7,6 @@ struct TaskDragState task_drag;
 struct StatusDragState status_drag = {K_NONE}; /* last: con el que se acaba de cambiar (evita que tiemble) */
 static struct { int idx, hx, x0, y0; uint32_t button; bool moved; } tray_drag = {-1}; /* icono de la bandeja apretado (se usa al soltar) */
 struct PinDragState pin_drag = {-1};
-int nwins;
 struct RefocusState refocus;
 struct DndSpringState dnd_spring;
 Win *dnd_spring_last; /* la ultima que se abrio: volver a otra (incluida la de origen) si funciona */
@@ -34,10 +33,7 @@ void dnd_spring_stop(void) {
 static int refocus_fire(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_unref(s);
   refocus.t = NULL;
-  Win *w;
-  bool ok = false;
-  wl_list_for_each(w, &wins, link) if (w == refocus.w) ok = true;
-  if (!ok || --refocus.left <= 0) { refocus.w = NULL; return 0; }
+  if (!win_alive(refocus.w) || --refocus.left <= 0) { refocus.w = NULL; return 0; }
   win_activate(refocus.w);
   refocus.t = timer_after(350, refocus_fire, NULL);
   return 0;
@@ -45,14 +41,13 @@ static int refocus_fire(sd_event_source *s, uint64_t t, void *u) {
 static int dnd_spring_fire(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_unref(s);
   dnd_spring.t = NULL;
-  Win *w;
-  wl_list_for_each(w, &wins, link) if (w == dnd_spring.w) {
+  Win *w = dnd_spring.w;
+  if (win_alive(w)) {
     win_activate(w);
     dnd_spring_last = w; dnd_spring_last_ms = now_ms();
     refocus_stop();
     refocus.w = w; refocus.left = 60; refocus.seen = false;
     refocus.t = timer_after(350, refocus_fire, NULL);
-    break;
   }
   dnd_spring.w = NULL;
   return 0;
@@ -123,7 +118,7 @@ void bar_motion(Surf *f, int x, int y) {
   Hit *h = hit_at(b, x);
   int k = h ? h->kind : K_NONE, i = h ? h->idx : 0;
   group_hover_over(f, k == K_TASK ? win_at(i) : NULL, h ? h->x : 0, h ? h->w : 0); /* miniaturas, como Windows 10 */
-  if (k != b->hk || i != b->hi) { b->hk = k; b->hi = i; surf_dirty(f); tooltip_hover(f, is_meter(k) ? i : k == K_BAT ? TIP_BAT : -1, h ? h->x + h->w / 2 : 0); }
+  if (k != b->hk || i != b->hi) { b->hk = k; b->hi = i; surf_dirty(f); tooltip_hover(f, k, i, h ? h->x + h->w / 2 : 0); }
 }
 void bar_leave(Surf *f) {
   BarData *b = f->data;
@@ -141,9 +136,9 @@ void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   BarData *b = f->data;
   Hit *h = hit_at(b, x);
   tooltip_hide();
-  if (menu_st.open) { menu_close(); return; } /* como Windows: un clic en la barra cierra el menu abierto */
+  if (menu_is_open()) { menu_close(); return; } /* como Windows: un clic en la barra cierra el menu abierto */
   if (tray_box_open() && (!h || h->kind != K_TRAYBOX)) { tray_box_close(); return; } /* y la cajita */
-  if (!h) { if (button == BTN_RIGHT) bar_context_menu(f, x); return; }
+  if (!h) { if (button == BTN_RIGHT) status_menu(f, K_NONE, 0, x, 1); return; }
   bool left = button == BTN_LEFT;
   switch (h->kind) {
   case K_START: if (left) launcher_toggle(L_APPS, true); else if (button == BTN_RIGHT) start_context_menu(f, h->x, h->w); break;
@@ -181,16 +176,16 @@ void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
       status_drag.moved = false;
       status_drag.last = K_NONE;
     }
-    else if (button == BTN_RIGHT) status_menu(f, is_meter(h->kind) ? K_METER : h->kind, h->idx, h->x, h->w);
+    else if (button == BTN_RIGHT) status_menu(f, h->kind, h->idx, h->x, h->w);
     break;
-  case K_POWER: if (left) launcher_toggle(L_POWER, false); break;
+  case K_POWER: if (left) power_menu(f, h->x, h->w); break;
   case K_NOTIF: if (left) pane_toggle(PANE_NOTIF, f); else if (button == BTN_RIGHT) status_menu(f, K_NOTIF, 0, h->x, h->w); break;
   case K_CLOCK: if (left) pane_toggle(PANE_CAL, f); else if (button == BTN_RIGHT) status_menu(f, K_CLOCK, 0, h->x, h->w); break;
   case K_DESK: if (left) show_desktop(); break;
   }
 }
 void bar_release(Surf *f, int x, int y, uint32_t button) {
-  if (button == BTN_LEFT && tray_box_drop()) return;
+  if (button == BTN_LEFT && tray_box_drop()) return; /* icono de la cajita soltado en la barra: se queda en la barra */
   if (status_drag.kind != K_NONE) {
     int k = status_drag.kind;
     status_drag.kind = K_NONE;
@@ -199,11 +194,11 @@ void bar_release(Surf *f, int x, int y, uint32_t button) {
     /* soltado arriba: a la cajita ^ */
     if (status_drag.moved && k != K_LAYOUT && !is_meter(k) && (S.bar_top ? y > BAR_H : y < 0)) { bar_stat_set(k, false); return; }
     if (status_drag.moved) { status_order_save(); return; }
-    if (k == K_LAYOUT) layout_menu(f, status_drag.hx, status_drag.hw);
+    if (k == K_LAYOUT) layout_menu(f);
     else if (is_meter(k)) spawn_sh(TERM_SH "btop");
     else pane_toggle(bar_button_pane(k), f);
     return;
-  } /* icono de la cajita soltado en la barra: se queda en la barra */
+  }
   if (tray_drag.idx >= 0) {
     int i = tray_drag.idx;
     bool moved = tray_drag.moved;
