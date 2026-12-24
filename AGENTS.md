@@ -19,7 +19,7 @@ el codigo sea corto y claro. Todo el escritorio es **un solo proceso en C sin GT
 | `src/shell.h` | tipos comunes (`Surf`, `Output`, `Ctx`), colores `C_*`, y **todas** las funciones publicas ordenadas por archivo |
 | `src/CARPETA/CARPETA.h` | tipos y funciones que solo usa esa carpeta, tambien por archivo |
 | `src/core/settings.def` | todos los ajustes de la barra |
-| `config/labwc/` | `rc.xml` (atajos y ventanas), `menu.xml`, `autostart` y `apply` (sh: pasa settings.ini a labwc y GTK; un tema por archivo en `apply.d/`) |
+| `config/labwc/` | `rc.xml` (atajos y ventanas), `menu.xml`, `autostart` y `apply` (sh: pasa settings.ini a labwc; un tema por archivo en `apply.d/`) |
 | `system/deploy.py` | instalar, actualizar, deshacer y quitar. `install.sh` instala paquetes y lo llama |
 | `tests/` | sesiones sin pantalla; `structure.py` comprueba esta guia |
 
@@ -34,8 +34,8 @@ Un `.c` nuevo se compila solo con crearlo en su carpeta. Las cabeceras comunes d
 
 **Ajuste nuevo.** 1) Una linea en `core/settings.def` crea `S.campo` y lo lee; el ultimo dato (`FX_*`) dice que rehacer al cambiar.
 2) La fila en `settings/pg_*.c` con `ui_switch`, `ui_spin` o `ui_combo`, misma seccion, clave y valor de fabrica. El ultimo argumento en
-TRUE corre `apply`: solo si cambia algo de labwc o GTK, y entonces se lee con `val` en el archivo de su tema de `config/labwc/apply.d/`:
-`input.sh` teclado y raton, `windows.sh` Alt+Tab y barra de titulo, `bar.sh` espacio de la barra, `gtk.sh` y las plantillas `.css` apps GTK, `old.sh` arreglos a `rc.xml` viejos.
+TRUE corre `apply`: solo si cambia algo de labwc, y entonces se lee con `val` en el archivo de su tema de `config/labwc/apply.d/`:
+`input.sh` teclado y raton, `windows.sh` Alt+Tab y barra de titulo, `bar.sh` espacio de la barra, `old.sh` arreglos a `rc.xml` viejos.
 
 **Orden o atajo.** Una linea en `COMMANDS` (`core/commands.c`); el atajo en `config/labwc/rc.xml` con `labwc-msg ORDEN`. Para quien ya tiene
 su `rc.xml`, `merge_rc` en `system/deploy.py` agrega lo nuevo y quita lo retirado.
@@ -68,7 +68,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - Lineas de 160 letras como mucho. Colores solo con `C_*`. Texto de la interfaz en ingles; comentarios en espanol sin acentos, y solo para el porque.
 - Todo lo que venga de fuera (D-Bus, archivos, portapapeles) puede ser enorme o estar mal: acotarlo.
 - Borrar archivos del usuario es siempre ir a la Papelera. Nunca pisar uno que ya existe.
-- No se escriben los archivos de GTK de otros escritorios ni ajustes de KDE.
+- El aspecto de las apps es del usuario: labwsex no escribe nada de GTK (archivos, temas, gsettings) ni de KDE.
 - Los cambios que note la gente van en `CHANGELOG.md`.
 
 ## Trampas ya conocidas
@@ -85,7 +85,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - Thunar solo carga complementos de `/usr/lib/thunarx-3`: `labwsex-thunar.so` se instala con root, y Thunar debe reiniciarse.
 - Los `sd_bus_*` que esperan respuesta tienen un limite de 2 s (macros de `shell.h`). Dentro de un evento, mejor los `_async`.
 - `Surf` va primero en las estructuras que lo contienen (`Item`, `Shot`): los eventos llegan con el puntero al `Surf`.
-- El instalador corre `apply --stage` en una carpeta temporal: lo que `apply` escriba fuera de `~/.config/labwc` va en `--files` y `--session`,
+- El instalador corre `apply --stage` en una carpeta temporal: lo que `apply` escriba fuera de `~/.config/labwc` va en `--title-icons`,
   o en las demas compus no se aplica. Se prueba en `tests/install.py`.
 - `rc.xml`, `menu.xml` y `environment` son de cada persona: se actualizan por partes, nunca se reemplazan.
 

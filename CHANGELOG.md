@@ -5,6 +5,7 @@
 This is the first numbered development build. Existing installations may show a date and commit instead.
 
 ### Desktop
+- GTK apps look the way you or your other desktop set them: labwsex no longer has a GTK theme of its own, and updating removes the one it had. The accent color is for the desktop and Settings.
 - After sleep the screen comes back with the right time already on the lock screen, not the time it went to sleep, and typing works at once. The computer also waits to be locked before every sleep.
 - Settings rows line up with their controls. Alt+Tab options moved to Personalization, and compact icons to Taskbar. Win+P is listed as "Project to another screen".
 - App names, and the actions in their right-click menu, follow the system language in the standard order (`LC_ALL`, `LC_MESSAGES`, `LANG`).
@@ -12,13 +13,12 @@ This is the first numbered development build. Existing installations may show a 
 - Choose the default terminal in Settings > Default apps. Every "open a terminal" action uses it.
 - Ctrl+Z and Ctrl+Y share one history between the desktop and Thunar: moves, copies, renames and deletions are undone in order from either one. Thunar needs a small extension that the installer adds.
 - Maximized windows no longer end up behind the taskbar when it restarts.
-- GTK apps keep the accent color under the pointer and in unfocused windows, where some controls turned blue.
 - Window screenshots also work when the pointer has not moved since the screen froze. They include the title bar again. Title bar icons are smaller.
 - Panels no longer block the other windows: the wheel works behind them, and changing window closes them and moves the keyboard to the window you see. Menus close too. Alt+F4 closes an open panel, menu or Start before any window.
 - Files dragged from Thunar and other apps land on the desktop cell where they were dropped. They are moved within a disk and copied from another one, like in Windows. "Open Terminal Here" in Thunar works without the rest of XFCE.
 - Every menu, panel, tooltip and notification shares one set of colors, taken from the Windows 10 dark context menu. Links are easier to read.
 - The battery panel shows a large percentage, the clipboard opens next to the tray, and the taskbar menu has "Show the desktop".
-- Settings draws its own icons, which makes it start with less CPU. GTK menus highlight in gray and GTK 4 menus have a single border.
+- Settings draws its own icons, which makes it start with less CPU.
 - Choose applications to launch when signing in to labwc. Graphical polkit prompts are optional.
 - Open printer management and local CUPS from Settings. Open a sign-in page on networks that NetworkManager identifies as captive or limited.
 - Mute the default microphone or speakers. Change desktop and Settings text sizes independently. Display scales include 250% and 300%.

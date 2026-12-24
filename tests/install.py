@@ -30,11 +30,9 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     original.write_text("old\n")
     run()
     assert (root/"VERSION").read_bytes() == (work/"RELEASE").read_bytes()
-    # The GTK theme is written on install, not only when Settings saves; without a session it waits for the next login.
     theme = home/".local/share/themes/labwsex"
-    assert "define-color" in (theme/"gtk-3.0/gtk.css").read_text() and (theme/"accent.css").stat().st_size
-    assert "labwsex" in (home/".config/gtk-4.0/gtk.css").read_text()
-    assert (home/".local/share/labwc-ligero/session-pending").is_file()
+    gtk = home/".config/gtk-4.0/gtk.css"
+    assert not theme.exists() and not gtk.exists() and not (home/".config/gtk-3.0").exists()  # GTK belongs to the user
     icons = home/".local/share/icons/Win"  # small window icons: also written on install
     assert "labwsex title bar" in (icons/"index.theme").read_text() and list((icons/"apps").glob("*.png"))
     # Legacy source files with no manifest must update, while unknown personal files stay safe.
@@ -49,8 +47,16 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     shipped = subprocess.run(["git", "show", "7c2621b:config/labwc/panel"], capture_output=True).stdout
     (root/"panel").write_bytes(shipped)
     (root/"osd").write_text("my own script\n")
+    # the GTK theme it used to have, next to the user's own style
+    (theme/"gtk-3.0").mkdir(parents=True)
+    (theme/"gtk-3.0/gtk.css").write_text("old\n")
+    (theme/"accent.css").write_text("old\n")
+    gtk.parent.mkdir()
+    gtk.write_text(f'@import "colors.css";\n\n@import url("file://{theme}/accent.css"); /* labwsex */\n')
     run("install.sh", "--update")
+    assert not theme.exists() and gtk.read_text() == '@import "colors.css";\n'
     assert (icons/"index.theme").is_file()
+    assert "active.border.color: #0078d4\n" in look.read_text() # the accent color, in Alt+Tab
     assert "item.icon.size: 30" in look.read_text() and "menu.border.width: 7" in look.read_text()
     assert not shipped or not (root/"panel").exists()
     assert (root/"osd").read_text() == "my own script\n"
@@ -90,9 +96,10 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     assert (root/"bin/labwc-shell").is_file()
     (root/"lock").write_text("private")
     (work/"config/labwc/files").write_text("new\n")
+    (work/"config/labwc/shot.sh").unlink()  # no longer shipped
     (work/"config/labwc/lock").write_text("changed")
     run("install.sh", "--update")
-    assert original.read_text() == "new\n"
+    assert original.read_text() == "new\n" and not (root/"shot.sh").exists()
     assert (root/"lock").read_text() == "private"
     assert (root/"lock.labwc-new").read_text() == "changed"
     (work/"src/Makefile").write_text("all:\n\tfalse\n")
@@ -103,7 +110,7 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     assert not (root/"lock.labwc-new").exists()
     run("uninstall.sh")
     assert not (root/"bin/labwc-shell").exists()
-    assert not icons.exists() and not theme.exists() and not (home/".config/gtk-4.0/gtk.css").exists()
+    assert not icons.exists() and gtk.is_file()
     assert original.read_text() == "old\n"
     assert (root/"lock").read_text() == "private"
     assert 'custom.desktop' in mime.read_text()

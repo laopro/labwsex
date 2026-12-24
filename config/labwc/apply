@@ -1,5 +1,5 @@
 #!/bin/sh
-# Pasa settings.ini a labwc (teclado, touchpad, cursor, ventanas) y GTK. Lo llama labwc-settings. Cada tema esta en apply.d/.
+# Pasa settings.ini a labwc (teclado, touchpad, cursor, ventanas). Lo llama labwc-settings. Cada tema esta en apply.d/.
 # La barra (labwc-shell) lee settings.ini por su cuenta en cuanto cambia.
 d=${0%/*} ini=${0%/*}/settings.ini env=${0%/*}/environment
 get() { awk -v s="[$1]" -v k="$2" '$0==s{f=1;next} /^\[/{f=0} f{i=index($0,"="); if(i && substr($0,1,i-1)==k){print substr($0,i+1); exit}}' "$ini" 2>/dev/null; }
@@ -14,15 +14,13 @@ case $accent in [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-
 icons=$(val appearance icon_theme Papirus-Dark)
 cursor=$(val appearance cursor_theme "$(cur XCURSOR_THEME)")
 csize=$(val appearance cursor_size "$(cur XCURSOR_SIZE)"); csize=${csize:-24}
-for f in input windows old bar gtk; do . "$d/apply.d/$f.sh"; done
+for f in input windows old bar; do . "$d/apply.d/$f.sh"; done
 
 # modos parciales, para el instalador y autostart
 stage=
 case $1 in
   --stage) stage=1 ;;   # el instalador, en una carpeta temporal: solo la configuracion de labwc
-  --files) gtk_theme; title_icons; exit 0 ;;   # el instalador, ya instalado: lo que va fuera de ella
-  --session) gtk_theme; gtk_session reload; title_icons && reload; exit 0 ;;   # lo mismo, con la sesion abierta
-  --title-icons) title_icons && reload; exit 0 ;;   # al entrar: apps nuevas
+  --title-icons) title_icons && reload; exit 0 ;;   # el instalador, ya instalado, y al entrar: apps nuevas
 esac
 
 env_input
@@ -34,9 +32,6 @@ rc_bar
 theme_keys
 title_buttons
 [ -n "$stage" ] && exit 0
-gtk_theme
-gtk_session
-gtk_look
 title_icons
 reload
 [ -n "$space" ] && { sleep 0.3; "$d/bin/labwc-msg" bar-space; }   # labwc ya leyo el margen: la barra deja de apartarlo ella

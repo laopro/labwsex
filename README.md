@@ -87,7 +87,7 @@ installation manifest. Without a manifest, removal stops before touching your de
 | Clipboard | Win+V history like Windows 10: cards with text or images, "..." menu to pin or delete, Clear all, automatic paste |
 | Screenshots | Win+Shift+S (area, window or full screen, like Windows 10) and Print Screen, to the clipboard and Pictures/Screenshots |
 | Power | Screen off after 5 min on battery (10 plugged in), suspend after 15 (30), battery saver at 20 %, lock after 10 min, low/critical battery warnings |
-| Look | Windows 10 dark style with your accent color; GTK and Qt apps get Windows-like title bar buttons and follow the accent color |
+| Look | Windows 10 dark style with your accent color, and Windows-like title bars. Your GTK and Qt themes are left alone |
 | Other | Volume/brightness OSD, Win+P for a projector or second screen, screen recording (OBS) |
 
 ## Everyday tasks

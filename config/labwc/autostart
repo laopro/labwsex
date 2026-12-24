@@ -10,9 +10,7 @@ fi
 if grep -qs '^\[startup\]$' "$HOME/.config/labwc/settings.ini"; then
   "$HOME/.config/labwc/bin/labwc-settings" --startup >/dev/null 2>&1 &
 fi
-# el tema GTK y los iconos de las ventanas, si se instalo sin una sesion abierta (por ssh o desde una consola)
-pend=${XDG_DATA_HOME:-$HOME/.local/share}/labwc-ligero/session-pending
-[ -f "$pend" ] && { sh "$HOME/.config/labwc/apply" --session >/dev/null 2>&1; rm -f "$pend"; }
+# iconos de la barra de titulo de las apps nuevas
 "$HOME/.config/labwc/apply" --title-icons >/dev/null 2>&1 &
 # si el portal quedo vivo de una sesion anterior, no ofrece captura de pantalla (OBS, compartir): reiniciarlo
 (dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME; systemctl --user try-restart xdg-desktop-portal.service) >/dev/null 2>&1 &

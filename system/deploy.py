@@ -113,7 +113,8 @@ def uninstall():
             changes[name] = [installed, original]
     changes[str(MANIFEST)] = [snapshot(MANIFEST), None]
     transaction(changes)
-    remove_session_files()
+    remove_window_icons()
+    remove_gtk_theme()
     print("Desktop files removed. Kept personal files, recovery data, packages and system settings.")
 
 
@@ -171,8 +172,6 @@ def prepare(stage, updating, pixman, tty):
             target = dest / rel
             if base == "extras/icons":
                 files[target] = src
-                continue
-            if base == "config" and rel.parts[0].startswith("gtk-"):
                 continue
             out = tmp / rel
             out.parent.mkdir(parents=True, exist_ok=True)
@@ -307,31 +306,32 @@ def merge_rc(current, template):
     return current
 
 
-def session_files():
-    """What apply writes outside the labwc folder (GTK theme, window icons), and setting it in the open session.
-    Without a labwsex session (ssh, console, another desktop) autostart sets it at the next login."""
-    pending = STATE / "session-pending"
-    live = (os.getenv("XDG_CURRENT_DESKTOP", "").startswith("labwc") and os.getenv("WAYLAND_DISPLAY")
-            and os.getenv("DBUS_SESSION_BUS_ADDRESS"))
+def window_icons():
+    """The small title bar icons, written by apply outside the labwc folder. Without them labwc uses the normal ones."""
     try:
-        done = subprocess.run(["sh", ROOT / "apply", "--session" if live else "--files"], check=False, timeout=60).returncode == 0
+        subprocess.run(["sh", ROOT / "apply", "--title-icons"], check=False, timeout=60)
     except (OSError, subprocess.TimeoutExpired):
-        done = False
-    if live and done:
-        pending.unlink(missing_ok=True)
-    else:
-        pending.touch()
+        print("Could not make the title bar icons. They are made at the next login.")
 
 
-def remove_session_files():
-    css = CFG / "gtk-4.0/gtk.css"
-    if css.is_file() and not css.is_symlink():
-        text = css.read_text()
-        kept = "".join(line for line in text.splitlines(True) if "/themes/labwsex/accent.css" not in line)
-        if not kept.strip():
-            css.unlink()
-        elif kept != text:
-            css.write_text(kept)
+def remove_window_icons():
+    icons = DATA / "icons/Win"  # only if labwsex made them
+    if (icons / "index.theme").is_file() and "\nName=labwsex title bar" in (icons / "index.theme").read_text():
+        shutil.rmtree(icons)
+
+
+def remove_gtk_theme():
+    """Until December 2026 labwsex gave GTK apps its own theme. Take out only that, and go back to the user's theme."""
+    def drop(path, ours):
+        if path.is_file() and not path.is_symlink():
+            text = path.read_text()
+            kept = "".join(line for line in text.splitlines(True) if not ours(line))
+            if not kept.strip():
+                path.unlink()
+            elif kept != text:
+                path.write_text(kept.rstrip("\n") + "\n")
+    drop(CFG / "gtk-4.0/gtk.css", lambda line: "/themes/labwsex/accent.css" in line)
+    drop(ROOT / "environment", lambda line: line.strip() in ("GTK_THEME=labwsex", "GTK_THEME=Adwaita:dark"))
     theme = DATA / "themes/labwsex"
     for name in ("accent.css", "gtk-3.0/gtk.css", "gtk-4.0/gtk.css", "index.theme"):
         (theme / name).unlink(missing_ok=True)
@@ -339,14 +339,12 @@ def remove_session_files():
         if folder.is_dir() and not any(folder.iterdir()):
             folder.rmdir()
     (STATE / "session-pending").unlink(missing_ok=True)
-    icons = DATA / "icons/Win"  # window icons, only if labwsex made them
-    if (icons / "index.theme").is_file() and "\nName=labwsex title bar" in (icons / "index.theme").read_text():
-        shutil.rmtree(icons)
     if os.getenv("DBUS_SESSION_BUS_ADDRESS") and shutil.which("gsettings"):
         key = ["org.gnome.desktop.interface", "gtk-theme"]
-        now = subprocess.run(["gsettings", "get", *key], capture_output=True, text=True, check=False).stdout
-        if "labwsex" in now:
-            subprocess.run(["gsettings", "reset", *key], check=False)
+        if "'labwsex'" in subprocess.run(["gsettings", "get", *key], capture_output=True, text=True, check=False).stdout:
+            own = CFG / "gtk-3.0/settings.ini"  # what KDE or another desktop has there
+            name = re.search(r"^gtk-theme-name *= *(\S.*)$", own.read_text() if own.is_file() else "", re.M)
+            subprocess.run(["gsettings", "set", *key, name[1].strip()] if name else ["gsettings", "reset", *key], check=False)
 
 
 def install(stage, updating, pixman, tty):
@@ -443,6 +441,12 @@ def install(stage, updating, pixman, tty):
         if snap and (snap[0] == last or snap == managed.get(str(path), [None, None])[1]):
             changes[str(path)] = [snap, None]
             managed.pop(str(path), None)
+    for name, (original, installed) in list(managed.items()):  # files labwsex no longer ships
+        path = Path(name)
+        if (original is None and ROOT in path.parents and path not in files and not name.endswith(".labwc-new")
+                and path.is_file() and not path.is_symlink() and snapshot(path) == installed):
+            changes[name] = [installed, None]
+            del managed[name]
     for path in (ROOT / "src").rglob("*"):  # sources that moved or no longer exist
         if path not in files and path.is_file() and not path.is_symlink():
             changes[str(path)] = [snapshot(path), None]
@@ -459,7 +463,8 @@ def install(stage, updating, pixman, tty):
         if os.getenv("XDG_RUNTIME_DIR") and (str(ROOT / "bin/labwc-shell") in changes or str(ROOT / "rc.xml") in changes or any(outdated_shells())):
             subprocess.run([ROOT / "bin/labwc-msg", "reload-shell"], check=False)
             restart_old_shell()
-    session_files()
+    window_icons()
+    remove_gtk_theme()
     print(f"Installed {len(changes)} file changes. Recovery data: {STATE}")
 
 
