@@ -3,19 +3,31 @@
 
 static int dir_acc;
 static bool axis_wheel = true;
-/* touchpad: al soltar el dedo rapido, la lista sigue un rato y se frena (como en el celular) */
-static double kv; /* px por ms */
-static uint32_t kt;
-static sd_event_source *kin;
-static void kin_stop(void) { if (kin) { sd_event_source_disable_unref(kin); kin = NULL; } }
-static int kin_tick(sd_event_source *s, uint64_t t, void *u) {
-  sd_event_source_unref(s);
-  kin = NULL;
-  if (!G.focus || !G.focus->scroll_px || fabs(kv) < 0.05) return 0;
-  G.focus->scroll_px(G.focus, G.px, G.py, kv * 16);
-  kv *= 0.95;
-  kin = timer_after(16, kin_tick, NULL);
-  return 0;
+/* Desplazamiento fino. "rest" guarda lo que no llega a un pixel: con el dedo lento cada aviso trae menos que eso.
+ * Touchpad: al soltar el dedo en movimiento la lista sigue y se frena (como en el celular), un paso por cada cuadro de la pantalla */
+static struct { double rest, v; uint32_t t; struct wl_callback *frame; } fine; /* v: px por ms; t: ultimo aviso o cuadro */
+static void scroll_by(double px) {
+  fine.rest += px;
+  int n = (int)fine.rest;
+  fine.rest -= n;
+  if (n) G.focus->scroll_px(G.focus, G.px, G.py, n);
+}
+static void glide_stop(void) { if (fine.frame) { wl_callback_destroy(fine.frame); fine.frame = NULL; } }
+static void glide_wait(void);
+static void glide(void *d, struct wl_callback *cb, uint32_t t) {
+  glide_stop();
+  if (!G.focus || !G.focus->scroll_px) return;
+  uint32_t dt = fine.t ? MIN(t - fine.t, 50) : 16;
+  fine.t = t;
+  scroll_by(fine.v * dt);
+  fine.v *= exp(-0.0032 * dt);
+  if (fabs(fine.v) > 0.03) glide_wait(); else fine.t = 0;
+}
+static const struct wl_callback_listener GLIDE = {glide};
+static void glide_wait(void) {
+  fine.frame = wl_surface_frame(G.focus->s);
+  wl_callback_add_listener(fine.frame, &GLIDE, NULL);
+  wl_surface_commit(G.focus->s);
 }
 static uint32_t enter_serial;
 /* cambiar la forma del puntero mientras esta encima (bordes para cambiar el tamano del Inicio) */
@@ -40,7 +52,7 @@ static void p_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_su
   if (G.focus && G.focus->motion) G.focus->motion(G.focus, G.px, G.py);
 }
 static void p_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s) {
-  kin_stop();
+  glide_stop();
   Surf *f = s ? wl_surface_get_user_data(s) : NULL;
   if (f && f->leave) f->leave(f);
   if (G.focus == f) G.focus = NULL;
@@ -50,7 +62,7 @@ static void p_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl
   if (G.focus && G.focus->motion) G.focus->motion(G.focus, G.px, G.py);
 }
 static void p_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t button, uint32_t state) {
-  kin_stop();
+  glide_stop();
   if (G.synth > 0) { /* el clic con el que el escritorio recupera el teclado */
     G.synth--;
     if (now_ms() - G.synth_ms < 500) return;
@@ -64,9 +76,9 @@ static void p_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axis, wl_
   if (axis != WL_POINTER_AXIS_VERTICAL_SCROLL) return;
   if (G.focus && G.focus->scroll_px) { /* rueda: un paso son 15; touchpad: lo que se mueve el dedo */
     double px = wl_fixed_to_double(v) * (axis_wheel ? 4 : 1.5);
-    kin_stop();
-    if (!axis_wheel) { uint32_t dt = t - kt; kv = kt && dt > 0 && dt < 100 ? 0.6 * kv + 0.4 * px / dt : 0; kt = t; }
-    G.focus->scroll_px(G.focus, G.px, G.py, px);
+    if (fine.frame) { glide_stop(); fine.t = 0; }
+    if (!axis_wheel) { fine.v = fine.t ? 0.6 * fine.v + 0.4 * px / MAX(1, t - fine.t) : 0; fine.t = t; }
+    scroll_by(px);
     return;
   }
   dir_acc += wl_fixed_to_int(v);
@@ -80,11 +92,10 @@ static void p_frame(void *d, struct wl_pointer *p) {}
 static void p_source(void *d, struct wl_pointer *p, uint32_t s) { axis_wheel = s == WL_POINTER_AXIS_SOURCE_WHEEL; }
 static void p_stop(void *d, struct wl_pointer *p, uint32_t t, uint32_t a) {
   dir_acc = 0;
-  kt = 0;
-  if (a == WL_POINTER_AXIS_VERTICAL_SCROLL && !axis_wheel && G.focus && G.focus->scroll_px && fabs(kv) > 0.3) {
-    kin_stop();
-    kin = timer_after(16, kin_tick, NULL);
-  }
+  if (a != WL_POINTER_AXIS_VERTICAL_SCROLL || axis_wheel) return;
+  bool moving = fine.t && t - fine.t < 50; /* si el dedo se detuvo antes de soltar, ahi se queda */
+  fine.t = 0;
+  if (moving && fabs(fine.v) > 0.3 && G.focus && G.focus->scroll_px) { glide_stop(); glide_wait(); }
 }
 static void p_discrete(void *d, struct wl_pointer *p, uint32_t a, int32_t v) {}
 static const struct wl_pointer_listener P_EV = {p_enter, p_leave, p_motion, p_button, p_axis, p_frame, p_source, p_stop, p_discrete};

@@ -117,17 +117,17 @@ void start_release(Surf *f, int x, int y, uint32_t button) {
   }
   pins_save_start();
 }
-void start_scroll(Surf *f, int x, int y, double px) {
+void start_scroll(Surf *f, int x, int y, int px) {
   if (pop_open() || L.grid) return;
   if (x >= S.menu_width) { /* mosaicos: de renglon en renglon */
     int rows = 0, fit = (f->h - 2 * PAD + TGAP) / (TILE + TGAP);
     for (int i = 0; i < L.npins; i++) rows = MAX(rows, L.pins[i].r + 1);
     L.acc += px;
-    int d = (int)(L.acc / 60);
+    int d = L.acc / 60;
     L.acc -= d * 60;
     L.ttop = CLAMP(L.ttop + d, 0, MAX(0, rows - fit));
     if (d) surf_dirty(f);
-  } else scroll_to(L.top * SROW + L.off + (int)lround(px));
+  } else scroll_to(L.top * SROW + L.off + px);
   start_motion(f, x, y);
 }
 static void move(int d) { /* a la app siguiente, saltando las letras */

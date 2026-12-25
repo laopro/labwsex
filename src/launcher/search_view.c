@@ -153,9 +153,9 @@ static void move(int d) {
   search.hot = H_NONE;
   surf_dirty(&L.surf);
 }
-static void scroll_px(Surf *f, int x, int y, double px) {
+static void scroll_px(Surf *f, int x, int y, int px) {
   L.acc += px;
-  int d = (int)(L.acc / 60);
+  int d = L.acc / 60;
   L.acc -= d * 60;
   if (d) move(d);
 }

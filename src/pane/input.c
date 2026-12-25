@@ -142,14 +142,14 @@ void pane_scroll(Surf *f, int x, int y, int dir) {
   int s = CLAMP(P.scroll + dir * 44, 0, max);
   if (s != P.scroll) { P.scroll = s; surf_dirty(f); }
 }
-void pane_scroll_px(Surf *f, int x, int y, double px) { /* fino, salvo sliders y calendario (por pasos) */
-  static double acc;
+void pane_scroll_px(Surf *f, int x, int y, int px) { /* fino, salvo sliders y calendario (por pasos) */
+  static int acc;
   int i = row_at(y);
   if (i >= 0 && (P.r[i].k == R_CAL || P.r[i].k == R_SLIDER)) {
     acc += px;
-    while (fabs(acc) >= 10) { int d = acc > 0 ? 1 : -1; acc -= d * 10; pane_scroll(f, x, y, d); }
+    while (abs(acc) >= 10) { int d = acc > 0 ? 1 : -1; acc -= d * 10; pane_scroll(f, x, y, d); }
     return;
   }
-  int s = CLAMP(P.scroll + (int)lround(px), 0, MAX(0, content_h() - body_view()));
+  int s = CLAMP(P.scroll + px, 0, MAX(0, content_h() - body_view()));
   if (s != P.scroll) { P.scroll = s; surf_dirty(f); }
 }

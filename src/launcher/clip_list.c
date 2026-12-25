@@ -103,8 +103,8 @@ static void press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   if (button == BTN_RIGHT || on_dots(f, x)) clip_menu(f, r, x, y);
   else if (button == BTN_LEFT) use();
 }
-static void scroll_px(Surf *f, int x, int y, double px) {
-  int at = L.top * ROW + L.off, p = CLAMP(at + (int)lround(px), 0, MAX(0, L.nidx - rows()) * ROW);
+static void scroll_px(Surf *f, int x, int y, int px) {
+  int at = L.top * ROW + L.off, p = CLAMP(at + px, 0, MAX(0, L.nidx - rows()) * ROW);
   if (p == at) return;
   L.top = p / ROW; L.off = p % ROW;
   L.hover = row_at(y);

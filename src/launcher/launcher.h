@@ -17,7 +17,7 @@ struct LauncherState {
   bool open;
   int mode, sel, top;
   int off;                  /* pixeles bajados dentro del renglon de arriba (desplazamiento fino) */
-  double acc;
+  int acc;
   bool kbd;                 /* se movio con el teclado: marcar el elegido */
   Surf surf;
   void (*key)(uint32_t sym, const char *utf8);
@@ -115,7 +115,7 @@ void start_motion(Surf *f, int x, int y);
 void start_leave(Surf *f);
 void start_press(Surf *f, int x, int y, uint32_t button, uint32_t serial);
 void start_release(Surf *f, int x, int y, uint32_t button);
-void start_scroll(Surf *f, int x, int y, double px);
+void start_scroll(Surf *f, int x, int y, int px);
 void start_key(uint32_t sym, const char *utf8);
 
 /* launcher/start_pop.c */

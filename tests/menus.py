@@ -84,6 +84,26 @@ with tempfile.TemporaryDirectory() as tmp:
         send('close')
         time.sleep(.5)
         healthy('taskbar clicks')
+        def fingers(how):                        # two fingers on the touchpad, over the list of Start
+            mouse.stdin.write(f'150 800 {how}\n'); mouse.stdin.flush(); mouse.stdout.readline()
+        def picture():
+            return subprocess.run(['grim','-g','60,600 240x400','-t','ppm','-'],env=env,check=True,capture_output=True).stdout
+        send('menu')
+        fingers('move')
+        time.sleep(.5)
+        before = picture()
+        fingers('slow')
+        wait(lambda: picture() != before, 'Start to follow a slow finger')
+        fingers('rest')
+        time.sleep(.1)
+        before = picture()
+        time.sleep(.3)
+        assert picture() == before, 'the list moved by itself after the finger had stopped'
+        fingers('fling')
+        before = picture()
+        time.sleep(.3)
+        assert picture() != before, 'the list did not glide after letting go in motion'
+        send('close')
         for menu in menus:                       # the monitor goes away while a menu is open (lid, unplugged cable)
             send(menu)
             time.sleep(.15)

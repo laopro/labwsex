@@ -126,7 +126,7 @@ struct Surf {
   void (*motion)(Surf *, int x, int y);
   void (*leave)(Surf *);
   void (*scroll)(Surf *, int x, int y, int dir);
-  void (*scroll_px)(Surf *, int x, int y, double px); /* desplazamiento fino (lista de Inicio); si esta, se usa en vez de scroll */
+  void (*scroll_px)(Surf *, int x, int y, int px); /* desplazamiento fino, en pixeles; si esta, se usa en vez de scroll */
   void (*closed)(Surf *); /* el compositor la cerro (popup_done) */
   void (*on_configure)(Surf *); /* superficies que se dibujan por su cuenta (fondo) */
   void (*on_resize)(Surf *);    /* aviso al saber el tamano; se sigue pintando con paint */

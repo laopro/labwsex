@@ -85,6 +85,18 @@ int main(int argc, char **argv) {
         zwlr_virtual_pointer_v1_axis_discrete(p, 0, 0, wl_fixed_from_int(15), 1);
         zwlr_virtual_pointer_v1_frame(p);
         wl_display_roundtrip(dpy);
+      } else if (!strcmp(what, "slow") || !strcmp(what, "fling") || !strcmp(what, "rest")) { /* two fingers: slowly; let go moving; stop, then let go */
+        double step = !strcmp(what, "slow") ? 0.3 : 8;
+        int t = 1000, n = step < 1 ? 60 : 8;
+        for (int i = 0; i <= n; i++, t += 10) {
+          if (i == n && !strcmp(what, "rest")) { t += 300; usleep(300000); }
+          zwlr_virtual_pointer_v1_axis_source(p, 1);
+          if (i < n) zwlr_virtual_pointer_v1_axis(p, t, 0, wl_fixed_from_double(step));
+          else zwlr_virtual_pointer_v1_axis_stop(p, t, 0);
+          zwlr_virtual_pointer_v1_frame(p);
+          wl_display_roundtrip(dpy);
+          usleep(10000);
+        }
       } else if (strcmp(what, "move")) for (int down = strcmp(what, "up") != 0; down >= !strcmp(what, "down"); down--) {
         zwlr_virtual_pointer_v1_button(p, 0, !strcmp(what, "right") ? 0x111 : 0x110, down);
         zwlr_virtual_pointer_v1_frame(p);

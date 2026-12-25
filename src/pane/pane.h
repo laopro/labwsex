@@ -116,7 +116,7 @@ void pane_release(Surf *f, int x, int y, uint32_t button);
 void pane_motion(Surf *f, int x, int y);
 void pane_leave(Surf *f);
 void pane_scroll(Surf *f, int x, int y, int dir);
-void pane_scroll_px(Surf *f, int x, int y, double px);
+void pane_scroll_px(Surf *f, int x, int y, int px);
 
 /* pane/paint.c */
 int slider_x0(Row *r);
