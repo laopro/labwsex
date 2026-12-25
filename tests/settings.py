@@ -26,11 +26,22 @@ static void flip(GtkWidget *w, gpointer done) {
   if (GTK_IS_SWITCH(w)) { *(int *)done = 1; gtk_switch_set_active(GTK_SWITCH(w), !gtk_switch_get_active(GTK_SWITCH(w))); }
   else if (GTK_IS_CONTAINER(w)) gtk_container_forall(GTK_CONTAINER(w), flip, done);
 }
+static void wheel(GtkWidget *w, gpointer u) {
+  if (GTK_IS_COMBO_BOX(w) || GTK_IS_SCALE(w) || GTK_IS_SPIN_BUTTON(w)) {
+    GdkEvent *e = gdk_event_new(GDK_SCROLL);
+    e->scroll.window = g_object_ref(gtk_widget_get_window(w));
+    e->scroll.direction = GDK_SCROLL_DOWN;
+    gdk_event_set_device(e, gdk_seat_get_pointer(gdk_display_get_default_seat(gdk_display_get_default())));
+    gtk_widget_event(w, e);
+    gdk_event_free(e);
+  }
+  if (GTK_IS_CONTAINER(w)) gtk_container_forall(GTK_CONTAINER(w), wheel, NULL);
+}
 static gboolean when_asked(gpointer u) {
   if (g_access(g_getenv("FLIP"), F_OK)) return TRUE;
   int done = 0;
   GList *tops = gtk_window_list_toplevels();
-  for (GList *l = tops; l; l = l->next) flip(l->data, &done);
+  for (GList *l = tops; l; l = l->next) { wheel(l->data, NULL); flip(l->data, &done); }
   return FALSE;
 }
 __attribute__((constructor)) static void start(void) { g_timeout_add(50, when_asked, NULL); }
@@ -66,19 +77,20 @@ __attribute__((constructor)) static void start(void) { g_timeout_add(50, when_as
                 win.terminate()
                 win.wait(timeout=5)
     def merge():
-        """the first switch of Start menu changes while another program has written the file"""
+        """the wheel over every control, then the first switch of Power, while another program has written the file"""
         cfg = home/'merge/labwc'
         cfg.mkdir(parents=True)
         ini, go = cfg/'settings.ini', home/'go'
         ini.write_text('[bar]\nheight=44\n')
-        win = subprocess.Popen([binary, 'Start menu'], stderr=subprocess.DEVNULL,
+        win = subprocess.Popen([binary, 'Power'], stderr=subprocess.DEVNULL,
                                env=env | dict(XDG_CONFIG_HOME=str(cfg.parent), WAYLAND_DISPLAY='wayland-0', LD_PRELOAD=str(home/'flip.so'), FLIP=str(go)))
         try:
             time.sleep(1.5)
             ini.write_text('[bar]\nheight=50\nshow_volume=false\n')
             go.touch()
-            wait(lambda: 'most_used_first=false' in ini.read_text(), 'the change made in Settings')
-            assert 'height=50' in ini.read_text() and 'show_volume=false' in ini.read_text(), 'Settings brought back old values'
+            wait(lambda: 'dim_before_lock=false' in ini.read_text(), 'the change made in Settings')
+            got = [line for line in ini.read_text().split('\n') if '=' in line]
+            assert got == ['height=50', 'show_volume=false', 'dim_before_lock=false'], f'only the switch had to change: {got}'
         finally:
             win.terminate()
             win.wait(timeout=5)
@@ -90,4 +102,4 @@ __attribute__((constructor)) static void start(void) { g_timeout_add(50, when_as
     finally:
         labwc.terminate()
         labwc.wait(timeout=5)
-print('A damaged settings.ini is repaired, reset or left alone, and saving keeps what others wrote')
+print('A damaged settings.ini is repaired, reset or left alone, saving keeps what others wrote, and the wheel changes nothing')

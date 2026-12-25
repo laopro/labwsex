@@ -164,7 +164,14 @@ static void page_listen(void) {
   GIOChannel *ch = g_io_channel_unix_new(fd);
   g_io_add_watch(ch, G_IO_IN, page_got, NULL);
 }
+/* la rueda siempre mueve la pagina: GTK cambiaba el valor del menu, la barra o el numero que quedara bajo el raton */
+static gboolean wheel_pass(GtkWidget *w, GdkEventScroll *e) { return FALSE; }
+static void wheel_only_scrolls(void) {
+  const GType types[] = {GTK_TYPE_COMBO_BOX, GTK_TYPE_COMBO_BOX_TEXT, GTK_TYPE_APP_CHOOSER_BUTTON, GTK_TYPE_SCALE, GTK_TYPE_SPIN_BUTTON};
+  for (guint i = 0; i < G_N_ELEMENTS(types); i++) GTK_WIDGET_CLASS(g_type_class_ref(types[i]))->scroll_event = wheel_pass;
+}
 void window_open(const char *page) {
+  wheel_only_scrolls();
   page_listen();
   main_win = gtk_window_new(GTK_WINDOW_TOPLEVEL); /* sin icono propio: en Wayland no se usa y GTK lo cargaria en cinco tamanos */
   gtk_window_set_title(GTK_WINDOW(main_win), "Settings");

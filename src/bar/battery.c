@@ -18,39 +18,46 @@ static int crit_fire(sd_event_source *s, uint64_t t, void *u) {
   if (on_battery() && S.bat_crit && bat.pct <= S.bat_crit && crit_word()) power_do(S.bat_action);
   return 0;
 }
-/* ahorro de bateria (Windows 10): al bajar de S.saver % sin cargador, perfil de bajo consumo y brillo 30 % menos;
- * al conectar el cargador se devuelve lo que habia (si no lo cambiaste mientras) */
-static bool saver_on;
-static char saver_prof[24];
-static long saver_bl = -1, saver_set = -1;
-static char saver_dev[64];
-#define PP "org.freedesktop.UPower.PowerProfiles"
-#define PP_PATH "/org/freedesktop/UPower/PowerProfiles"
+/* ahorro de bateria (Windows 10): al bajar de S.saver % sin cargador, perfil de bajo consumo y brillo 30 % menos; al conectar el
+ * cargador vuelve lo de antes, si no lo cambiaste mientras. El perfil se pide prestado (HoldProfile): el elegido no se pierde, ni
+ * apagando la compu. El brillo si lo guarda el sistema ya bajado: el de antes se anota en ~/.config/labwc/saver */
+static int saver = -1; /* -1: recien abierta la barra */
+static uint32_t saver_hold;
+#define PP "org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles", "org.freedesktop.UPower.PowerProfiles"
+static void saver_release(void) {
+  if (saver_hold) sd_bus_call_method_async(G.sys, NULL, PP, "ReleaseProfile", NULL, NULL, "u", saver_hold);
+  saver_hold = 0;
+}
+static int saver_held(sd_bus_message *m, void *u, sd_bus_error *e) {
+  if (!sd_bus_message_is_method_error(m, NULL)) sd_bus_message_read(m, "u", &saver_hold);
+  if (!saver) saver_release(); /* conectaste el cargador antes de la respuesta */
+  return 0;
+}
 static void saver_set_on(bool on) {
-  if (on == saver_on || !G.sys) return;
-  saver_on = on;
-  char *cur = NULL;
-  sd_bus_get_property_string(G.sys, PP, PP_PATH, PP, "ActiveProfile", NULL, &cur);
-  long max = 0, bl;
-  char dev[64] = "";
+  if (on == saver || !G.sys) return;
+  saver = on;
+  char dev[64] = "", old[64], *was = read_in(G.cfg, "saver"), t[128];
+  long max, before, low, now = backlight_get(dev, sizeof dev, &max);
   if (on) {
-    snprintf(saver_prof, sizeof saver_prof, "%s", cur ? cur : "");
-    if (cur && strcmp(cur, "power-saver")) bus_set(PP, PP_PATH, PP, "ActiveProfile", NULL, "s", "power-saver");
-    saver_bl = saver_set = -1;
-    if ((bl = backlight_get(dev, sizeof dev, &max)) > 1 && max > 0) {
-      saver_bl = bl; saver_set = MAX(1, bl * 7 / 10);
-      snprintf(saver_dev, sizeof saver_dev, "%s", dev);
-      backlight_set(dev, saver_set);
+    sd_bus_call_method_async(G.sys, NULL, PP, "HoldProfile", saver_held, NULL, "sss", "power-saver", "Battery saver", "labwsex");
+    if (!was) { /* si ya estaba anotado, sigue bajado desde antes de reiniciar */
+      if (now > 1) {
+        low = MAX(1, now * 7 / 10);
+        snprintf(t, sizeof t, "%s %ld %ld\n", dev, now, low);
+        if (save_cfg("saver", t)) backlight_set(dev, low);
+      }
+      notify_local("Power", "battery-low", "Battery saver is on", "Brightness was lowered and the computer is saving power until you plug it in.");
     }
-    notify_local("Power", "battery-low", "Battery saver is on", "Brightness was lowered and the computer is saving power until you plug it in.");
   } else {
-    if (cur && saver_prof[0] && !strcmp(cur, "power-saver") && strcmp(saver_prof, "power-saver"))
-      bus_set(PP, PP_PATH, PP, "ActiveProfile", NULL, "s", saver_prof);
-    if (saver_bl > 0 && (bl = backlight_get(dev, sizeof dev, &max)) >= 0 && labs(bl - saver_set) <= MAX(1, max / 100) && !strcmp(dev, saver_dev))
-      backlight_set(dev, saver_bl); /* solo si no moviste el brillo */
-    saver_bl = saver_set = -1;
+    saver_release();
+    if (was) {
+      if (sscanf(was, "%63s %ld %ld", old, &before, &low) == 3 && !strcmp(dev, old) && labs(now - low) <= MAX(1, max / 100)) backlight_set(dev, before);
+      char *p = path_join(G.cfg, "saver");
+      unlink(p);
+      free(p);
+    }
   }
-  free(cur);
+  free(was);
 }
 static void battery_warn(void) {
   int pct = bat.pct;
