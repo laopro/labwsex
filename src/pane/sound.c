@@ -241,7 +241,7 @@ void sound_rows(void) {
     row_add(R_SEP, 0, NULL, NULL);
   }
   if (di >= 0) level_row(2, &d[di], "microphone-sensitivity-muted-symbolic", "audio-input-microphone-symbolic");
-  if (P.status[0]) row_add(R_TEXT, 0, P.status, NULL);
+  pane_status();
   row_add(R_LINK, 3, "Volume mixer", NULL);
 }
 /* arrastrar manda muchos valores: solo un pactl a la vez y al final siempre el ultimo */

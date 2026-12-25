@@ -104,5 +104,5 @@ void pg_bluetooth(GtkWidget *b) {
   }
   if (!v->len) ui_text_row(b, "No devices yet.");
   ui_section(b, "Add a device");
-  ui_row(b, "Find devices nearby", "Put the device in pairing mode first. They appear in the Bluetooth panel of the taskbar", action("Search", "add", NULL, NULL));
+  ui_row(b, "Find devices nearby", "Put the device in pairing mode first", action("Search", "add", NULL, NULL));
 }

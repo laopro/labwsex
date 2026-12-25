@@ -61,6 +61,21 @@ void pane_say(const char *s) {
   if (P.open) pane_rebuild();
 }
 
+void pane_status(void) {
+  size_t most = (PW - 2 * PAD) * 2 / MAX(1, S.font_px);
+  for (const char *s = P.status; *s;) {
+    size_t n = strlen(s), cut = n;
+    if (n > most) for (cut = most; cut && s[cut] != ' '; cut--) {}
+    if (!cut) cut = n;
+    char line[sizeof P.status];
+    snprintf(line, sizeof line, "%.*s", (int)cut, s);
+    row_add(R_TEXT, 0, line, NULL);
+    s += cut;
+    s += strspn(s, " ");
+  }
+}
+int btn_w(const char *label) { return MAX(96, (int)strlen(label) * S.font_px * 6 / 10 + 28); } /* el mismo al dibujar y al hacer clic */
+
 /* ---------- utilidades ---------- */
 void pane_run(const char *const argv[]) { spawn(argv, -1); }
 static void pane_done(Surf *f) { pane_close(); }
@@ -79,7 +94,7 @@ static void build_rows(void) {
 static int want_h(void) {
   int h = content_h();
   if (P.kind == PANE_NOTIF) h = MAX(h, 160); /* del tamano de lo que hay, no de toda la pantalla */
-  if (P.kind == PANE_NET || (P.kind == PANE_BT && bt.on == 1)) h = MAX(h, 300); /* la lista llega despues; apagado no hay lista */
+  if (P.kind == PANE_NET || (P.kind == PANE_BT && bt_scanning())) h = MAX(h, 300); /* la lista llega despues */
   if (P.kind == PANE_PROJ && P.bar && P.bar->out && P.bar->out->wall.h > BAR_H)
     return P.bar->out->wall.h - BAR_H;
   int limit = MAXH;

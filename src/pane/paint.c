@@ -51,11 +51,11 @@ static void paint_head(Ctx *c, Row *r, int y, bool hot) {
 }
 /* botones a la derecha: el principal con color */
 static void paint_btns(Ctx *c, Row *r, int y, bool hot) {
-  int h = r->h, bw = MAX(96, text_width(c, F_NORMAL, r->text) + 28), bx = PW - PAD - bw;
+  int h = r->h, bw = btn_w(r->text), bx = PW - PAD - bw;
   fill(c, bx, y + 4, bw, h - 8, hot && P.hpart == 1 ? C_ACCENT_HI : C_ACCENT);
   text_draw(c, F_NORMAL, bx + (bw - text_width(c, F_NORMAL, r->text)) / 2, y + 4, h - 8, bw, C_WHITE, r->text);
   if (r->sub[0]) {
-    int sw = MAX(96, text_width(c, F_NORMAL, r->sub) + 28), sx = bx - 8 - sw;
+    int sw = btn_w(r->sub), sx = bx - 8 - sw;
     fill(c, sx, y + 4, sw, h - 8, hot && P.hpart == 2 ? C_BTN_LINE : C_BTN);
     text_draw(c, F_NORMAL, sx + (sw - text_width(c, F_NORMAL, r->sub)) / 2, y + 4, h - 8, sw, C_FG, r->sub);
   }
@@ -80,7 +80,8 @@ static void paint_sep(Ctx *c, Row *r, int y, bool hot) {
 static void paint_toggle(Ctx *c, Row *r, int y, bool hot) {
   int h = r->h, w = PW - 2 * PAD;
   if (hot) fill_round(c, PAD - 6, y + 2, w + 12, h - 4, 0, C_HOVER);
-  text_draw(c, F_BOLD, PAD, y, h, w - 50, C_FG, r->text);
+  if (r == P.r) text_px(c, 18, false, PAD, y, h, C_FG, r->text); /* titulo del panel (Wi-Fi, Bluetooth) */
+  else text_draw(c, F_NORMAL, PAD, y, h, w - 50, C_FG, r->text);
   draw_switch(c, PW - PAD - 38, y + (h - 20) / 2, r->on);
 }
 static void paint_slider(Ctx *c, Row *r, int y, bool hot) {
@@ -128,14 +129,13 @@ static void paint_item(Ctx *c, Row *r, int y, bool hot) {
   int h = r->h, w = PW - 2 * PAD;
   if (hot && !r->off) fill_round(c, PAD - 6, y + 2, w + 12, h - 4, 0, C_HOVER);
   if (r->on) fill(c, PAD - 6, y + 10, 3, h - 20, C_ACCENT);
-  int ix = r->icon[0] ? 32 : 4, tw = w - ix - (r->trash ? 28 : 0);
+  int ix = r->icon[0] ? 32 : 4, tw = w - ix;
   if (r->icon[0]) draw_icon(c, r->icon, PAD + 2, y + (h - 20) / 2, 20);
-  if (!r->sub[0]) text_draw(c, r->on ? F_BOLD : F_NORMAL, PAD + ix, y, h, tw, r->off ? C_DIM : C_FG, r->text);
+  if (!r->sub[0]) text_draw(c, F_NORMAL, PAD + ix, y, h, tw, r->off ? C_DIM : C_FG, r->text);
   else {
-    text_draw(c, r->on ? F_BOLD : F_NORMAL, PAD + ix, y + 4, 20, tw, C_FG, r->text);
+    text_draw(c, F_NORMAL, PAD + ix, y + 4, 20, tw, C_FG, r->text);
     text_draw(c, F_NORMAL, PAD + ix, y + 22, 18, tw, C_DIM, r->sub);
   }
-  if (r->trash) text_draw(c, F_NORMAL, PW - PAD - 18, y, h, 20, hot ? C_FG : C_DIM, "×");
 }
 static void paint_button(Ctx *c, Row *r, int y, bool hot) {
   int h = r->h, bw = text_width(c, F_NORMAL, r->text) + 32, bx = (PW - bw) / 2;

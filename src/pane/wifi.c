@@ -88,7 +88,7 @@ static void net_rows(void) {
     return;
   }
   row_add(R_TOGGLE, 1, "Wi-Fi", NULL)->on = wifi_on;
-  if (P.status[0]) row_add(R_TEXT, 0, P.status, NULL);
+  pane_status();
   row_add(R_SEP, 0, NULL, NULL);
   if (!wifi_on) { row_add(R_TEXT, 0, "Wi-Fi is turned off", NULL); return; }
   Net *nets = wifi_nets;

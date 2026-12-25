@@ -8,7 +8,7 @@ This is the first numbered development build. Existing installations may show a 
 - New touchpad option, off by default: Mac-style clicks. Press to click and press with two fingers to right click; taps and the right corner are off (Settings > Keyboard & mouse).
 - Screenshots of an area (Win+Shift+S) also work with two clicks, one for each corner, without holding the button.
 - Bluetooth stays as you left it after restarting or hibernating. It is remembered by the system, the same way GNOME and KDE do it.
-- Bluetooth was rewritten. Several devices can connect at once, a device you disconnect stays disconnected, the list updates by itself, and each device shows what it is doing. A failed connection no longer removes the pairing. Keyboards show the code to type. Opening the panel no longer moves the sound to the headphones.
+- Bluetooth was rewritten. Several devices can connect at once, a device you disconnect stays disconnected, the list updates by itself, and each device shows what it is doing. A failed connection no longer removes the pairing. Keyboards show the code to type. Opening the panel no longer moves the sound to the headphones. The panel works like the Wi-Fi one: click a device to see its buttons, and rows no longer move while you are about to click.
 - Pairing requests that you did not start are rejected.
 - Hibernate after sleeping for (Settings > Power) always shows what the system will really do, even if the password was wrong.
 - Joining a Wi-Fi network says when it failed, and other programs can no longer see the password while it connects.

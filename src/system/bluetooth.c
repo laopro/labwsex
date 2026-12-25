@@ -54,7 +54,11 @@ static void job_later(Job *j, int ms, sd_event_time_handler_t fn) {
   sd_event_source_disable_unref(j->t);
   j->t = timer_after(ms, fn, j);
 }
-static void tell(const char *name, const char *text) { if (!bt_pane_say(text)) notify_local("Bluetooth", "bluetooth", name, text); }
+static void tell(const char *name, const char *text) { /* en el panel si esta abierto; si no, como aviso */
+  char line[192];
+  snprintf(line, sizeof line, "%s: %s", name, text);
+  if (!bt_pane_say(line)) notify_local("Bluetooth", "bluetooth", name, text);
+}
 static void fail(Job *j, const char *text) { tell(j->name, text); job_end(j); }
 
 const char *bt_doing(const char *path) {
@@ -136,7 +140,7 @@ static int paired(sd_bus_message *m, void *u, sd_bus_error *e) {
 }
 static int pair_again(sd_event_source *s, uint64_t t, void *u) { job_call(u, "org.bluez.Device1", "Pair", paired); return 0; }
 static int finished(sd_bus_message *m, void *u, sd_bus_error *e) { /* desconectar u olvidar */
-  if (sd_bus_message_is_method_error(m, NULL)) fail(u, "Couldn't do it. Try again");
+  if (sd_bus_message_is_method_error(m, NULL) && !sd_bus_message_is_method_error(m, "org.bluez.Error.NotConnected")) fail(u, "Couldn't do it. Try again");
   else job_end(u);
   return 0;
 }
@@ -249,6 +253,14 @@ static struct Bt read_all(sd_bus_message *m) {
     }
   return now;
 }
+/* los que ya estaban, en su lugar, y los nuevos al final: una fila no se mueve justo cuando le vas a dar clic */
+static void keep_order(const struct Bt *was) {
+  int n = 0;
+  for (int i = 0; i < was->n; i++) {
+    BtDev *d = dev_of(was->dev[i].path), t;
+    if (d) { t = bt.dev[n]; bt.dev[n++] = *d; *d = t; }
+  }
+}
 /* lo que hay que hacer por cada cambio. first: la barra acaba de abrir, lo que ya sonaba se deja como esta */
 static void follow(const struct Bt *was, bool first) {
   for (Job *j = jobs, *next; j; j = next) {
@@ -272,6 +284,7 @@ static int got(sd_bus_message *m, void *u, sd_bus_error *e) {
   asking = sd_bus_slot_unref(asking);
   bt = ok ? read_all(m) : (struct Bt){.on = -1};
   if (bt.on != 1) { while (jobs) job_end(jobs); if (*scan_on) bt_scan(false); }
+  keep_order(&was);
   follow(&was, !known);
   known |= ok;
   if (bt.on != was.on) bar_dirty_all();

@@ -114,6 +114,14 @@ esac
         wait(lambda: 'remove' in of(MOUSE), 'removing the mouse')
         assert not [x for x in log if x.startswith('remove') and x != f'remove {MOUSE}'], 'it removed another device'
 
+        # the buttons of the panel: unfold the first device and disconnect it
+        n = len(log)
+        for cmd in (['close'], ['pane', 'bt']):
+            subprocess.run([bins/'labwc-msg', *cmd], env=env, check=True)
+            time.sleep(.4)
+        subprocess.run(['wtype', '-k', 'Down', '-k', 'Down', '-k', 'Return', '-k', 'Down', '-k', 'Return'], env=env, check=True)
+        wait(lambda: [x for x in log[n:] if x.startswith('disconnect ')], 'the Disconnect button')
+
         # BlueZ restarts
         stop(bluez)
         log.clear()

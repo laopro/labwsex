@@ -8,7 +8,7 @@ enum { R_TITLE, R_TEXT, R_SLIDER, R_CHOICE, R_SEP, R_TOGGLE, R_ITEM, R_BUTTON, R
 typedef struct {
   int k, id, val;
   int x, y, w, h; /* lugar (y sin desplazar; los de abajo, desde el inicio del pie) */
-  bool on, trash, muted, busy, off; /* off: se ve apagada y no responde */
+  bool on, muted, busy, off; /* off: se ve apagada y no responde */
   char text[96], sub[160], icon[64], data[160];
 } Row;
 struct PaneState {
@@ -17,11 +17,11 @@ struct PaneState {
   int hpart;               /* que boton de la fila esta bajo el puntero (R_BTNS) */
   int body_h;
   bool expand, expand_in;  /* lista de salidas / de microfonos desplegada */
-  char sel[96];            /* red Wi-Fi desplegada */
+  char sel[96];            /* red Wi-Fi o aparato Bluetooth desplegado */
   Surf surf, *bar;
   int h;
   Row *r; /* MAXROWS filas, solo mientras el panel esta abierto */
-  char status[96];
+  char status[192];
   /* bateria */
   char bl[64];
   long bl_max;
@@ -55,6 +55,8 @@ int row_y(int i);
 int row_at(int x, int y);
 Row *row_add(int k, int id, const char *t, const char *s);
 void pane_say(const char *s);
+void pane_status(void); /* las filas con lo que dijo pane_say, en varios renglones si no cabe */
+int btn_w(const char *label);
 void pane_run(const char *const argv[]);
 void pane_rebuild(void);
 

@@ -54,9 +54,9 @@ void pane_key(uint32_t sym, const char *utf8) {
 /* que parte de la fila: 1 = boton principal / enlace / icono, 2 = boton secundario */
 static int part_at(Row *r, int x) {
   if (r->k == R_BTNS) {
-    int bw = MAX(96, (int)strlen(r->text) * 7 + 28), bx = PW - PAD - bw; /* aprox. al ancho dibujado */
-    if (x >= bx) return 1;
-    if (r->sub[0] && x >= bx - 8 - MAX(96, (int)strlen(r->sub) * 7 + 28)) return 2;
+    int bx = PW - PAD - btn_w(r->text);
+    if (x >= bx) return x < PW - PAD;
+    if (r->sub[0] && x < bx - 8 && x >= bx - 8 - btn_w(r->sub)) return 2;
     return 0;
   }
   if (r->k == R_TITLE) return r->sub[0] && x > PW - PAD - 90 ? 1 : 0;
@@ -91,7 +91,7 @@ void pane_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
     slider_to(i, x);
     break;
   case R_STEPS: P.drag = i; slider_to(i, x); break;
-  case R_ITEM: pane_act(r, r->trash && x > PW - PAD - 28 ? 1 : 0); break;
+  case R_ITEM: pane_act(r, 0); break;
   case R_ENTRY: {
     int bw = 78, ew = PW - 2 * PAD - bw - 8 - 30;
     if (x > PW - PAD - bw) pane_act(r, 1);
