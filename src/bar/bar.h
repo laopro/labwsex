@@ -35,7 +35,6 @@ typedef struct { char *id, *icon, *name; } TPin;
 typedef struct { Win *w; int pin, idx; } Slot; /* idx: su numero en la lista de ventanas */
 #define MI(l, id) (MItem){strdup(l), id, true}
 #define MSEP (MItem){strdup(""), 0, false, true}
-/* ---------- recordar Wi-Fi, Bluetooth e idioma del teclado entre sesiones (~/.config/labwc/state) ---------- */
 #define NMS "org.freedesktop.NetworkManager"
 enum { M_RAM, M_CPU, M_NET, M_TEMP, M_FREQ, NM }; /* los medidores: su lugar en S.meter y meter_v */
 /* orden de Wi-Fi, Bluetooth, volumen, idioma y bateria (de izquierda a derecha): se arrastran para acomodarlos */
@@ -148,7 +147,7 @@ extern char layout_text[8];
 extern int nlayouts;
 extern bool layout_told; /* Win+Espacio avisa por el fifo ("labwc-msg layout"): no hace falta mirar cada segundo */
 void layouts_init(void);
-void layouts_load(void);
+int layout_restore(sd_event_source *src, uint64_t t, void *u);
 void refresh_layout(void);
 void layout_menu(Surf *bar);
 
@@ -159,13 +158,6 @@ int bar_button_pane(int kind); /* K_NET -> PANE_NET...; 0 = no abre panel */
 /* bar/bluetooth.c */
 extern int bt_on; /* -1: sin adaptador / sin BlueZ */
 void bt_watch(void);
-
-/* bar/session_state.c */
-extern bool session_ready; /* ya se restauro lo de la sesion anterior: desde aqui se guardan los cambios */
-bool session_get(const char *k, char *out, size_t n);
-void session_put(const char *k, const char *v);
-int wifi_changed(sd_bus_message *m, void *u, sd_bus_error *e);
-int session_restore(sd_event_source *src, uint64_t t, void *u);
 
 /* bar/meters.c */
 extern int meter_v[NM];                              /* 0..100 */

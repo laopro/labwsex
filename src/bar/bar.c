@@ -50,10 +50,7 @@ static void watch_netlink(int proto, uint32_t groups, void *tag) {
 void tasks_init(void) {
   wl_list_init(&wins);
   bt_watch();
-  if (G.sys)
-    sd_bus_match_signal(G.sys, NULL, NMS, "/org/freedesktop/NetworkManager", "org.freedesktop.DBus.Properties", "PropertiesChanged", wifi_changed,
-        NULL);
-  timer_after(2000, session_restore, NULL); /* NetworkManager ya respondio */
+  timer_after(2000, layout_restore, NULL); /* con labwc ya listo */
   if (G.ftm) zwlr_foreign_toplevel_manager_v1_add_listener(G.ftm, &FTM_EV, NULL);
   layouts_init();
   watch_netlink(NETLINK_ROUTE, RTMGRP_LINK | RTMGRP_IPV4_IFADDR | RTMGRP_IPV4_ROUTE | RTMGRP_IPV6_ROUTE, NULL);

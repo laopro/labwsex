@@ -1,4 +1,4 @@
-/* bar/layouts.c: idioma del teclado: lista, cual esta activo, cambiarlo y su menu */
+/* bar/layouts.c: idioma del teclado: lista, cual esta activo, cambiarlo, recordarlo entre sesiones y su menu */
 #include "bar/bar.h"
 
 char layout_text[8];
@@ -14,6 +14,13 @@ static void leds_find(void) {
     if (strstr(e->d_name, "::scrolllock") && asprintf(&led_paths[nleds], "/sys/class/leds/%s/brightness", e->d_name) > 0) nleds++;
   if (d) closedir(d);
 }
+/* el ultimo usado: "keyboard=US" en ~/.config/labwc/state. Wi-Fi y Bluetooth los recuerda el sistema */
+static bool restored; /* ya se puso el de la sesion anterior: desde aqui se guardan los cambios */
+static void remember(void) {
+  char line[32];
+  snprintf(line, sizeof line, "keyboard=%s\n", layout_text);
+  save_cfg("state", line);
+}
 void refresh_layout(void) {
   bool second = false;
   for (int i = 0; i < nleds && !second; i++) {
@@ -26,10 +33,10 @@ void refresh_layout(void) {
     snprintf(layout_text, sizeof layout_text, "%s", s);
     bar_dirty_all();
     lock_dirty();
-    if (session_ready && *s) session_put("keyboard", s);
+    if (restored && *s) remember();
   }
 }
-void layouts_load(void) {
+static void layouts_load(void) {
   xkb_env();
   for (int i = 0; i < nlayouts; i++) free(layouts[i]);
   nlayouts = 0;
@@ -55,6 +62,20 @@ static int layout_later(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_unref(s);
   layouts_load();
   refresh_layout();
+  return 0;
+}
+int layout_restore(sd_event_source *src, uint64_t t, void *u) {
+  sd_event_source_unref(src);
+  refresh_layout();
+  char *s = read_in(G.cfg, "state"), *v = s ? strstr(s, "keyboard=") : NULL;
+  if (v) {
+    v += 9;
+    v[strcspn(v, "\n")] = 0;
+    layouts_load();
+    for (int i = 1; i < nlayouts; i++) if (!strcmp(layout_code(i), v) && strcmp(layout_text, v)) { layout_pick(i); break; }
+  } else if (*layout_text) remember();
+  free(s);
+  restored = true;
   return 0;
 }
 void bar_layout_changed(void) { timer_after(150, layout_later, NULL); }

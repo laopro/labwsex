@@ -100,7 +100,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `context_menus.c`: menus de clic derecho de Inicio (Win+X), de la barra vacia y de los iconos de la derecha; abrir Settings
 - `groups.c`: agrupar ventanas de una misma app en un boton, y sus miniaturas al pasar el raton
 - `input.c`: raton sobre la barra: clic, arrastrar botones, rueda, y arrastrar archivos encima
-- `layouts.c`: idioma del teclado: lista, cual esta activo, cambiarlo y su menu
+- `layouts.c`: idioma del teclado: lista, cual esta activo, cambiarlo, recordarlo entre sesiones y su menu
 - `menu.c`: menus emergentes de toda la shell (menu_show, menu_show_at), con submenus y teclado
 - `meters.c`: barritas de RAM, CPU, red, temperatura y GHz: lectura de /proc y /sys
 - `network.c`: icono y texto de la red
@@ -108,7 +108,6 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `paint.c`: dibujo de la barra entera (bar_paint) y animacion de los botones
 - `pins.c`: apps ancladas: archivo taskbar-pins, abrirlas, moverlas y su menu
 - `preview.c`: globo con miniaturas en vivo de las ventanas (barra)
-- `session_state.c`: recordar Wi-Fi e idioma entre sesiones (~/.config/labwc/state)
 - `status.c`: iconos de sistema (red, volumen, Bluetooth y bateria): su imagen, mandarlos a la cajita ^ y el icono que sigue al raton
 - `tooltip.c`: globos de la barra, como los de Windows: salen tras medio segundo sobre un icono, sin tomar el raton
 - `tray.c`: bandeja del sistema (StatusNotifierItem), sus menus y la cajita ^
