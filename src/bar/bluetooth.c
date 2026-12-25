@@ -5,8 +5,9 @@
 int bt_on = -1; /* -1: sin adaptador / sin BlueZ */
 static char bt_path[96];
 /* El adaptador aparece al arrancar y al volver de hibernar, y BlueZ siempre lo enciende (AutoEnable). Hasta esta hora manda lo
- * guardado; despues, cada cambio es decision de la persona y se guarda. */
+ * guardado; despues se guarda tambien lo que cambie otro programa. Lo que se pide en el panel o en Settings vale siempre (bt_decided). */
 static uint64_t bt_settled;
+void bt_decided(const char *state) { if (!strcmp(state, "on") || !strcmp(state, "off")) session_put("bluetooth", state); }
 static void bt_set(int on) {
   char v[16];
   if (on >= 0 && now_ms() < bt_settled) {
@@ -24,7 +25,7 @@ static void bt_unblocked(int status, void *u) {
   free(p);
 }
 void bt_power(const char *adapter, bool on, sd_bus_message_handler_t done) {
-  session_put("bluetooth", on ? "on" : "off");
+  bt_decided(on ? "on" : "off");
   if (!on) { bluez_set(adapter, "Adapter1", "Powered", false, done); return; }
   const char *v[] = {"rfkill", "unblock", "bluetooth", NULL};
   PowerOn *p = malloc(sizeof *p + strlen(adapter) + 1);

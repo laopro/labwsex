@@ -247,6 +247,7 @@ void bar_refresh_battery(void);
 
 /* bar/bluetooth.c */
 void bt_power(const char *adapter, bool on, sd_bus_message_handler_t done);
+void bt_decided(const char *state); /* "on" u "off": lo pidio la persona, asi se queda */
 /* bar/input.c */
 void bar_dnd_motion(Surf *bar, int x, int y); /* arrastre de archivos sobre la barra */
 void bar_dnd_end(void);

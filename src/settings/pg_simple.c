@@ -12,7 +12,7 @@ void pg_keyboard_mouse(GtkWidget *b) {
   ui_switch(b, "Mouse acceleration", "Off is better for games: the pointer moves the same at any speed", "mouse", "acceleration", FALSE, TRUE);
   ui_section(b, "Touchpad");
   ui_switch(b, "Tap to click", NULL, "touchpad", "tap", TRUE, TRUE);
-  ui_switch(b, "Two-finger right click", "Press the touchpad with two fingers anywhere, like on a Mac. Off: press its bottom right corner",
+  ui_switch(b, "Two-finger right click", "Like on a Mac: press with two fingers anywhere. The bottom right corner is then a normal click",
             "touchpad", "clickfinger", FALSE, TRUE);
   ui_switch(b, "Natural scrolling", "Content moves with your fingers", "touchpad", "natural_scroll", TRUE, TRUE);
   ui_switch(b, "Turn off touchpad while typing", "Leave off to move and type at the same time (games)", "touchpad", "disable_while_typing", FALSE, TRUE);
