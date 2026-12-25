@@ -1,6 +1,6 @@
 """With a panel or menu open the rest of the desktop keeps working: the wheel, Alt+Tab, Alt+F4,
 Esc and a click outside do what they say, and the keyboard ends in the window that is seen.
-Taskbar buttons can be dragged. usage: focus.py BINARIES SRC
+Taskbar buttons can be dragged, and areas captured. usage: focus.py BINARIES SRC
 The cases are shared out between several desktops at once (focus.py BINARIES SRC N is one of them)."""
 from pathlib import Path
 import os
@@ -199,6 +199,21 @@ esac
             mouse(80, 1060, 'click')
             wait((home/'b').exists, 'the pinned app under the pointer')
             assert not (home/'a').exists() and not (home/'c').exists(), 'dragging must not open the app'
+        if sys.argv[3] == '1': # an area of the screen: held and dragged, or one click in each corner
+            shots = home/'shots'
+            (cfg/'screenshots-dir').write_text(str(shots))
+            def snip(*steps):
+                before = set(shots.glob('*.png'))
+                send('snip')
+                time.sleep(.5)
+                for step in steps:
+                    mouse(*step)
+                wait(lambda: set(shots.glob('*.png')) - before, 'the screenshot')
+                time.sleep(.1)
+                size = (set(shots.glob('*.png')) - before).pop().read_bytes()[16:24]
+                return int.from_bytes(size[:4], 'big'), int.from_bytes(size[4:], 'big')
+            assert snip((300, 300, 'down'), (400, 350, 'move'), (500, 420, 'up')) == (200, 120), 'dragged area'
+            assert snip((300, 300, 'click'), (400, 350, 'move'), (500, 420, 'click')) == (200, 120), 'area with two clicks'
         if sys.argv[3] == '0':
             keys('-M', 'alt', '-k', 'F4', '-m', 'alt')
             check(windows[1].proc.wait(timeout=3) is not None and windows[0].proc.poll() is None, 'Alt+F4 with nothing open must close the window in front')

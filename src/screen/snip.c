@@ -309,9 +309,21 @@ static void set_mode(int m) {
   if (m == M_WIN) win_find();
   dirty_all();
 }
+static void save_rect(void) {
+  Shot *s = P.at;
+  Surf *f = &s->surf;
+  int rx, ry, w, h;
+  sel_rect(&rx, &ry, &w, &h);
+  int ix = rx * s->w / f->w, iy = ry * s->h / f->h;
+  save(s, ix, iy, MIN(s->w - ix, (w * s->w + f->w - 1) / f->w), MIN(s->h - iy, (h * s->h + f->h - 1) / f->h));
+}
 static void press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   Shot *s = f->data;
   if (button != 0x110) { snip_close(); return; }
+  if (P.drag) { /* segundo clic: la otra esquina */
+    if (P.x0 != P.x1 && P.y0 != P.y1) save_rect();
+    return;
+  }
   int b = tb_hit(f, x, y);
   if (b == M_CLOSE) { snip_close(); return; }
   if (b == M_FULL) { save(s, 0, 0, s->w, s->h); return; }
@@ -348,13 +360,8 @@ static void motion(Surf *f, int x, int y) {
 static void release(Surf *f, int x, int y, uint32_t button) {
   if (!P.drag || P.at != f->data || button != 0x110) return;
   motion(f, x, y);
-  Shot *s = P.at;
-  int rx, ry, w, h;
-  sel_rect(&rx, &ry, &w, &h);
-  if (w < 3 || h < 3) { P.drag = false; dirty_all(); return; } /* un clic sin arrastrar no captura */
-  int ix = rx * s->w / f->w, iy = ry * s->h / f->h;
-  int iw = MIN(s->w - ix, (w * s->w + f->w - 1) / f->w), ih = MIN(s->h - iy, (h * s->h + f->h - 1) / f->h);
-  save(s, ix, iy, iw, ih);
+  int w = abs(P.x1 - P.x0), h = abs(P.y1 - P.y0);
+  if (w && h && MAX(w, h) >= 8) save_rect(); /* un clic sin arrastrar solo pone la primera esquina: comodo en un touchpad que hay que hundir */
 }
 static void leave(Surf *f) { if (P.hbtn >= 0 || P.hwin >= 0) { P.hbtn = P.hwin = -1; dirty_all(); } }
 void snip_key(uint32_t sym) {
