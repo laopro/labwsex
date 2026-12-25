@@ -23,12 +23,13 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     root = home/".config/labwc"
     root.mkdir(parents=True)
     custom = root/"settings.ini"
-    custom.write_text("[bar]\nwindow_thumbnails=false\n")
+    custom.write_text("[bar]\nwindow_thumbnails=false\n[touchpad]\nclickfinger=true\n")
     mime = root.parent/"labwc-mimeapps.list"
     mime.write_text("[Default Applications]\ninode/directory=custom.desktop;\n")
     original = root/"files"
     original.write_text("old\n")
     run()
+    assert "<clickMethod>clickfinger</clickMethod>" in (root/"rc.xml").read_text()
     assert (root/"VERSION").read_bytes() == (work/"RELEASE").read_bytes()
     theme = home/".local/share/themes/labwsex"
     gtk = home/".config/gtk-4.0/gtk.css"

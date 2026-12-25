@@ -57,7 +57,6 @@ static void picture_dialog(const char *file) {
 void wallpaper_dialog(void) { picture_dialog("wallpaper"); }
 void wallpaper(GtkButton *b, gpointer u) { wallpaper_dialog(); }
 void on_dim(GtkRange *r, gpointer u) {
-  g_key_file_set_integer(cfg_file, "lock", "dim", (int)gtk_range_get_value(r));
-  cfg_changed(FALSE);
+  cfg_set_int("lock", "dim", (int)gtk_range_get_value(r), FALSE);
 }
 void lock_bg(GtkButton *b, gpointer u) { picture_dialog("lockscreen"); }

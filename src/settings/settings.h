@@ -32,7 +32,10 @@ extern gboolean cfg_need_apply;
 gboolean cfg_open(GError **error);
 gboolean cfg_repair(const char *why);
 gboolean cfg_save(gpointer u);
+void cfg_reload(void); /* lo que haya ahora en el archivo, mas lo que falte por guardar */
 void cfg_changed(gboolean apply);
+void cfg_set(const char *g, const char *k, const char *v, gboolean apply);
+void cfg_set_int(const char *g, const char *k, int v, gboolean apply);
 char *cfg_str(const char *g, const char *k, const char *def);
 gboolean cfg_bool(const char *g, const char *k, gboolean def);
 int cfg_int(const char *g, const char *k, int def);

@@ -57,6 +57,7 @@ static void build_visible(void) {
   void (*build)(GtkWidget *) = sc ? g_object_get_data(G_OBJECT(sc), "build") : NULL;
   if (!build) return;
   g_object_set_data(G_OBJECT(sc), "build", NULL);
+  cfg_reload();
   build(g_object_get_data(G_OBJECT(sc), "box"));
   gtk_widget_show_all(sc);
 }

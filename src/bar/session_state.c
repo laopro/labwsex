@@ -1,7 +1,7 @@
 /* bar/session_state.c: recordar Wi-Fi, Bluetooth e idioma entre sesiones (~/.config/labwc/state) */
 #include "bar/bar.h"
 
-bool session_ready; /* ya se restauro lo de la sesion anterior: desde aqui se guardan los cambios */
+bool session_ready; /* ya se restauro lo de la sesion anterior y no se esta apagando: los cambios se guardan */
 bool session_get(const char *k, char *out, size_t n) {
   char *s = read_in(G.cfg, "state");
   bool ok = false;
@@ -34,6 +34,12 @@ int wifi_changed(sd_bus_message *m, void *u, sd_bus_error *e) {
   if (on >= 0 && session_ready) session_put("wifi", on ? "on" : "off");
   return 0;
 }
+int session_ending(sd_bus_message *m, void *u, sd_bus_error *e) { /* al apagar, los servicios se van apagando solos: eso no se guarda */
+  int start = 0;
+  sd_bus_message_read(m, "b", &start);
+  session_ready = !start;
+  return 0;
+}
 int session_restore(sd_event_source *src, uint64_t t, void *u) {
   sd_event_source_unref(src);
   char v[16];
@@ -46,7 +52,6 @@ int session_restore(sd_event_source *src, uint64_t t, void *u) {
       sd_bus_call_method_async(G.sys, NULL, NMS, "/org/freedesktop/NetworkManager", "org.freedesktop.DBus.Properties", "Set", NULL, NULL,
                                "ssv", NMS, "WirelessEnabled", "b", want);
   }
-  bt_restore();
   refresh_layout();
   if (!session_get("keyboard", v, sizeof v)) { if (layout_text[0]) session_put("keyboard", layout_text); }
   else {

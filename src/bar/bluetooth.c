@@ -1,14 +1,20 @@
-/* bar/bluetooth.c: icono de Bluetooth: encendido o apagado (BlueZ), y restaurarlo al iniciar sesion */
+/* bar/bluetooth.c: icono de Bluetooth: encendido o apagado (BlueZ), y dejarlo como estaba al entrar y al volver de hibernar */
 #include "bar/bar.h"
 
 /* Bluetooth encendido o apagado (BlueZ): se pregunta al iniciar y luego solo se escuchan sus cambios */
 int bt_on = -1; /* -1: sin adaptador / sin BlueZ */
 static char bt_path[96];
+/* El adaptador aparece al arrancar y al volver de hibernar, y BlueZ siempre lo enciende (AutoEnable). Hasta esta hora manda lo
+ * guardado; despues, cada cambio es decision de la persona y se guarda. */
+static uint64_t bt_settled;
 static void bt_set(int on) {
+  char v[16];
+  if (on >= 0 && now_ms() < bt_settled) {
+    if (session_get("bluetooth", v, sizeof v) && on != !strcmp(v, "on")) bt_power(bt_path, !on, NULL);
+  } else if (on >= 0 && on != bt_on && session_ready) session_put("bluetooth", on ? "on" : "off");
   if (on == bt_on) return;
   bt_on = on;
   bar_dirty_all();
-  if (session_ready && on >= 0) session_put("bluetooth", on ? "on" : "off");
 }
 /* encender: primero se quita el bloqueo de rfkill y, cuando termina, se enciende el adaptador */
 typedef struct { sd_bus_message_handler_t done; char adapter[]; } PowerOn;
@@ -18,6 +24,7 @@ static void bt_unblocked(int status, void *u) {
   free(p);
 }
 void bt_power(const char *adapter, bool on, sd_bus_message_handler_t done) {
+  session_put("bluetooth", on ? "on" : "off");
   if (!on) { bluez_set(adapter, "Adapter1", "Powered", false, done); return; }
   const char *v[] = {"rfkill", "unblock", "bluetooth", NULL};
   PowerOn *p = malloc(sizeof *p + strlen(adapter) + 1);
@@ -26,18 +33,6 @@ void bt_power(const char *adapter, bool on, sd_bus_message_handler_t done) {
   pid_t pid = spawn(v, -1);
   if (pid > 0) wait_child(pid, bt_unblocked, p);
   else bt_unblocked(0, p); /* sin rfkill */
-}
-static bool bt_restored;
-void bt_restore(void) {
-  if (bt_restored || bt_on < 0 || !bt_path[0]) return;
-  char v[16];
-  if (!session_get("bluetooth", v, sizeof v)) {
-    session_put("bluetooth", bt_on ? "on" : "off");
-  } else {
-    int want = !strcmp(v, "on");
-    if (bt_on != want) bt_power(bt_path, want, NULL);
-  }
-  bt_restored = true;
 }
 static int bt_props(sd_bus_message *m) { /* a{sv} -> Powered, o -1 si no viene */
   int on = -1;
@@ -58,18 +53,22 @@ static int bt_got(sd_bus_message *m, void *u, sd_bus_error *e) { /* el primer ad
       for (const char *ifc = NULL; bus_next(m, "sa{sv}", &ifc);)
         if (on < 0 && !strcmp(ifc, "org.bluez.Adapter1")) { on = bt_props(m); snprintf(bt_path, sizeof bt_path, "%s", path); }
   bt_set(on);
-  bt_restore();
   return 0;
 }
 static void bt_query(void) {
+  bt_settled = now_ms() + 5000;
   if (G.sys) sd_bus_call_method_async(G.sys, NULL, "org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", bt_got, NULL, "");
 }
 static int bt_owner(sd_bus_message *m, void *u, sd_bus_error *e) { bt_query(); return 0; } /* BlueZ arranco o se fue */
+static int bt_object(sd_bus_message *m, void *u, sd_bus_error *e) { /* adaptador conectado o quitado; los dispositivos cuelgan de el y no importan */
+  const char *path;
+  if (sd_bus_message_read(m, "o", &path) >= 0 && !strncmp(path, "/org/bluez/", 11) && !strchr(path + 11, '/')) bt_query();
+  return 0;
+}
 void bt_watch(void) {
   if (!G.sys) return;
   sd_bus_match_signal(G.sys, NULL, "org.bluez", NULL, "org.freedesktop.DBus.Properties", "PropertiesChanged", bt_changed, NULL);
   sd_bus_add_match(G.sys, NULL, "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.bluez'", bt_owner, NULL);
-  /* adaptador conectado o quitado */
-  sd_bus_add_match(G.sys, NULL, "type='signal',sender='org.bluez',interface='org.freedesktop.DBus.ObjectManager'", bt_owner, NULL);
+  sd_bus_add_match(G.sys, NULL, "type='signal',sender='org.bluez',interface='org.freedesktop.DBus.ObjectManager'", bt_object, NULL);
   bt_query();
 }

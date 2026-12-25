@@ -95,7 +95,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 **src/bar/**
 - `bar.c`: crear, quitar y refrescar la barra; reloj; atajos Win+N y abrir paneles; cambios de bateria y red (netlink); margen de rc.xml
 - `battery.c`: bateria: icono, porcentaje, avisos de bateria baja y critica, ahorro de bateria (brillo y perfil)
-- `bluetooth.c`: icono de Bluetooth: encendido o apagado (BlueZ), y restaurarlo al iniciar sesion
+- `bluetooth.c`: icono de Bluetooth: encendido o apagado (BlueZ), y dejarlo como estaba al entrar y al volver de hibernar
 - `brightness.c`: subir o bajar el brillo un paso (teclas y rueda sobre la bateria)
 - `context_menus.c`: menus de clic derecho de Inicio (Win+X), de la barra vacia y de los iconos de la derecha; abrir Settings
 - `groups.c`: agrupar ventanas de una misma app en un boton, y sus miniaturas al pasar el raton

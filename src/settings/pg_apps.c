@@ -51,7 +51,7 @@ static void on_app(GtkAppChooserButton *b, const AppKind *k) {
 /* terminal: no hay un tipo de archivo para ella, asi que se listan las apps de la categoria TerminalEmulator */
 static void on_term(GtkComboBox *c, gpointer u) {
   const char *id = gtk_combo_box_get_active_id(c);
-  if (id) { g_key_file_set_string(cfg_file, "apps", "terminal", id); cfg_changed(FALSE); }
+  if (id) cfg_set("apps", "terminal", id, FALSE);
 }
 static void term_row(GtkWidget *box) {
   GtkListStore *ls = gtk_list_store_new(3, G_TYPE_STRING, G_TYPE_ICON, G_TYPE_STRING); /* comando, icono, nombre */

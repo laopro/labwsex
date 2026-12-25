@@ -2,31 +2,27 @@
 #include "settings/settings.h"
 
 void on_switch(GObject *o, GParamSpec *p, Key *k) {
-  g_key_file_set_string(cfg_file, k->group, k->key, gtk_switch_get_active(GTK_SWITCH(o)) ? "true" : "false");
-  cfg_changed(k->apply);
+  cfg_set(k->group, k->key, gtk_switch_get_active(GTK_SWITCH(o)) ? "true" : "false", k->apply);
 }
 static void on_spin(GtkSpinButton *s, Key *k) {
-  g_key_file_set_integer(cfg_file, k->group, k->key, gtk_spin_button_get_value_as_int(s));
-  cfg_changed(k->apply);
+  cfg_set_int(k->group, k->key, gtk_spin_button_get_value_as_int(s), k->apply);
 }
 static void on_combo(GtkComboBox *c, Key *k) {
   const char *id = gtk_combo_box_get_active_id(c);
-  if (id) { g_key_file_set_string(cfg_file, k->group, k->key, id); cfg_changed(k->apply); }
+  if (id) cfg_set(k->group, k->key, id, k->apply);
 }
 static void on_scale(GtkRange *r, Key *k) {
   char b[16];
   g_ascii_formatd(b, sizeof b, "%.2f", gtk_range_get_value(r));
-  g_key_file_set_string(cfg_file, k->group, k->key, b);
-  cfg_changed(k->apply);
+  cfg_set(k->group, k->key, b, k->apply);
 }
 char *color_hex(const GdkRGBA *c) { return g_strdup_printf("#%02x%02x%02x", (int)(c->red * 255 + .5), (int)(c->green * 255 + .5), (int)(c->blue * 255 + .5)); }
 void on_color(GtkColorButton *b, Key *k) {
   GdkRGBA c;
   gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(b), &c);
   char *s = color_hex(&c);
-  g_key_file_set_string(cfg_file, k->group, k->key, s);
+  cfg_set(k->group, k->key, s, k->apply);
   g_free(s);
-  cfg_changed(k->apply);
 }
 void ui_section(GtkWidget *box, const char *t) {
   GtkWidget *l = gtk_label_new(t);
@@ -86,8 +82,7 @@ GtkWidget *ui_switch(GtkWidget *box, const char *title, const char *sub, const c
   return s;
 }
 static void on_entry(GtkEntry *e, Key *k) {
-  g_key_file_set_string(cfg_file, k->group, k->key, gtk_entry_get_text(e));
-  cfg_changed(k->apply);
+  cfg_set(k->group, k->key, gtk_entry_get_text(e), k->apply);
 }
 GtkWidget *ui_entry(const char *g, const char *k, const char *def, const char *empty, int width) { /* guardado vacio es vacio, no def */
   GtkWidget *e = gtk_entry_new();

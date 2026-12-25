@@ -1,4 +1,5 @@
 """A settings.ini that cannot be read: Settings asks, then uses the backup, starts from zero or leaves everything alone.
+Saving writes only what changed in Settings, on top of what the bar wrote meanwhile.
 The question is answered by a stand-in for gtk_dialog_run. usage: settings.py BINARY"""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -16,6 +17,24 @@ with tempfile.TemporaryDirectory() as tmp:
     home = Path(tmp)
     (home/'answer.c').write_text('#include <stdlib.h>\nint gtk_dialog_run(void *d) { return atoi(getenv("ANSWER")); }\n')
     subprocess.run(['cc', '-shared', '-fPIC', home/'answer.c', '-o', home/'answer.so'], check=True)
+    (home/'flip.c').write_text("""#include <gtk/gtk.h>
+#include <glib/gstdio.h>
+static void flip(GtkWidget *w, gpointer done) {
+  if (*(int *)done) return;
+  if (GTK_IS_SWITCH(w)) { *(int *)done = 1; gtk_switch_set_active(GTK_SWITCH(w), !gtk_switch_get_active(GTK_SWITCH(w))); }
+  else if (GTK_IS_CONTAINER(w)) gtk_container_forall(GTK_CONTAINER(w), flip, done);
+}
+static gboolean when_asked(gpointer u) {
+  if (g_access(g_getenv("FLIP"), F_OK)) return TRUE;
+  int done = 0;
+  GList *tops = gtk_window_list_toplevels();
+  for (GList *l = tops; l; l = l->next) flip(l->data, &done);
+  return FALSE;
+}
+__attribute__((constructor)) static void start(void) { g_timeout_add(50, when_asked, NULL); }
+""")
+    flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'gtk+-3.0'], text=True).split()
+    subprocess.run(['cc', '-shared', '-fPIC', home/'flip.c', '-o', home/'flip.so', *flags], check=True)
     env = dict(HOME=tmp, XDG_RUNTIME_DIR=tmp, PATH=os.environ['PATH'], WLR_BACKENDS='headless', WLR_RENDERER='pixman',
                GSETTINGS_BACKEND='memory', GIO_USE_VFS='local', NO_AT_BRIDGE='1', DBUS_SESSION_BUS_ADDRESS=f'unix:path={tmp}/disabled')
     (home/'labwc').mkdir()
@@ -50,11 +69,29 @@ with tempfile.TemporaryDirectory() as tmp:
             if win.poll() is None:
                 win.terminate()
                 win.wait(timeout=5)
+    def merge():
+        """the first switch of Start menu changes while another program has written the file"""
+        cfg = home/'merge/labwc'
+        cfg.mkdir(parents=True)
+        ini, go = cfg/'settings.ini', home/'go'
+        ini.write_text('[bar]\nheight=44\n')
+        win = subprocess.Popen([binary, 'Start menu'], stderr=subprocess.DEVNULL,
+                               env=env | dict(XDG_CONFIG_HOME=str(cfg.parent), WAYLAND_DISPLAY='wayland-0', LD_PRELOAD=str(home/'flip.so'), FLIP=str(go)))
+        try:
+            time.sleep(1.5)
+            ini.write_text('[bar]\nheight=50\nshow_volume=false\n')
+            go.touch()
+            wait(lambda: 'most_used_first=false' in ini.read_text(), 'the change made in Settings')
+            assert 'height=50' in ini.read_text() and 'show_volume=false' in ini.read_text(), 'Settings brought back old values'
+        finally:
+            win.terminate()
+            win.wait(timeout=5)
     try:
         wait((home/'wayland-0').exists, 'the compositor')
+        merge()
         with ThreadPoolExecutor() as pool:
             list(pool.map(case, range(len(CASES))))
     finally:
         labwc.terminate()
         labwc.wait(timeout=5)
-print('A damaged settings.ini is repaired, reset or left alone')
+print('A damaged settings.ini is repaired, reset or left alone, and saving keeps what others wrote')

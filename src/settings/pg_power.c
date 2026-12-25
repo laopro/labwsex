@@ -32,8 +32,7 @@ static void on_hibernate(GtkComboBox *c, gpointer u) {
   const char *id = gtk_combo_box_get_active_id(c);
   if (!id) return;
   int min = atoi(id);
-  g_key_file_set_integer(cfg_file, "power", "hibernate_after", min);
-  cfg_changed(FALSE);
+  cfg_set_int("power", "hibernate_after", min, FALSE);
   char *script = min > 0 ? g_strdup_printf("mkdir -p /etc/systemd/sleep.conf.d /etc/systemd/logind.conf.d && "
                                            "printf '[Sleep]\\nHibernateDelaySec=%dmin\\n' > /etc/systemd/sleep.conf.d/labwc-ligero.conf && "
                                            "printf '[Login]\\nHandleLidSwitch=suspend-then-hibernate\\n' > /etc/systemd/logind.conf.d/labwc-ligero.conf && "

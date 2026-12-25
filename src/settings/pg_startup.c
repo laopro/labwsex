@@ -31,13 +31,11 @@ static void edit_startup(GtkButton *button, gpointer box) {
   const char *id = picker ? gtk_combo_box_get_active_id(picker) : g_object_get_data(G_OBJECT(button), "remove");
   if (!id) return;
   g_auto(GStrv) ids = g_key_file_get_string_list(cfg_file, "startup", "apps", NULL, NULL);
-  g_autoptr(GPtrArray) updated = g_ptr_array_new();
+  g_autoptr(GString) updated = g_string_new(NULL);
   for (int i = 0; ids && ids[i]; i++)
-    if (strcmp(ids[i], id)) g_ptr_array_add(updated, ids[i]);
-  if (picker) g_ptr_array_add(updated, (gpointer)id);
-  if (updated->len) g_key_file_set_string_list(cfg_file, "startup", "apps", (const char *const *)updated->pdata, updated->len);
-  else g_key_file_remove_key(cfg_file, "startup", "apps", NULL);
-  cfg_changed(FALSE);
+    if (strcmp(ids[i], id)) g_string_append_printf(updated, "%s;", ids[i]);
+  if (picker) g_string_append_printf(updated, "%s;", id);
+  cfg_set("startup", "apps", updated->str, FALSE);
   page_refresh(box);
 }
 static int app_order(gconstpointer a, gconstpointer b) {

@@ -5,6 +5,7 @@ GKeyFile *cfg_file;
 char *ini_path, *cfg_dir;
 guint cfg_save_id;
 gboolean cfg_need_apply;
+static GKeyFile *pending; /* lo cambiado aqui y sin guardar */
 
 /* abre settings.ini; FALSE: no existe o no se entiende (error dice cual), y todo queda de fabrica */
 gboolean cfg_open(GError **error) {
@@ -32,9 +33,25 @@ gboolean cfg_repair(const char *why) {
   return TRUE;
 }
 
-/* ---------- guardar ---------- */
+/* ---------- guardar ----------
+ * La barra y otra ventana de Settings tambien escriben settings.ini: se guarda solo lo cambiado, sobre lo que haya ahora en el archivo. */
+void cfg_reload(void) {
+  GKeyFile *now = g_key_file_new();
+  if (!g_key_file_load_from_file(now, ini_path, G_KEY_FILE_KEEP_COMMENTS, NULL)) { g_key_file_free(now); return; }
+  g_auto(GStrv) groups = pending ? g_key_file_get_groups(pending, NULL) : NULL;
+  for (char **g = groups; g && *g; g++) {
+    g_auto(GStrv) keys = g_key_file_get_keys(pending, *g, NULL, NULL);
+    for (char **k = keys; k && *k; k++) {
+      g_autofree char *v = g_key_file_get_value(pending, *g, *k, NULL);
+      g_key_file_set_value(now, *g, *k, v);
+    }
+  }
+  g_key_file_free(cfg_file);
+  cfg_file = now;
+}
 gboolean cfg_save(gpointer u) {
   cfg_save_id = 0;
+  if (pending) cfg_reload();
   char *old = NULL, *bak = g_strconcat(ini_path, ".bak", NULL); /* respaldo: la version anterior queda en settings.ini.bak */
   if (g_file_get_contents(ini_path, &old, NULL, NULL) && *old)
     g_file_set_contents_full(bak, old, -1, G_FILE_SET_CONTENTS_CONSISTENT, 0600, NULL);
@@ -45,6 +62,7 @@ gboolean cfg_save(gpointer u) {
     ui_message(GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "Could not save settings", error->message);
     return G_SOURCE_REMOVE;
   }
+  g_clear_pointer(&pending, g_key_file_free);
   if (cfg_need_apply) {
     char *a = g_build_filename(cfg_dir, "apply", NULL);
     char *v[] = {a, NULL};
@@ -58,6 +76,17 @@ void cfg_changed(gboolean apply) {
   cfg_need_apply |= apply;
   if (cfg_save_id) g_source_remove(cfg_save_id);
   cfg_save_id = g_timeout_add(350, cfg_save, NULL);
+}
+void cfg_set(const char *g, const char *k, const char *v, gboolean apply) {
+  if (!pending) pending = g_key_file_new();
+  g_key_file_set_string(pending, g, k, v);
+  g_key_file_set_string(cfg_file, g, k, v);
+  cfg_changed(apply);
+}
+void cfg_set_int(const char *g, const char *k, int v, gboolean apply) {
+  char s[16];
+  g_snprintf(s, sizeof s, "%d", v);
+  cfg_set(g, k, s, apply);
 }
 char *cfg_str(const char *g, const char *k, const char *def) {
   char *v = g_key_file_get_string(cfg_file, g, k, NULL);

@@ -5,6 +5,9 @@
 This is the first numbered development build. Existing installations may show a date and commit instead.
 
 ### Desktop
+- New touchpad option, off by default: press with two fingers anywhere to right click, like on a Mac (Settings > Keyboard & mouse).
+- Bluetooth stays off if you turned it off, also after hibernating and when the adapter takes long to start.
+- Settings no longer brings back old values: it saves only what you changed, so changes made from the taskbar while it is open are kept. Several quick changes in a row are applied in order.
 - Menus open their submenus to the side, like Windows, also in the menus of tray apps. The mouse can cross to them diagonally, and the arrow keys go in and out.
 - Every taskbar button has a tooltip: the network name, the volume, how many notifications are new, the full date, the keyboard language, and what each tray app says about itself.
 - New Windows shortcuts: Win+X (Start button menu), Win+A (notifications), Win+K (Bluetooth), Win+S (search) and Win+M (minimize everything). Existing installations get them unless the key is already in use.

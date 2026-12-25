@@ -15,11 +15,12 @@ env_input() { # environment: teclado y cursor
 rc_input() { # rc.xml: touchpad y raton
   tap=$(val touchpad tap true); nat=$(val touchpad natural_scroll true); speed=$(val touchpad speed 0)
   dwt=$(val touchpad disable_while_typing false)
+  [ "$(val touchpad clickfinger false)" = true ] && click='<clickMethod>clickfinger</clickMethod>' || click=   # sin poner: el del aparato
   tscroll=$(val touchpad scroll 1.0); mspeed=$(val mouse speed "$speed")   # el raton tenia la misma velocidad que el touchpad
   [ "$(val mouse acceleration false)" = true ] && accel=adaptive || accel=flat   # sin aceleracion: mejor para jugar
   sed -i '/<libinput>/,/<\/libinput>/c\
   <libinput>\
-    <device category="touchpad"><tap>'"$(yn "$tap")"'</tap><naturalScroll>'"$(yn "$nat")"'</naturalScroll><pointerSpeed>'"$speed"'</pointerSpeed><disableWhileTyping>'"$(yn "$dwt")"'</disableWhileTyping><scrollFactor>'"$tscroll"'</scrollFactor></device>\
+    <device category="touchpad"><tap>'"$(yn "$tap")"'</tap><naturalScroll>'"$(yn "$nat")"'</naturalScroll><pointerSpeed>'"$speed"'</pointerSpeed><disableWhileTyping>'"$(yn "$dwt")"'</disableWhileTyping>'"$click"'<scrollFactor>'"$tscroll"'</scrollFactor></device>\
     <device category="non-touch"><accelProfile>'"$accel"'</accelProfile><pointerSpeed>'"$mspeed"'</pointerSpeed></device>\
     <device category="default"><pointerSpeed>'"$mspeed"'</pointerSpeed><disableWhileTyping>'"$(yn "$dwt")"'</disableWhileTyping></device>\
   </libinput>' "$d/rc.xml"

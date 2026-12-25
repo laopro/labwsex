@@ -47,10 +47,9 @@ static void lang_save(void) {
   }
   /* una sola variante vacia se guardaria como "sin ajuste": la coma la mantiene vacia */
   if (!v->len) g_string_assign(v, ",");
-  g_key_file_set_string(cfg_file, "keyboard", "layouts", l->str);
-  g_key_file_set_string(cfg_file, "keyboard", "variants", v->str);
+  cfg_set("keyboard", "layouts", l->str, TRUE);
+  cfg_set("keyboard", "variants", v->str, TRUE);
   g_string_free(l, TRUE); g_string_free(v, TRUE);
-  cfg_changed(TRUE);
   g_idle_add(lang_refill, NULL);
 }
 static void lang_set(guint i, const char *layout, const char *variant) {
