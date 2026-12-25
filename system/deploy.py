@@ -21,6 +21,7 @@ MANIFEST = STATE / "managed.json"
 # No longer shipped, with the digest of the last version: old installs may not have them in the manifest
 OBSOLETE = {ROOT / "panel": "e715ea4e0103ca4e948100091e3686e6590425e2b0b98f092b1866e975b4d535",
             ROOT / "osd": "b0019428f62d915a085e9a8f08588d4ec3bf0718c25f42549886e39404e421d4",
+            HOME / ".local/bin/xfce4-mime-helper": "be1e9f6afa6bc31df512ec13a17622ea2134a318db6b7a6dc0fa84c5b8464f83",
             **{CFG / f"systemd/user/{service}.service.d/no-labwc.conf": "57f6130c56af132045cbf2468ccc3721af24a91d80d0cf90ff3591a743ac788c"
                for service in ("obex", "at-spi-dbus-bus")}}
 # apply updates its own lines in these, so the user's copy goes through it instead of being replaced
@@ -222,7 +223,6 @@ def prepare(stage, updating, pixman, tty):
             out.write_text("if status is-login; and test (tty) = /dev/tty1; and not set -q WAYLAND_DISPLAY\n    exec labwc\nend\n")
             files[CFG / "fish/conf.d/labwc-ligero.fish"] = out
     files[HOME / ".local/bin/labwsex"] = Path("bin/labwsex")
-    files[HOME / ".local/bin/xfce4-mime-helper"] = Path("bin/xfce4-mime-helper")  # Thunar's "Open Terminal Here"
     files[STATE / "deploy.py"] = Path("system/deploy.py")
     if Path(".git").exists():
         repo = STATE / "repo"

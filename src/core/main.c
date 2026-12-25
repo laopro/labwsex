@@ -20,13 +20,14 @@ int main(int argc, char **argv) {
   supervise();
   const char *h = getenv("HOME"), *rt = getenv("XDG_RUNTIME_DIR"), *c = getenv("XDG_CONFIG_HOME");
   G.home = strdup(h ? h : "/");
-  char *lb = path_join(G.home, ".local/bin"), *np; /* ahi esta lo que Thunar usa para abrir la terminal; no todas las distros lo ponen */
-  const char *op = getenv("PATH");
-  if (op && !strstr(op, lb) && asprintf(&np, "%s:%s", op, lb) > 0) { setenv("PATH", np, 1); free(np); }
-  free(lb);
   G.rt = strdup(rt ? rt : "/tmp");
   G.cfg = c && *c ? path_join(c, "labwc") : path_join(G.home, ".config/labwc");
   term_path = path_join(G.cfg, "terminal");
+  /* helpers/ va primero: por ahi Thunar y las demas apps encuentran la terminal y el navegador de Settings, no los de otro escritorio */
+  char *help = path_join(G.cfg, "helpers"), *np;
+  const char *op = getenv("PATH");
+  if (op && !strstr(op, help) && asprintf(&np, "%s:%s", help, op) > 0) { setenv("PATH", np, 1); free(np); }
+  free(help);
   wl_list_init(&G.outputs);
   wl_list_init(&G.surfs);
   sigset_t m;

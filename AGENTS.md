@@ -83,6 +83,8 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - El espacio de la barra es un `<margin>` fijo en `rc.xml` (`margin_fixed` en `bar/bar.c`): asi reiniciarla no mueve las ventanas.
 - Si la barra se cae, `labwc-msg --watch` la reabre. Codigo de salida 75 = reinicio pedido.
 - Thunar solo carga complementos de `/usr/lib/thunarx-3`: `labwsex-thunar.so` se instala con root, y Thunar debe reiniciarse.
+- Thunar y GLib no miran `settings.ini` para la terminal: buscan `xfce4-mime-helper` y `xdg-terminal-exec` en el PATH. Los de
+  `config/labwc/helpers/` van primero (los ponen `main.c`, `files` y `autostart`) solo en la sesion de labwsex.
 - Los `sd_bus_*` que esperan respuesta tienen un limite de 2 s (macros de `shell.h`). Dentro de un evento, mejor los `_async`.
 - `Surf` va primero en las estructuras que lo contienen (`Item`, `Shot`): los eventos llegan con el puntero al `Surf`.
 - El instalador corre `apply --stage` en una carpeta temporal: lo que `apply` escriba fuera de `~/.config/labwc` va en `--title-icons`,

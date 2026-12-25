@@ -1,0 +1,3 @@
+#!/bin/sh
+# Las apps que van en terminal (Terminal=true) la piden con este nombre cuando las abre otro programa (GLib): la de Settings > Default apps.
+exec "${0%/*}/../terminal" "$@"

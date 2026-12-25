@@ -13,7 +13,8 @@ fi
 # iconos de la barra de titulo de las apps nuevas
 "$HOME/.config/labwc/apply" --title-icons >/dev/null 2>&1 &
 # si el portal quedo vivo de una sesion anterior, no ofrece captura de pantalla (OBS, compartir): reiniciarlo
-(dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME; systemctl --user try-restart xdg-desktop-portal.service) >/dev/null 2>&1 &
+# PATH: Thunar y otros que arranca D-Bus tambien abren la terminal y el navegador de Settings (helpers/)
+(PATH="$HOME/.config/labwc/helpers:$PATH" dbus-update-activation-environment --systemd PATH WAYLAND_DISPLAY XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME; systemctl --user try-restart xdg-desktop-portal.service) >/dev/null 2>&1 &
 # Optional Wine workaround. Enable only on machines affected by the Alt+Tab issue.
 if [ -f "$HOME/.config/labwc/enable-wine-foco" ]; then
   nice -n 19 "$HOME/.config/labwc/wine-foco" >/dev/null 2>&1 &

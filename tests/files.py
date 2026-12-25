@@ -1,6 +1,7 @@
 """Exercise the real GIO trash and launcher inside a temporary home."""
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -58,15 +59,18 @@ with tempfile.TemporaryDirectory() as tmp:
         if (home/'opened').exists(): break
         time.sleep(.01)
     assert (home/'opened').exists()
-    # Thunar opens the terminal through this stand-in; the folder with spaces must reach it
-    if not Path('/usr/bin/xfce4-mime-helper').exists():
-        fake = home/'fake'; fake.mkdir()
-        (fake/'foot').write_text('#!/bin/sh\nprintf "%s|%s" "$PWD" "$*" > "'+tmp+'/term"\n'); (fake/'foot').chmod(0o700)
-        helper = Path('bin/xfce4-mime-helper').resolve()
-        term = Path(env.get('XDG_CONFIG_HOME', home/'.config'))/'labwc/terminal'
-        term.parent.mkdir(parents=True, exist_ok=True); term.write_bytes(Path('config/labwc/terminal').read_bytes()); term.chmod(0o700)
-        tenv = dict(env, PATH=f"{fake}:{env['PATH']}")
-        subprocess.run([helper, '--launch', 'TerminalEmulator'], env=tenv, cwd=docs, check=True)
-        assert (home/'term').read_text() == f'{docs}|'
-        subprocess.run([helper, '--launch', 'TerminalEmulator', 'echo hi'], env=tenv, cwd=docs, check=True)
-        assert (home/'term').read_text() == f'{docs}|-e sh -c echo hi'
+    # Thunar and GLib ask these for the terminal and the browser: always the ones in Settings, also with all of XFCE installed
+    fake = home/'fake'; fake.mkdir()
+    for name in ('myterm', 'xdg-open'):
+        (fake/name).write_text('#!/bin/sh\nprintf "%s|%s|%s" "${0##*/}" "$PWD" "$*" > "'+tmp+'/term"\n'); (fake/name).chmod(0o700)
+    own = Path(env.get('XDG_CONFIG_HOME', home/'.config'))/'labwc'
+    shutil.copytree('config/labwc/helpers', own/'helpers'); shutil.copy('config/labwc/terminal', own/'terminal')
+    (own/'settings.ini').write_text('[apps]\nterminal=myterm\n')
+    tenv = dict(env, PATH=f"{own}/helpers:{fake}:{env['PATH']}", XDG_CURRENT_DESKTOP='labwc:wlroots')
+    for args, want in ((['xfce4-mime-helper', '--launch', 'TerminalEmulator'], f'myterm|{docs}|'),
+                       (['xfce4-mime-helper', '--launch=TerminalEmulator', 'echo hi'], f'myterm|{docs}|-e sh -c echo hi'),
+                       (['xfce4-mime-helper', '--launch', 'WebBrowser', 'https://a.b'], f'xdg-open|{docs}|https://a.b'),
+                       (['xdg-terminal-exec', 'btop', '-p', '1'], f'myterm|{docs}|-e btop -p 1'),
+                       (['xdg-terminal-exec'], f'myterm|{docs}|')):
+        subprocess.run([own/'helpers'/args[0], *args[1:]], env=tenv, cwd=docs, check=True)
+        assert (home/'term').read_text() == want, (args, (home/'term').read_text())

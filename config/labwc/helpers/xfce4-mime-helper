@@ -1,0 +1,23 @@
+#!/bin/sh
+# Thunar (exo) pide aqui la terminal, el navegador y el correo. Esta carpeta va primero en el PATH solo en la sesion de labwsex,
+# asi se abre lo elegido en Settings > Default apps y no lo de XFCE. En otro escritorio, o para lo demas, manda el de xfce4-settings.
+real() { for r in /usr/bin/xfce4-mime-helper /usr/local/bin/xfce4-mime-helper; do [ -x "$r" ] && exec "$r" "$@"; done; }
+case $XDG_CURRENT_DESKTOP in *labwc*) ;; *) real "$@" ;; esac
+cfg=${0%/*}/.. kind= arg=
+for a in "$@"; do
+  case $a in
+    --launch) kind=next ;;
+    --launch=*) kind=${a#*=} ;;
+    *) if [ "$kind" = next ]; then kind=$a; else arg="$arg${arg:+ }$a"; fi ;;
+  esac
+done
+case $kind in
+  TerminalEmulator)
+    [ -n "$arg" ] && exec "$cfg/terminal" -e sh -c "$arg"
+    exec "$cfg/terminal" ;;
+  FileManager) exec "$cfg/files" "${arg:-$HOME}" ;;
+  WebBrowser) exec xdg-open "${arg:-https://}" ;;
+  MailReader) exec xdg-open "${arg:-mailto:}" ;;
+esac
+real "$@"
+exit 1

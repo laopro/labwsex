@@ -1,7 +1,7 @@
 #!/bin/sh
 # Use GIO's desktop-specific association, including custom .desktop launchers.
 [ "$#" -gt 0 ] || set -- "$HOME"
-case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$PATH:$HOME/.local/bin" ;; esac  # xfce4-mime-helper
+export PATH="${0%/*}/helpers:$PATH"  # la terminal y el navegador que abre Thunar
 if command -v gio >/dev/null && XDG_CURRENT_DESKTOP=labwc gio open "$@"; then
   exit 0
 fi
