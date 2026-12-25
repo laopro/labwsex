@@ -24,10 +24,10 @@ void cal_clock(Ctx *c, int y) {
   char digits[32], suffix[32] = "";
   strftime(digits, sizeof digits, S.clock24 ? "%H:%M:%S" : "%I:%M:%S", &tm);
   if (!S.clock24) strftime(suffix, sizeof suffix, "%p", &tm);
-  int w = text_px(c, 46, true, 22, y, 60, C_WHITE, digits + (!S.clock24 && digits[0] == '0'));
+  int w = text_px(c, 46, true, 22, y, 60, C_FG, digits + (!S.clock24 && digits[0] == '0'));
   if (*suffix && text_px_width(c, 19, suffix) <= PW - w - 48)
-    text_px(c, 19, false, 32 + w, y + 22, 30, 0xffbcbcbc, suffix);
-  else if (*suffix) text_draw(c, F_NORMAL, 32 + w, y + 21, 30, PW - w - 48, 0xffbcbcbc, suffix);
+    text_px(c, 19, false, 32 + w, y + 22, 30, C_DIM, suffix);
+  else if (*suffix) text_draw(c, F_NORMAL, 32 + w, y + 21, 30, PW - w - 48, C_DIM, suffix);
 }
 void cal_rows(void) {
   time_t now = time(NULL);
@@ -103,7 +103,7 @@ void cal_paint(Ctx *c, int y) {
     bool in = day >= 1 && day <= days, is_today = in && this_month && day == today.tm_mday;
     bool selected = P.selected_date ? P.selected_date == (yy * 12 + mm) * 100 + day && in : is_today;
     if (selected || (hot && P.hpart == k + 10)) {
-      fill(c, cx + 1, cy + 1, cw - 2, CAL_CELL - 2, selected ? C_ACCENT_HI : 0xff888888);
+      fill(c, cx + 1, cy + 1, cw - 2, CAL_CELL - 2, selected ? C_ACCENT_HI : C_LINE);
       fill(c, cx + 3, cy + 3, cw - 6, CAL_CELL - 6, C_BG);
     }
     if (is_today) fill(c, cx + 4, cy + 4, cw - 8, CAL_CELL - 8, C_ACCENT);

@@ -6,10 +6,10 @@ static const char *const RAIL[R_N] = {"avatar-default-symbolic", "preferences-sy
 
 static void paint_tile(Ctx *c, int t, int x, int y, bool hot) { /* gris neutro; al pasar, mas claro con borde */
   App *a = &L.apps[L.pins[t].app];
-  fill(c, x, y, TILE, TILE, hot ? C_HOVER : C_BTN);
-  if (hot) frame(c, x, y, TILE, TILE, C_BTN_LINE);
+  fill(c, x, y, TILE, TILE, hot ? C_BTN_HOT : C_BTN);
+  if (hot) frame(c, x, y, TILE, TILE, C_LINE);
   app_icon(c, a->icon, x + (TILE - 32) / 2, y + 22, 32);
-  text_draw(c, F_NORMAL, x + 6, y + TILE - 26, 22, TILE - 12, C_WHITE, a->name);
+  text_draw(c, F_NORMAL, x + 6, y + TILE - 26, 22, TILE - 12, C_FG, a->name);
 }
 static void paint_letters(Ctx *c, int x0, int w) { /* cuadricula de letras: las que no tienen apps, apagadas */
   int cw = w / 4;
@@ -19,7 +19,7 @@ static void paint_letters(Ctx *c, int x0, int w) { /* cuadricula de letras: las 
     int x = x0 + k % 4 * cw, y = PAD + k / 4 * 48;
     if (has && L.hz == Z_GRID && L.hi == k) fill(c, x + 2, y + 2, cw - 4, 44, C_HOVER);
     char t[2] = {letter_grid[k], 0};
-    text_draw(c, F_BOLD, x + (cw - text_width(c, F_BOLD, t)) / 2, y, 48, cw, has ? C_FG : C_BORDER, t);
+    text_draw(c, F_BOLD, x + (cw - text_width(c, F_BOLD, t)) / 2, y, 48, cw, has ? C_FG : C_OFF, t);
   }
 }
 static void paint_list(Surf *f, Ctx *c, int x, int w) {
@@ -30,7 +30,7 @@ static void paint_list(Surf *f, Ctx *c, int x, int w) {
   for (int r = 0; r <= start_rows() && L.top + r < L.nent; r++) {
     int e = L.top + r, y = PAD + r * SROW - L.off;
     if (L.hz == Z_LIST && L.hi == e) fill(c, x + 4, y, w - 8, SROW, C_HOVER);
-    else if (L.kbd && e == L.sel) fill(c, x + 4, y, w - 8, SROW, C_ACTIVE);
+    else if (L.kbd && e == L.sel) fill(c, x + 4, y, w - 8, SROW, C_BTN);
     if (L.ent[e].app < 0) {
       char t[2] = {L.ent[e].letter, 0};
       text_draw(c, F_BOLD, x + 14, y, SROW, w - 28, C_FG, *t == '*' ? "Most used" : t);
@@ -54,7 +54,7 @@ void start_paint(Surf *f, Ctx *c) {
   if (L.moving) { /* casilla donde caera el mosaico que se arrastra */
     int col, row;
     tile_cell(L.px, L.py, &col, &row);
-    if (row >= L.ttop) fill(c, S.menu_width + PAD + col * (TILE + TGAP), PAD + (row - L.ttop) * (TILE + TGAP), TILE, TILE, C_BTN_LINE);
+    if (row >= L.ttop) fill(c, S.menu_width + PAD + col * (TILE + TGAP), PAD + (row - L.ttop) * (TILE + TGAP), TILE, TILE, C_LINE);
   }
   for (int t = 0; t < L.npins; t++)
     if (!(L.moving && t == L.drag) && tile_rect(t, &x, &y)) paint_tile(c, t, x, y, L.hz == Z_TILE && L.hi == t);

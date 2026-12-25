@@ -94,7 +94,7 @@ static void sel_rect(int *x, int *y, int *w, int *h) {
 static void label(Ctx *c, int x, int y, int w, int h, uint32_t bg, const char *t) {
   fill_round(c, x, y, w, h, 6, bg);
   int tw = text_width(c, F_NORMAL, t);
-  text_draw(c, F_NORMAL, x + (w - tw) / 2, y, h, w, C_WHITE, t);
+  text_draw(c, F_NORMAL, x + (w - tw) / 2, y, h, w, C_FG, t);
 }
 static int close_menus(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_unref(s);
@@ -116,7 +116,7 @@ static void line(Ctx *c, int x0, int y0, int x1, int y1, int t, uint32_t col) {
   }
 }
 static void glyph(Ctx *c, int k, int x, int y) { /* 20x20 */
-  uint32_t w = C_WHITE;
+  uint32_t w = C_FG;
   switch (k) {
   case M_RECT: /* rectangulo con esquina de seleccion */
     for (int i = 0; i < 18; i += 3) { fill(c, x + 1 + i, y + 4, 2, 1, w); fill(c, x + 1 + i, y + 15, 2, 1, w); }
@@ -145,7 +145,7 @@ static void toolbar(Ctx *c, Surf *f) {
     glyph(c, i, bx + (BTN - 20) / 2, TB_Y + (TB_H - 20) / 2);
   }
   fill(c, tx + btn_x(M_CLOSE) - SEP / 2 - 1, TB_Y + 10, 1, TB_H - 20, C_BORDER);
-  if (mode == M_WIN && P.wbusy) text_draw(c, F_NORMAL, tx, TB_Y + TB_H + 6, 24, TB_W, C_WHITE, "Finding windows...");
+  if (mode == M_WIN && P.wbusy) text_draw(c, F_NORMAL, tx, TB_Y + TB_H + 6, 24, TB_W, C_FG, "Finding windows...");
 }
 static void dim_outside(Ctx *c, Surf *f, int x, int y, int w, int h, uint32_t dim) {
   fill(c, 0, 0, f->w, y, dim);

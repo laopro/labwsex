@@ -29,7 +29,7 @@ static void drag_ghost_paint(Surf *f, Ctx *c) {
     snprintf(b, sizeof b, "%d", MIN(drag_out.n, 99));
     int w = MAX(16, text_width(c, F_NORMAL, b) + 8);
     fill_round(c, sz - w, sz - 16, w, 16, 8, 0xff000000 | (S.accent & 0xffffff));
-    text_draw(c, F_NORMAL, sz - w + (w - text_width(c, F_NORMAL, b)) / 2, sz - 16, 16, 0, C_WHITE, b);
+    text_draw(c, F_NORMAL, sz - w + (w - text_width(c, F_NORMAL, b)) / 2, sz - 16, 16, 0, C_FG, b);
   }
 }
 static void drag_end(void) {

@@ -9,7 +9,7 @@ static bool hot(BarData *b, int kind, int idx) { return b->hk == kind && b->hi =
 static void button(Ctx *c, BarData *b, int kind, int x, int w) {
   int p = pane_kind();
   bool open = (p && p == bar_button_pane(kind)) || (kind == K_TRAYBOX && tray_box_open()) || (kind == K_START && launcher_start());
-  if (open || hot(b, kind, 0)) fill(c, x, 0, w, BAR_H, open ? C_ACTIVE : C_BAR_HOT);
+  if (open || hot(b, kind, 0)) fill(c, x, 0, w, BAR_H, open ? C_BTN : C_BAR_HOT);
   hit_add(b, x, w, kind, 0);
 }
 static int gap(int n) { return S.bar_compact ? 0 : n; } /* compacto: pegados, como los de Windows 10 */
@@ -34,7 +34,7 @@ static int clock_mod(Ctx *c, BarData *b, int right) {
 /* globo del Centro de actividades: vacio sin avisos, con rayas si hay avisos vistos, lleno si hay nuevos */
 static int notif_mod(Ctx *c, BarData *b, int right) {
   int w = 40, x = right - w, bx = x + 12, by = (BAR_H - 14) / 2, unread = notify_unread();
-  uint32_t col = C_WHITE;
+  uint32_t col = C_FG;
   button(c, b, K_NOTIF, x, w);
   if (unread) { /* cuantos nuevos */
     char t[2] = {'0' + MIN(unread, 9), 0};
@@ -173,7 +173,7 @@ static int start_mod(Ctx *c, BarData *b) {
   int sw = stx ? 10 + lw + (si ? 6 : 0) + tw + 12 : MAX(BAR_H, lw + 6); /* solo el logo: boton cuadrado del alto de la barra */
   button(c, b, K_START, 0, sw);
   if (si) icon_draw(c, si, stx ? 10 : (sw - lw) / 2, (BAR_H - lh) / 2, MAX(lw, lh));
-  if (stx) text_draw(c, F_NORMAL, 10 + (si ? lw + 6 : 0), 0, BAR_H, 0, C_WHITE, stx);
+  if (stx) text_draw(c, F_NORMAL, 10 + (si ? lw + 6 : 0), 0, BAR_H, 0, C_FG, stx);
   return sw;
 }
 enum { PIN_W = 48 };
@@ -187,7 +187,7 @@ static void task_button(Ctx *c, BarData *b, Win *win, int i, int x, int w) {
   int gn = S.task_group ? group_count(win) : 1;
   Win *cur = gn > 1 ? group_active(win) : win; /* la que se muestra: la activa del grupo, o la primera */
   bool h = hot(b, K_TASK, i) || win == task_drag.w, act = cur->active;
-  if (act) fill(c, x, 0, w, BAR_H, h ? 0xff454545 : C_ACTIVE);
+  if (act) fill(c, x, 0, w, BAR_H, h ? C_BTN_HOT : C_BTN);
   else if (h) fill(c, x, 0, w, BAR_H, C_BAR_HOT);
   if (act) fill(c, x, BAR_H - 2, w, 2, C_ACCENT_HI);
   else fill(c, gn > 1 ? x : x + 4, BAR_H - 2, gn > 1 ? w : w - 8, 2, C_ACCENT_HI); /* agrupada: raya completa, cortada por las capas */

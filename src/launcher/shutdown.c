@@ -30,41 +30,41 @@ static void paint(Surf *f, Ctx *c) {
       [P_RESTART] = "Closes all apps and restarts the PC.",              [P_SHUT_DOWN] = "Closes all apps and turns off the PC."};
   int id = D.row[D.sel];
   box(c, 0, 0, SD_W, SD_H, C_BORDER, C_BG);
-  fill(c, 1, 1, SD_W - 2, SD_TB - 1, 0xff202020); /* la barra de titulo de las demas ventanas */
+  fill(c, 1, 1, SD_W - 2, SD_TB - 1, C_BAR); /* la barra de titulo de las demas ventanas */
   text_draw(c, F_NORMAL, 10, 1, SD_TB - 1, SD_W - 70, C_FG, "Shut Down labwsex");
   if (D.hover == D_X) fill(c, SD_W - 46, 1, 45, SD_TB - 1, C_RED);
-  text_draw(c, F_NORMAL, SD_W - 29, 1, SD_TB - 1, 20, D.hover == D_X ? C_WHITE : C_FG, "✕");
+  text_draw(c, F_NORMAL, SD_W - 29, 1, SD_TB - 1, 20, C_FG, "✕");
   for (int x = 1; x < SD_W - 1; x++) { /* franja azul con degradado, como la de Windows */
     int t = x * 255 / SD_W;
     uint32_t r = 0x1a * t / 255, g = 0x2b + (0x6e - 0x2b) * t / 255, b = 0x6e + (0xd6 - 0x6e) * t / 255;
     fill(c, x, SD_TB, 1, SD_BAN, 0xff000000 | r << 16 | g << 8 | b);
   }
   app_icon(c, S.start_icon[0] ? S.start_icon : "start-here", 24, SD_TB + (SD_BAN - 32) / 2, 32);
-  text_draw(c, F_BOLD, 66, SD_TB, SD_BAN, SD_W - 90, C_WHITE, "labwsex");
+  text_draw(c, F_BOLD, 66, SD_TB, SD_BAN, SD_W - 90, C_FG, "labwsex");
   draw_icon(c, "computer", 20, SD_CY - 26, 32);
   text_draw(c, F_NORMAL, SD_CX, SD_CY - 30, 26, SD_CW, C_FG, "What do you want the computer to do?");
-  box(c, SD_CX, SD_CY, SD_CW, SD_CH, D.focus == D_COMBO || D.hover == D_COMBO || D.list ? C_ACCENT : 0xff8a8a8a, C_BG);
+  box(c, SD_CX, SD_CY, SD_CW, SD_CH, D.focus == D_COMBO || D.hover == D_COMBO || D.list ? C_ACCENT : C_LINE, C_BG);
   text_draw(c, F_NORMAL, SD_CX + 6, SD_CY, SD_CH, SD_CW - 30, C_FG, POWER[id].label);
   for (int k = 0; k < 4; k++) { /* la flechita */
-    fill(c, SD_CX + SD_CW - 18 + k, SD_CY + 11 + k, 1, 1, 0xffcccccc);
-    fill(c, SD_CX + SD_CW - 11 - k, SD_CY + 11 + k, 1, 1, 0xffcccccc);
+    fill(c, SD_CX + SD_CW - 18 + k, SD_CY + 11 + k, 1, 1, C_FG);
+    fill(c, SD_CX + SD_CW - 11 - k, SD_CY + 11 + k, 1, 1, C_FG);
   }
   text_draw(c, F_NORMAL, SD_CX, SD_CY + SD_CH + 8, 24, SD_CW, C_FG, DETAIL[id]);
   for (int b = D_OK; b <= D_CANCEL; b++) {
     int x = SD_W - 16 - (b == D_OK ? 2 * SD_BW + 8 : SD_BW);
     const char *label = b == D_OK ? "OK" : "Cancel";
     bool hov = D.hover == b, foc = D.focus == b;
-    box(c, x, SD_BY, SD_BW, SD_BH, hov || foc ? C_ACCENT : C_BTN_LINE, hov ? C_HOVER : C_BTN);
-    if (foc) box(c, x + 1, SD_BY + 1, SD_BW - 2, SD_BH - 2, C_ACCENT, hov ? C_HOVER : C_BTN); /* el boton con el foco: borde azul doble */
+    box(c, x, SD_BY, SD_BW, SD_BH, hov || foc ? C_ACCENT : C_LINE, hov ? C_BTN_HOT : C_BTN);
+    if (foc) box(c, x + 1, SD_BY + 1, SD_BW - 2, SD_BH - 2, C_ACCENT, hov ? C_BTN_HOT : C_BTN); /* el boton con el foco: borde azul doble */
     text_draw(c, F_NORMAL, x + (SD_BW - text_width(c, F_NORMAL, label)) / 2, SD_BY, SD_BH, SD_BW - 4, C_FG, label);
   }
   if (!D.list) return;
-  box(c, SD_CX, SD_CY + SD_CH, SD_CW, D.n * SD_IH + 2, 0xff8a8a8a, C_BG);
+  box(c, SD_CX, SD_CY + SD_CH, SD_CW, D.n * SD_IH + 2, C_LINE, C_BG);
   for (int i = 0; i < D.n; i++) { /* la lista abierta: la opcion elegida del color de acento */
     int y = SD_CY + SD_CH + 1 + i * SD_IH;
     bool on = D.hover >= D_ROW0 ? D.hover == D_ROW0 + i : i == D.sel;
     if (on) fill(c, SD_CX + 1, y, SD_CW - 2, SD_IH, C_ACCENT);
-    text_draw(c, F_NORMAL, SD_CX + 6, y, SD_IH, SD_CW - 12, on ? C_WHITE : C_FG, POWER[D.row[i]].label);
+    text_draw(c, F_NORMAL, SD_CX + 6, y, SD_IH, SD_CW - 12, C_FG, POWER[D.row[i]].label);
   }
 }
 static void choose(void) {

@@ -4,11 +4,11 @@
 static void draw_switch(Ctx *c, int x, int y, bool on) {
   if (on) {
     fill_round(c, x, y, 38, 20, 10, C_ACCENT);
-    fill_round(c, x + 23, y + 5, 10, 10, 5, C_WHITE);
+    fill_round(c, x + 23, y + 5, 10, 10, 5, C_FG);
   } else {
-    fill_round(c, x, y, 38, 20, 10, 0xffcccccc);  /* apagado: contorno claro, como Windows 10 */
+    fill_round(c, x, y, 38, 20, 10, C_FG);  /* apagado: contorno claro, como Windows 10 */
     fill_round(c, x + 2, y + 2, 34, 16, 8, C_BG);
-    fill_round(c, x + 5, y + 5, 10, 10, 5, 0xffcccccc);
+    fill_round(c, x + 5, y + 5, 10, 10, 5, C_FG);
   }
 }
 int slider_x0(Row *r) { return PAD + (r->icon[0] ? 30 : 2); }
@@ -16,11 +16,11 @@ int slider_w(Row *r) { return PW - PAD - VAL_W - 4 - slider_x0(r); }
 
 static void paint_title(Ctx *c, Row *r, int y, bool hot) {
   int h = r->h, w = PW - 2 * PAD;
-  if (P.kind == PANE_PROJ) { text_px(c, 23, true, 24, y, h, C_WHITE, r->text); return; }
+  if (P.kind == PANE_PROJ) { text_px(c, 23, true, 24, y, h, C_FG, r->text); return; }
   int tx = PAD;
   if (P.kind == PANE_BAT && r->icon[0]) { /* porcentaje grande, como en Windows 10 */
     draw_icon(c, r->icon, PAD, y + 4, 40);
-    text_px(c, 30, true, PAD + 50, y, h, C_WHITE, r->text);
+    text_px(c, 30, true, PAD + 50, y, h, C_FG, r->text);
     return;
   }
   if (r->icon[0]) { draw_icon(c, r->icon, PAD, y + (h - 20) / 2, 20); tx += 28; }
@@ -53,20 +53,20 @@ static void paint_head(Ctx *c, Row *r, int y, bool hot) {
 static void paint_btns(Ctx *c, Row *r, int y, bool hot) {
   int h = r->h, bw = btn_w(r->text), bx = PW - PAD - bw;
   fill(c, bx, y + 4, bw, h - 8, hot && P.hpart == 1 ? C_ACCENT_HI : C_ACCENT);
-  text_draw(c, F_NORMAL, bx + (bw - text_width(c, F_NORMAL, r->text)) / 2, y + 4, h - 8, bw, C_WHITE, r->text);
+  text_draw(c, F_NORMAL, bx + (bw - text_width(c, F_NORMAL, r->text)) / 2, y + 4, h - 8, bw, C_FG, r->text);
   if (r->sub[0]) {
     int sw = btn_w(r->sub), sx = bx - 8 - sw;
-    fill(c, sx, y + 4, sw, h - 8, hot && P.hpart == 2 ? C_BTN_LINE : C_BTN);
+    fill(c, sx, y + 4, sw, h - 8, hot && P.hpart == 2 ? C_BTN_HOT : C_BTN);
     text_draw(c, F_NORMAL, sx + (sw - text_width(c, F_NORMAL, r->sub)) / 2, y + 4, h - 8, sw, C_FG, r->sub);
   }
 }
 /* modo de energia: 3 paradas, como el deslizador de Windows 10 */
 static void paint_steps(Ctx *c, Row *r, int y, bool hot) {
   int w = PW - 2 * PAD, x0 = PAD + 6, sw = PW - 2 * PAD - 12, cy = y + 14, fx = x0 + sw * r->val / 2;
-  fill(c, x0, cy - 1, sw, 2, 0xff999999);
+  fill(c, x0, cy - 1, sw, 2, C_LINE);
   fill(c, x0, cy - 1, fx - x0, 2, C_ACCENT);
-  for (int k = 0; k < 3; k++) fill(c, x0 + sw * k / 2 - (k == 2), cy + 6, 1, 5, 0xff999999);
-  fill_round(c, fx - 4, cy - 12, 8, 24, 4, r - P.r == P.drag ? C_WHITE : C_ACCENT);
+  for (int k = 0; k < 3; k++) fill(c, x0 + sw * k / 2 - (k == 2), cy + 6, 1, 5, C_LINE);
+  fill_round(c, fx - 4, cy - 12, 8, 24, 4, r - P.r == P.drag ? C_FG : C_ACCENT);
   text_draw(c, F_NORMAL, PAD, y + 28, 20, w / 2, C_DIM, "Best battery life");
   int lw = text_width(c, F_NORMAL, "Best performance");
   text_draw(c, F_NORMAL, PW - PAD - lw, y + 28, 20, lw, C_DIM, "Best performance");
@@ -90,9 +90,9 @@ static void paint_slider(Ctx *c, Row *r, int y, bool hot) {
     if (hot && P.drag < 0) fill_round(c, PAD - 4, cy - 13, 26, 26, 0, C_HOVER);
     draw_icon(c, r->icon, PAD, cy - 9, 18);
   }
-  fill(c, x0, cy - 1, sw, 2, 0xff999999);                       /* deslizador de Windows 10 */
+  fill(c, x0, cy - 1, sw, 2, C_LINE);                       /* deslizador de Windows 10 */
   if (!r->muted) fill(c, x0, cy - 1, fx - x0, 2, C_ACCENT);
-  fill_round(c, fx - 4, cy - 12, 8, 24, 4, r->muted ? 0xff999999 : r - P.r == P.drag ? C_WHITE : C_ACCENT);
+  fill_round(c, fx - 4, cy - 12, 8, 24, 4, r->muted ? C_LINE : r - P.r == P.drag ? C_FG : C_ACCENT);
   char t[16];
   if (P.kind == PANE_VOL && !r->muted) { /* solo el numero, grande */
     snprintf(t, sizeof t, "%d", r->val);
@@ -115,12 +115,12 @@ static void paint_choice(Ctx *c, Row *r, int y, bool hot) {
 static void paint_wide_item(Ctx *c, Row *r, int y, bool hot) {
   if (r->on || (hot && !r->off)) fill(c, 1, y, PW - 2, r->h, r->on ? C_ACCENT : C_HOVER);
   if (P.kind == PANE_LANG) {
-    text_draw(c, F_NORMAL, 20, y, r->h, 48, C_WHITE, r->icon);
-    text_draw(c, F_NORMAL, 78, y + 9, 23, PW - 90, C_WHITE, r->text);
-    text_draw(c, F_NORMAL, 78, y + 32, 23, PW - 90, r->on ? C_WHITE : 0xffbbbbbb, r->sub);
+    text_draw(c, F_NORMAL, 20, y, r->h, 48, C_FG, r->icon);
+    text_draw(c, F_NORMAL, 78, y + 9, 23, PW - 90, C_FG, r->text);
+    text_draw(c, F_NORMAL, 78, y + 32, 23, PW - 90, r->on ? C_FG : C_DIM, r->sub);
     return;
   }
-  uint32_t col = r->off && !r->on ? C_DIM : C_WHITE;
+  uint32_t col = r->off && !r->on ? C_DIM : C_FG;
   proj_glyph(c, 24, y + r->h / 2 - 10, r->id - 1, col);
   text_px(c, MAX(16, S.font_px), false, 94, y, r->h, col, r->text);
 }
@@ -139,7 +139,7 @@ static void paint_item(Ctx *c, Row *r, int y, bool hot) {
 }
 static void paint_button(Ctx *c, Row *r, int y, bool hot) {
   int h = r->h, bw = text_width(c, F_NORMAL, r->text) + 32, bx = (PW - bw) / 2;
-  fill_round(c, bx, y + 5, bw, h - 10, 4, hot ? C_HOVER : C_BTN);
+  fill(c, bx, y + 5, bw, h - 10, hot ? C_BTN_HOT : C_BTN);
   text_draw(c, F_NORMAL, bx + 16, y + 5, h - 10, bw - 32, C_FG, r->text);
 }
 /* contrasena del Wi-Fi: caja, ojo y Connect */
@@ -159,7 +159,7 @@ static void paint_entry(Ctx *c, Row *r, int y, bool hot) {
   else fill(c, tx, y + 14, 1, h - 28, C_FG);
   draw_icon(c, P.show_pw ? "view-conceal-symbolic" : "view-reveal-symbolic", PAD + ew + 6, y + (h - 18) / 2, 18);
   fill_round(c, PW - PAD - bw, y + 6, bw, h - 12, 0, C_ACCENT);
-  text_draw(c, F_NORMAL, PW - PAD - bw + 10, y + 6, h - 12, bw - 20, C_WHITE, "Connect");
+  text_draw(c, F_NORMAL, PW - PAD - bw + 10, y + 6, h - 12, bw - 20, C_FG, "Connect");
 }
 static void (*const PAINT[])(Ctx *c, Row *r, int y, bool hot) = {
   [R_TITLE] = paint_title, [R_TEXT] = paint_text, [R_LINK] = paint_text, [R_HEAD] = paint_head, [R_BTNS] = paint_btns, [R_STEPS] = paint_steps,

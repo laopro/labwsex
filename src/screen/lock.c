@@ -197,8 +197,8 @@ static void paint_clock(Surf *f, Ctx *c) {
   int tp = MAX(48, f->h * 12 / 100), dp = MAX(20, f->h * 45 / 1000), x = MAX(24, f->h * 45 / 1000);
   int dh = dp * 14 / 10, th = tp * 12 / 10;
   int dy = f->h - f->h * 9 / 100 - dh, ty = dy - th + tp / 10;
-  text_px(c, tp, true, x - tp / 30, ty, th, C_WHITE, hm[0] == '0' && !S.clock24 ? hm + 1 : hm);
-  text_px(c, dp, false, x, dy, dh, C_WHITE, day);
+  text_px(c, tp, true, x - tp / 30, ty, th, C_FG, hm[0] == '0' && !S.clock24 ? hm + 1 : hm);
+  text_px(c, dp, false, x, dy, dh, C_FG, day);
 }
 static void paint_avatar(Ctx *c, int cx, int top, int d) {
   fill_round(c, cx - d / 2, top, d, d, d / 2, 0xff8f8f8f);
@@ -207,14 +207,14 @@ static void paint_avatar(Ctx *c, int cx, int top, int d) {
   fill_round(c, cx - bw / 2, top + d * 60 / 100, bw, bh, bh / 2, 0xffe8e8e8);
 }
 static void menu_box(Ctx *c, int x, int y, int w, int h) { /* fondo oscuro con borde gris de 1 px */
-  fill(c, x, y, w, h, 0xff2b2b2b);
-  frame(c, x, y, w, h, 0xff767676);
+  fill(c, x, y, w, h, C_BG);
+  frame(c, x, y, w, h, C_BORDER);
 }
 static void paint_menu(Surf *f, Ctx *c, Geo *g) {
   menu_box(c, g->mx, g->my, g->mw, g->mh);
   for (int i = 0; i < nrows; i++) {
     int y = g->my + TITLE_H + i * ROW_H;
-    if (K.hover == H_ROW0 + i || (K.hover < H_ROW0 && K.sel == i)) fill(c, g->mx + 1, y, g->mw - 2, ROW_H, 0xff414141);
+    if (K.hover == H_ROW0 + i || (K.hover < H_ROW0 && K.sel == i)) fill(c, g->mx + 1, y, g->mw - 2, ROW_H, C_HOVER);
     text_draw(c, F_NORMAL, g->mx + 12, y, ROW_H, g->mw - 24, C_FG, POWER[rows[i]].label);
   }
 }
@@ -226,12 +226,12 @@ static void paint_langs(Surf *f, Ctx *c, Geo *g) {
     int y = g->ny + TITLE_H + i * LROW_H;
     bool on = !strcmp(layout_code(i), bar_layout_name());
     if (on) fill(c, g->nx + 1, y, g->nw - 2, LROW_H, C_ACCENT);
-    else if (K.hover == H_LROW0 + i) fill(c, g->nx + 1, y, g->nw - 2, LROW_H, 0xff414141);
+    else if (K.hover == H_LROW0 + i) fill(c, g->nx + 1, y, g->nw - 2, LROW_H, C_HOVER);
     text_draw(c, F_NORMAL, g->nx + 14, y, LROW_H, 50, C_FG, abbr);
     char kbl[96];
     snprintf(kbl, sizeof kbl, "%s keyboard", kb);
     text_draw(c, F_NORMAL, g->nx + 72, y + 8, 22, g->nw - 84, C_FG, name);
-    text_draw(c, F_NORMAL, g->nx + 72, y + 30, 22, g->nw - 84, on ? C_FG : 0xffa6a6a6, kbl);
+    text_draw(c, F_NORMAL, g->nx + 72, y + 30, 22, g->nw - 84, on ? C_FG : C_DIM, kbl);
   }
 }
 static void paint_login(Surf *f, Ctx *c) {
@@ -240,8 +240,8 @@ static void paint_login(Surf *f, Ctx *c) {
   int cx = f->w / 2;
   fill(c, 0, 0, f->w, f->h, 0x59000000); /* Windows lo difumina; aqui solo mas oscuro */
   paint_avatar(c, cx, g.at, g.av);
-  center(c, 34, cx, g.at + g.av + 14, 52, C_WHITE, K.name);
-  if (K.busy) center(c, 20, cx, g.by, g.bh, C_WHITE, "Welcome");
+  center(c, 34, cx, g.at + g.av + 14, 52, C_FG, K.name);
+  if (K.busy) center(c, 20, cx, g.by, g.bh, C_FG, "Welcome");
   else {
     fill(c, g.bx, g.by, g.bw, g.bh, K.hover == H_BOX ? 0xffffffff : 0xccffffff);
     fill(c, g.bx + 2, g.by + 2, g.bw - 4, g.bh - 4, 0xf5ffffff);
@@ -258,15 +258,15 @@ static void paint_login(Surf *f, Ctx *c) {
     int ax = g.bx + g.bw - g.bh;
     bool hot = K.hover == H_GO;
     fill(c, ax, g.by + 2, g.bh - 2, g.bh - 4, hot ? C_ACCENT : 0xffdedede);
-    center(c, 18, ax + g.bh / 2 - 1, g.by, g.bh, hot ? C_WHITE : 0xff1a1a1a, "→");
-    if (K.wrong) center(c, 15, cx, g.by + g.bh + 12, 24, C_WHITE, "The password is incorrect. Try again.");
+    center(c, 18, ax + g.bh / 2 - 1, g.by, g.bh, hot ? C_FG : 0xff1a1a1a, "→");
+    if (K.wrong) center(c, 15, cx, g.by + g.bh + 12, 24, C_FG, "The password is incorrect. Try again.");
   }
   if (g.lw) {
     if (K.hover == H_LANG) fill_round(c, g.lx, g.py, g.lw, g.ps, 4, 0x40ffffff);
     const char *abbr = bar_layout_name(), *nm, *kb; /* "ENG", como Windows */
     for (int i = 0; layout_code(i); i++) if (!strcmp(layout_code(i), bar_layout_name())) layout_info(i, &abbr, &nm, &kb);
     if (K.lang) fill_round(c, g.lx, g.py, g.lw, g.ps, 4, 0x40ffffff);
-    center(c, 15, g.lx + g.lw / 2, g.py, g.ps, C_WHITE, abbr);
+    center(c, 15, g.lx + g.lw / 2, g.py, g.ps, C_FG, abbr);
   }
   if (K.hover == H_POWER || K.menu) fill_round(c, g.px, g.py, g.ps, g.ps, 4, 0x40ffffff);
   pixman_image_t *ic = icon_get("system-shutdown-symbolic", 24 * c->s, NULL);

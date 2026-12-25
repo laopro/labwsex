@@ -65,7 +65,7 @@ static void paint_result(Ctx *c, int i, int y, int w) {
   Match *m = &search.items[i];
   bool sel = i == search.sel, hot = search.hot == H_ROW + i;
   if (has_header(i)) text_draw(c, F_BOLD, 20, y - HDR + 6, HDR - 6, w - 30, C_FG, i ? TABS[m->kind] : "Best match");
-  if (sel || hot) fill(c, 0, y, w, i ? ROW : BEST, sel ? C_HOVER : C_BTN);
+  if (sel || hot) fill(c, 0, y, w, i ? ROW : BEST, hot ? C_HOVER : C_BTN);
   if (!i) { /* la mejor: grande, con su tipo debajo */
     app_icon(c, icon_of(m), 20, y + 16, 32);
     text_draw(c, F_NORMAL, 66, y + 10, 24, w - 80, C_FG, m->name);
@@ -81,7 +81,7 @@ static void middle(Ctx *c, FontKind k, int x, int y, int h, int w, uint32_t col,
 }
 static void paint_preview(Ctx *c, int x, int w, int h) { /* de arriba abajo, un tono mas claro */
   Match *m = &search.items[search.sel];
-  fill(c, x, TABH, w, h, 0xff333333);
+  fill(c, x, TABH, w, h, C_BTN);
   app_icon(c, icon_of(m), x + w / 2 - 32, TABH + 28, 64);
   middle(c, F_BOLD, x, TABH + 104, 28, w, C_FG, m->name);
   char where[300];
@@ -103,7 +103,7 @@ static void paint_preview(Ctx *c, int x, int w, int h) { /* de arriba abajo, un 
   fill(c, x + 20, TABH + 172, w - 40, 1, C_BORDER);
   for (int i = 0; i < nactions(); i++) {
     int y = TABH + PREV_ACT + i * ACT_H;
-    if (search.hot == H_ACT + i) fill(c, x, y, w, ACT_H, C_HOVER);
+    if (search.hot == H_ACT + i) fill(c, x, y, w, ACT_H, C_BTN_HOT);
     app_icon(c, icons[i], x + 24, y + 12, 16);
     text_draw(c, F_NORMAL, x + 52, y, ACT_H, w - 64, C_FG, labels[i]);
   }
@@ -124,7 +124,7 @@ static void paint(Surf *f, Ctx *c) {
   if (left < w && search.n) paint_preview(c, left, w - left, h - TABH - BOXH);
   /* cuadro de texto: blanco con borde de acento, como el de Windows 10 al escribir */
   fill(c, 0, h - BOXH, w, BOXH, C_ACCENT);
-  fill(c, 2, h - BOXH + 2, w - 4, BOXH - 4, 0xfffafafa);
+  fill(c, 2, h - BOXH + 2, w - 4, BOXH - 4, C_FG);
   draw_icon(c, "system-search", 12, h - 33, 22);
   int len = text_draw(c, F_NORMAL, 46, h - BOXH, BOXH, w - 94, C_BAR, L.q);
   fill(c, 47 + len, h - 33, 1, 22, C_BAR);

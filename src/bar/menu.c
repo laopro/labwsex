@@ -8,7 +8,7 @@ typedef struct {
   int hover, pressed;
   int owner;          /* renglon del que salio el siguiente nivel (-1 ninguno) */
 } MList;
-enum { ITEM_H = 26, SEP_H = 9, LEVELS = 4, MAXW = 480 };
+enum { ITEM_H = 24, SEP_H = 7, LEVELS = 4, MAXW = 480 };
 static struct {
   MList lv[LEVELS];
   int depth;          /* niveles abiertos; 0: cerrado */
@@ -64,10 +64,10 @@ static void paint(Surf *f, Ctx *c) {
   frame(c, 0, 0, f->w, f->h, C_BORDER);
   for (int i = 0, y = 4; i < l->n; y += row_h(item(l, i++))) {
     MItem *it = item(l, i);
-    if (it->sep) { fill(c, 30, y + 4, f->w - 38, 1, C_BORDER); continue; }
+    if (it->sep) { fill(c, 10, y + SEP_H / 2, f->w - 20, 1, C_BORDER); continue; }
     bool hot = pickable(l, i) && (i == l->hover || i == l->owner);
-    if (hot) fill(c, 3, y, f->w - 6, ITEM_H, C_HOVER);
-    uint32_t col = hot ? C_WHITE : it->header ? C_DIM : !it->enabled ? 0xff7a7a7a : C_FG;
+    if (hot) fill(c, 2, y, f->w - 4, ITEM_H, C_HOVER);
+    uint32_t col = it->header ? C_DIM : !it->enabled ? C_OFF : C_FG;
     if (it->toggle && it->checked) text_draw(c, F_NORMAL, 10, y, ITEM_H, 0, col, "✓");
     if (it->icon) draw_icon(c, it->icon, 10, y + (ITEM_H - 16) / 2, 16);
     text_draw(c, it->header ? F_BOLD : F_NORMAL, 32, y, ITEM_H, f->w - 48 - (it->submenu ? 16 : 0), col, it->label);

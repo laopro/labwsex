@@ -86,9 +86,9 @@ static void action_rect(int k, int nact, int *x, int *w) {
 static void paint_note(Ctx *c, Note *n, int y, int w, int idx) {
   bool over = idx == hover_note;
   fill(c, 0, y, w, n->h, C_BORDER);
-  fill(c, 1, y + 1, w - 2, n->h - 2, over && hover_act == -1 ? 0xff333333 : C_BG);
+  fill(c, 1, y + 1, w - 2, n->h - 2, C_BG);
   int lh = font_line(c, F_NORMAL);
-  text_draw(c, F_NORMAL, PAD - 4, y + 6, HEAD - 10, w - PAD - X_W, 0xffc0c0c0, app_label(n));
+  text_draw(c, F_NORMAL, PAD - 4, y + 6, HEAD - 10, w - PAD - X_W, C_DIM, app_label(n));
   if (over) { /* x de cerrar, solo al pasar el raton (como Windows) */
     int bx = w - X_W - 2, by = y + 4, bs = HEAD - 8;
     if (hover_act == ACT_X) fill(c, bx, by, X_W - 4, bs, C_HOVER);
@@ -99,12 +99,12 @@ static void paint_note(Ctx *c, Note *n, int y, int w, int idx) {
   int tx = PAD, top = y + HEAD;
   if (ic) { icon_draw(c, ic, PAD, top, ICON); tx += ICON + 12; }
   int tw = w - tx - PAD, ty = top;
-  text_draw(c, F_BOLD, tx, ty, lh, tw, C_WHITE, n->summary);
+  text_draw(c, F_BOLD, tx, ty, lh, tw, C_FG, n->summary);
   ty += lh;
   char *lines[4];
   int nl = body_lines(c, n, tw, lines);
   for (int i = 0; i < nl; i++) {
-    text_draw(c, F_NORMAL, tx, ty, lh, tw, 0xffa6a6a6, lines[i]);
+    text_draw(c, F_NORMAL, tx, ty, lh, tw, C_DIM, lines[i]);
     free(lines[i]);
     ty += lh;
   }
@@ -118,9 +118,9 @@ static void paint_note(Ctx *c, Note *n, int y, int w, int idx) {
     int ax, aw, ay = y + n->h - PAD - BTN_H;
     action_rect(k, nact, &ax, &aw);
     bool hot = over && hover_act == i;
-    fill(c, ax, ay, aw, BTN_H, hot ? 0xff4a4a4a : C_BTN);
+    fill(c, ax, ay, aw, BTN_H, hot ? C_BTN_HOT : C_BTN);
     int tw2 = text_width(c, F_NORMAL, n->actions[2 * i + 1]);
-    text_draw(c, F_NORMAL, ax + MAX(6, (aw - tw2) / 2), ay, BTN_H, aw - 12, C_WHITE, n->actions[2 * i + 1]);
+    text_draw(c, F_NORMAL, ax + MAX(6, (aw - tw2) / 2), ay, BTN_H, aw - 12, C_FG, n->actions[2 * i + 1]);
     k++;
   }
 }

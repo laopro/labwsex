@@ -48,15 +48,15 @@ void osd_paint(Surf *f, Ctx *c) {
     /* barra gruesa que se llena desde abajo, con el tope blanco (como la imagen de Windows 10) */
     int v = CLAMP(n->value, 0, 100), bw = 10, top = 22, len = 82, y = top + len - len * v / 100;
     fill(c, cx - bw / 2, top, bw, len, C_BORDER);
-    fill(c, cx - bw / 2, y, bw, top + len - y, off ? 0xff8a8a8a : C_ACCENT);
+    fill(c, cx - bw / 2, y, bw, top + len - y, off ? C_LINE : C_ACCENT);
     int ty = CLAMP(y - 5, top - 5, top + len - 5);
-    fill(c, cx - bw / 2, ty, bw, 10, 0xffffffff);
-    if (off) { glyph_draw(c, cx - 10, 116, 0xffffffff); } /* silenciado: bocina tachada en lugar del numero */
+    fill(c, cx - bw / 2, ty, bw, 10, C_FG);
+    if (off) { glyph_draw(c, cx - 10, 116, C_FG); } /* silenciado: bocina tachada en lugar del numero */
     else {
       char num[8];
       snprintf(num, sizeof num, "%d", v);
       int tw = text_width(c, F_NORMAL, num);
-      text_draw(c, F_NORMAL, cx - tw / 2, 114, 24, tw + 2, 0xffffffff, num);
+      text_draw(c, F_NORMAL, cx - tw / 2, 114, 24, tw + 2, C_FG, num);
     }
     break;
   }

@@ -57,7 +57,7 @@ static void paint(Surf *f, Ctx *c) { /* titulo, "Clear all" y una tarjeta por el
     bool sel = i == L.sel, hot = i == L.hover;
     Clip *k = &L.clips[L.idx[i]];
     fill(c, PAD, y, w, CARD, hot || sel ? C_HOVER : C_BTN);
-    if (sel && L.kbd) { frame(c, PAD, y, w, CARD, C_WHITE); frame(c, PAD + 1, y + 1, w - 2, CARD - 2, C_WHITE); } /* con el teclado: marco blanco */
+    if (sel && L.kbd) { frame(c, PAD, y, w, CARD, C_FG); frame(c, PAD + 1, y + 1, w - 2, CARD - 2, C_FG); } /* con el teclado: marco blanco */
     int tx = PAD + 12, tw = w - 12 - 40;
     if (k->image) {
       clip_thumb(k, 320 * c->s);

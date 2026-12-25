@@ -17,7 +17,7 @@ void launcher_fit(int *w, int *h) { /* que quepa en la pantalla mas chica, sin t
 void scrollbar(Ctx *c, int x, int y, int h, int pos, int total) { /* barrita delgada: por donde va la lista */
   if (total <= h) return;
   int th = MAX(16, h * h / total);
-  fill_round(c, x, y + (h - th) * pos / (total - h), 3, th, 1, C_BTN_LINE);
+  fill_round(c, x, y + (h - th) * pos / (total - h), 3, th, 1, C_LINE);
 }
 static void closed(Surf *f) { launcher_close(); }
 void launcher_close(void) {

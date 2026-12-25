@@ -47,23 +47,23 @@
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define CLAMP(v, a, b) MIN(MAX(v, a), b)
 
-/* colores (ARGB) de Windows 10 en modo oscuro */
-#define C_BAR 0xff000000 /* negro como la barra de Windows 10 oscuro */
-/* un solo juego de grises para todo lo que se abre: menus, paneles, globos, avisos (el del menu de Windows 10 oscuro) */
-#define C_BG 0xff2b2b2b
-#define C_FG 0xfff2f2f2
-#define C_DIM 0xffa0a0a0
+/* La unica paleta (ARGB), Windows 10 en modo oscuro: aqui no hay grises sueltos en cada archivo.
+ * La repiten a mano settings/theme.c (CSS) y themes/Win/openbox-3/themerc (labwc): cambiarlas juntas */
+#define C_BAR 0xff000000     /* la barra, y tinta sobre blanco */
+#define C_BAR_HOT 0xff2f2f2f /* raton encima, sobre la barra */
+#define C_BG 0xff2b2b2b      /* todo lo que se abre: menus, paneles, globos, avisos */
+#define C_HOVER 0xff414141   /* renglon con el raton encima */
+#define C_BTN 0xff3a3a3a     /* botones, tarjetas, mosaicos y lo que esta activo o elegido */
+#define C_BTN_HOT 0xff4a4a4a /* lo mismo con el raton encima */
+#define C_BORDER 0xff5a5a5a  /* marcos y separadores */
+#define C_LINE 0xff8a8a8a    /* contorno de controles, pistas de deslizadores, barra de desplazamiento */
+#define C_FG 0xffffffff
+#define C_DIM 0xffa6a6a6     /* texto secundario */
+#define C_OFF 0xff7a7a7a     /* texto de lo que no se puede usar */
 #define C_ACCENT S.accent
 #define C_ACCENT_HI S.accent_hi
-#define C_LINK S.link          /* enlaces y texto de color */
-#define C_BTN 0xff3a3a3a       /* botones, tarjetas y mosaicos sobre C_BG */
-#define C_BTN_LINE 0xff6a6a6a
-#define C_HOVER 0xff414141     /* al pasar el mouse */
-#define C_BAR_HOT 0xff2f2f2f   /* lo mismo, pero sobre la barra negra */
-#define C_ACTIVE 0xff3a3a3a
-#define C_BORDER 0xff5a5a5a    /* marcos y separadores */
+#define C_LINK S.link        /* enlaces y texto de color */
 #define C_RED 0xffe81123
-#define C_WHITE 0xffffffff
 
 /* ~/.config/labwc/settings.ini (lo escribe labwc-settings). Los campos estan en core/settings.def */
 struct Settings {

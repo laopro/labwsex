@@ -12,7 +12,7 @@ void proj_glyph(Ctx *c, int x, int y, int mode, uint32_t col) {
     fill(c, sx + 2, y + 2, 17, 12, active ? C_ACCENT : C_BG);
     fill(c, sx + 9, y + 16, 3, 3, col);
     fill(c, sx + 5, y + 19, 11, 1, col);
-    if (active) text_draw(c, F_NORMAL, sx + 7, y, 16, 0, C_WHITE, mode == 1 || !i ? "1" : "2");
+    if (active) text_draw(c, F_NORMAL, sx + 7, y, 16, 0, C_FG, mode == 1 || !i ? "1" : "2");
   }
 }
 void proj_rows(void) {

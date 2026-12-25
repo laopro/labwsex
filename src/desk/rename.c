@@ -3,7 +3,7 @@
 
 static void box_paint(Surf *f, Ctx *c) {
   fill(c, 0, 0, f->w, f->h, C_BORDER);
-  fill(c, 1, 1, f->w - 2, f->h - 2, C_WHITE);
+  fill(c, 1, 1, f->w - 2, f->h - 2, C_FG);
   int a = MIN(rename_st.a, rename_st.b), b = MAX(rename_st.a, rename_st.b), lh = f->h - 2;
   char tmp[256];
   #define W(n) (snprintf(tmp, sizeof tmp, "%.*s", (int)(n), rename_st.s), text_width(c, F_NORMAL, tmp))
@@ -13,7 +13,7 @@ static void box_paint(Surf *f, Ctx *c) {
   snprintf(tmp, sizeof tmp, "%.*s", a, rename_st.s);
   text_draw(c, F_NORMAL, x, 1, lh, 0, 0xff000000, tmp);
   snprintf(tmp, sizeof tmp, "%.*s", b - a, rename_st.s + a);
-  text_draw(c, F_NORMAL, xa, 1, lh, 0, a != b ? C_WHITE : 0xff000000, tmp);
+  text_draw(c, F_NORMAL, xa, 1, lh, 0, a != b ? C_FG : 0xff000000, tmp);
   text_draw(c, F_NORMAL, xb, 1, lh, 0, 0xff000000, rename_st.s + b);
   if (a == b) fill(c, x + cx, 3, 1, lh - 4, 0xff000000);
   #undef W

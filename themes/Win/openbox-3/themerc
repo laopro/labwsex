@@ -24,6 +24,7 @@ menu.items.active.bg: flat solid
 menu.items.active.bg.color: #414141
 menu.items.active.text.color: #ffffff
 menu.separator.color: #5a5a5a
+menu.separator.padding.width: 10
 window.active.border.color: #454545
 window.inactive.border.color: #333333
 window.active.title.bg: flat solid
@@ -49,9 +50,9 @@ window.active.button.close.hover.bg: flat solid
 window.active.button.close.hover.bg.color: #e81123
 window.active.button.close.hover.image.color: #ffffff
 osd.bg: flat solid
-osd.bg.color: #1f1f1f
+osd.bg.color: #2b2b2b
 osd.border.width: 1
-osd.border.color: #454545
+osd.border.color: #5a5a5a
 osd.label.bg: parentrelative
 osd.label.text.color: #ffffff
 menu.items.padding.x: 24

@@ -145,7 +145,7 @@ static void item_paint(Surf *f, Ctx *c) {
   for (int i = 0; i < n; i++) {
     int w = MIN(text_width(c, F_NORMAL, ln[i]), CW - 6), x = (CW - w) / 2;
     text_draw(c, F_NORMAL, x + 1, y + 1, lh, CW - 6, 0xb4000000, ln[i]); /* sombra, como Windows */
-    text_draw(c, F_NORMAL, x, y, lh, CW - 6, C_WHITE, ln[i]);
+    text_draw(c, F_NORMAL, x, y, lh, CW - 6, C_FG, ln[i]);
     y += lh;
     free(ln[i]);
   }
