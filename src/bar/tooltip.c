@@ -81,6 +81,7 @@ static int show(sd_event_source *src, uint64_t now, void *u) {
   size_of(MAX(1, T.out->scale), &w, &h);
   x = CLAMP(T.x - w / 2, 0, MAX(0, T.out->bar.w - w));
   surf_init(&T.s);
+  T.s.opaque = true;
   T.s.paint = paint;
   surf_layer(&T.s, T.out, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY,
              (S.bar_top ? ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP : ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM) | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT, w, h, 0, "tooltip");

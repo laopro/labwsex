@@ -104,6 +104,7 @@ typedef struct Buf {
 typedef struct Ctx {
   pixman_image_t *img;
   int s;
+  pixman_box32_t clip; /* en pixeles: fuera de aqui no se dibuja (vacio: sin limite) */
 } Ctx;
 
 struct Surf {
@@ -114,7 +115,8 @@ struct Surf {
   struct xdg_popup *xp;
   struct ext_session_lock_surface_v1 *lks; /* pantalla de bloqueo (screen/lock.c) */
   int w, h, scale;
-  bool configured, dirty, opaque;
+  bool configured, dirty;
+  bool opaque;                  /* su paint la cubre entera con colores solidos: no se limpia antes, y labwc no mezcla lo de abajo */
   bool flyout;                  /* tiene el teclado mientras esta abierta: al perderlo se cierra (Inicio, paneles) */
   bool rgb565;                  /* opaca y grande (pantalla de bloqueo): buffers de 16 bits, la mitad de memoria */
   Buf buf[2];
@@ -442,6 +444,8 @@ pixman_image_t *icon_from_memory(const uint8_t *buf, size_t len, int px);
 /* draw/rects.c */
 void fill(Ctx *c, int x, int y, int w, int h, uint32_t argb);
 void frame(Ctx *c, int x, int y, int w, int h, uint32_t argb);
+void clip_set(Ctx *c, pixman_box32_t b);
+pixman_box32_t clip_to(Ctx *c, int x, int y, int w, int h); /* dibujar solo ahi dentro; devuelve lo que habia, para clip_set */
 void fill_round(Ctx *c, int x, int y, int w, int h, int r, uint32_t argb);
 void icon_draw(Ctx *c, pixman_image_t *img, int x, int y, int size);
 

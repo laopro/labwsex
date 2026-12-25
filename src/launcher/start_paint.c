@@ -24,9 +24,7 @@ static void paint_letters(Ctx *c, int x0, int w) { /* cuadricula de letras: las 
 }
 static void paint_list(Surf *f, Ctx *c, int x, int w) {
   int h = start_rows() * SROW;
-  pixman_region32_t clip; /* el renglon a medias no se sale de la lista */
-  pixman_region32_init_rect(&clip, 0, PAD * c->s, f->w * c->s, h * c->s);
-  pixman_image_set_clip_region32(c->img, &clip);
+  pixman_box32_t all = clip_to(c, x, PAD, w, h); /* el renglon a medias no se sale de la lista */
   for (int r = 0; r <= start_rows() && L.top + r < L.nent; r++) {
     int e = L.top + r, y = PAD + r * SROW - L.off;
     if (L.hz == Z_LIST && L.hi == e) fill(c, x + 4, y, w - 8, SROW, C_HOVER);
@@ -40,8 +38,7 @@ static void paint_list(Surf *f, Ctx *c, int x, int w) {
     app_icon(c, a->icon, x + 12, y + (SROW - 24) / 2, 24);
     text_draw(c, F_NORMAL, x + 46, y, SROW, w - 56, C_FG, a->name);
   }
-  pixman_image_set_clip_region32(c->img, NULL);
-  pixman_region32_fini(&clip);
+  clip_set(c, all);
   scrollbar(c, x + w - 5, PAD, h, L.top * SROW + L.off, L.nent * SROW);
 }
 void start_paint(Surf *f, Ctx *c) {

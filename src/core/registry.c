@@ -55,7 +55,7 @@ static void global(void *d, struct wl_registry *r, uint32_t name, const char *if
   else if (IS(wl_output)) {
     Output *o = calloc(1, sizeof *o);
     o->name = name; o->scale = 1;
-    surf_init(&o->bar); surf_init(&o->wall);
+    surf_init(&o->bar); surf_init(&o->wall); o->bar.opaque = true;
     o->wl = BIND(wl_output, 4);
     wl_output_add_listener(o->wl, &OUT_EV, o);
     wl_list_insert(G.outputs.prev, &o->link);

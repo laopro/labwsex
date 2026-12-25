@@ -7,7 +7,7 @@ static void cal_schedule(void);
 static int cal_tick(sd_event_source *src, uint64_t t, void *data) {
   P.clock_timer = sd_event_source_unref(src);
   if (P.open && P.kind == PANE_CAL) {
-    surf_dirty(&P.surf);
+    if (time(NULL) % 60) pane_row_dirty(0); else surf_dirty(&P.surf); /* solo la hora; cada minuto todo, por si cambio el dia */
     cal_schedule();
   }
   return 0;

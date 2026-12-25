@@ -53,6 +53,7 @@ int content_h(void);
 int body_view(void);
 int row_y(int i);
 int row_at(int y);
+void pane_row_dirty(int i); /* redibujar solo esa fila (-1: ninguna) */
 Row *row_add(int k, int id, const char *t, const char *s);
 void pane_say(const char *s);
 void pane_status(void); /* las filas con lo que dijo pane_say, en varios renglones si no cabe */

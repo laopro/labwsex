@@ -347,6 +347,7 @@ void preview_open(Surf *bar, int ax, int aw, const PvItem *items, int n, void (*
   int w, h;
   size_of(n, &w, &h);
   surf_init(&P.s);
+  P.s.opaque = true;
   P.s.paint = paint; P.s.motion = motion; P.s.leave = leave; P.s.press = press; P.s.release = release; P.s.closed = done;
   G.popup_nograb = true;
   surf_popup(&P.s, bar, ax, 0, aw, BAR_H, w, h, !S.bar_top);

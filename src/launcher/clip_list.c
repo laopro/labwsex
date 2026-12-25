@@ -49,9 +49,7 @@ static void paint(Surf *f, Ctx *c) { /* titulo, "Clear all" y una tarjeta por el
     if (!L.nclips) text_draw(c, F_NORMAL, PAD + 2, HEAD + 26, 20, w, C_DIM, "Things you copy will show up here.");
     return;
   }
-  pixman_region32_t clip;
-  pixman_region32_init_rect(&clip, 0, HEAD * c->s, f->w * c->s, rows() * ROW * c->s);
-  pixman_image_set_clip_region32(c->img, &clip);
+  pixman_box32_t all = clip_to(c, 0, HEAD, f->w, rows() * ROW);
   for (int r = 0; r <= rows() && L.top + r < L.nidx; r++) {
     int i = L.top + r, y = HEAD + r * ROW - L.off;
     bool sel = i == L.sel, hot = i == L.hover;
@@ -69,8 +67,7 @@ static void paint(Surf *f, Ctx *c) { /* titulo, "Clear all" y una tarjeta por el
     text_draw(c, F_BOLD, PAD + w - 28, y + 4, 24, 24, C_FG, "···");
     if (k->pin) draw_icon(c, "pin-symbolic", PAD + w - 26, y + CARD - 24, 16);
   }
-  pixman_image_set_clip_region32(c->img, NULL);
-  pixman_region32_fini(&clip);
+  clip_set(c, all);
   scrollbar(c, f->w - PAD + 3, HEAD, rows() * ROW, L.top * ROW + L.off, L.nidx * ROW);
 }
 
@@ -79,16 +76,18 @@ static int row_at(int y) {
   int r = (y - HEAD + L.off) / ROW;
   return y < HEAD || y >= HEAD + rows() * ROW || L.top + r >= L.nidx ? -1 : L.top + r;
 }
+static void row_dirty(int r) { /* -2: "Clear all" */
+  if (r != -1) surf_dirty_rect(&L.surf, 0, r < 0 ? 0 : HEAD + (r - L.top) * ROW - L.off, L.surf.w, r < 0 ? HEAD : ROW);
+}
 static bool on_clear(Surf *f, int x, int y) { return y < HEAD && x > f->w - PAD - 80 && L.nclips; }
 static bool on_dots(Surf *f, int x) { return x >= f->w - PAD - DOTS; }
 static void motion(Surf *f, int x, int y) {
   int r = on_clear(f, x, y) ? -2 : row_at(y);
-  bool dirty = r != L.hover || on_dots(f, L.hx) != on_dots(f, x);
+  if (r != L.hover || on_dots(f, L.hx) != on_dots(f, x)) { row_dirty(L.hover); row_dirty(r); }
   L.hx = x;
   L.hover = r;
-  if (dirty) surf_dirty(f);
 }
-static void leave(Surf *f) { if (L.hover != -1) { L.hover = -1; surf_dirty(f); } }
+static void leave(Surf *f) { row_dirty(L.hover); L.hover = -1; }
 static void use(void) {
   if (L.sel >= L.nidx) return;
   clip_use(&L.clips[L.idx[L.sel]]);
@@ -108,7 +107,7 @@ static void scroll_px(Surf *f, int x, int y, int px) {
   if (p == at) return;
   L.top = p / ROW; L.off = p % ROW;
   L.hover = row_at(y);
-  surf_dirty(f);
+  surf_dirty_rect(f, 0, HEAD, f->w, rows() * ROW);
 }
 static void show_sel(void) {
   L.sel = CLAMP(L.sel, 0, MAX(0, L.nidx - 1));

@@ -16,6 +16,19 @@ static void rect_px(pixman_image_t *img, int x, int y, int w, int h, uint32_t ar
   pixman_box32_t b = {x, y, x + w, y + h};
   pixman_image_fill_boxes((argb >> 24) == 255 ? PIXMAN_OP_SRC : PIXMAN_OP_OVER, img, &c, 1, &b);
 }
+void clip_set(Ctx *c, pixman_box32_t b) {
+  pixman_region32_t r;
+  pixman_region32_init_rect(&r, b.x1, b.y1, MAX(0, b.x2 - b.x1), MAX(0, b.y2 - b.y1));
+  pixman_image_set_clip_region32(c->img, &r);
+  pixman_region32_fini(&r);
+  c->clip = b;
+}
+pixman_box32_t clip_to(Ctx *c, int x, int y, int w, int h) {
+  pixman_box32_t was = c->clip;
+  int s = c->s;
+  clip_set(c, (pixman_box32_t){MAX(was.x1, x * s), MAX(was.y1, y * s), MIN(was.x2, (x + w) * s), MIN(was.y2, (y + h) * s)});
+  return was;
+}
 void fill(Ctx *c, int x, int y, int w, int h, uint32_t argb) { rect_px(c->img, x * c->s, y * c->s, w * c->s, h * c->s, argb); }
 void frame(Ctx *c, int x, int y, int w, int h, uint32_t argb) { /* marco de 1 px */
   fill(c, x, y, w, 1, argb); fill(c, x, y + h - 1, w, 1, argb);

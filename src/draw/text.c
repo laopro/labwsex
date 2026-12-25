@@ -85,7 +85,8 @@ int text_draw(Ctx *c, FontKind k, int x, int y, int h, int maxw, uint32_t argb, 
     dots = true;
     w = width_px(f, s, end) + ell;
   }
-  for (int b = 0; b <= (k == F_BOLD ? S : 0); b += S) { /* negrita: el mismo texto corrido 1 px */
+  bool seen = c->clip.y2 <= 0 || (base - f->height < c->clip.y2 && base + f->height > c->clip.y1 && x * S < c->clip.x2); /* fuera de lo que cambio: solo se mide */
+  for (int b = 0; seen && b <= (k == F_BOLD ? S : 0); b += S) { /* negrita: el mismo texto corrido 1 px */
     font_glyphs(c->img, f, x * S + b, base, s, end, src);
     if (dots) font_glyphs(c->img, f, x * S + b + width_px(f, s, end), base, "…", NULL, src);
   }

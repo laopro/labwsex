@@ -121,11 +121,12 @@ void pane_motion(Surf *f, int x, int y) {
     if (k == R_TEXT || k == R_SEP || k == R_ENTRY || k == R_STEPS) i = -1;
     else if ((k == R_SLIDER || k == R_BTNS || k == R_TITLE || k == R_CAL) && !part) i = -1;
   }
-  if (i != P.hover || part != P.hpart) { P.hover = i; P.hpart = part; surf_dirty(f); }
+  if (i != P.hover || part != P.hpart) { pane_row_dirty(P.hover); pane_row_dirty(i); P.hover = i; P.hpart = part; }
 }
 void pane_leave(Surf *f) {
   P.drag = -1;
-  if (P.hover >= 0) { P.hover = -1; surf_dirty(f); }
+  pane_row_dirty(P.hover);
+  P.hover = -1;
 }
 void pane_scroll(Surf *f, int x, int y, int dir) {
   int i = row_at(y);
@@ -151,5 +152,5 @@ void pane_scroll_px(Surf *f, int x, int y, int px) { /* fino, salvo sliders y ca
     return;
   }
   int s = CLAMP(P.scroll + px, 0, MAX(0, content_h() - body_view()));
-  if (s != P.scroll) { P.scroll = s; surf_dirty(f); }
+  if (s != P.scroll) { P.scroll = s; surf_dirty_rect(f, 0, 0, PW, body_view() + 1); } /* 1: la raya del pie */
 }

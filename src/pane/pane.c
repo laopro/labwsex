@@ -42,6 +42,7 @@ static void row_place(void) {
 int content_h(void) { return P.body_h; }
 int body_view(void) { return P.h - P.foot_h; }
 int row_y(int i) { return P.r[i].y + (i < P.foot ? -P.scroll : body_view()); }
+void pane_row_dirty(int i) { if (i >= 0 && i < P.n) surf_dirty_rect(&P.surf, 0, row_y(i), PW, P.r[i].h); }
 int row_at(int y) {
   for (int i = 0; i < P.n; i++) {
     Row *r = &P.r[i];
@@ -163,6 +164,7 @@ void pane_toggle(int kind, Surf *bar) {
   if (!P.n) { P.open = false; free(P.r); P.r = NULL; return; }
   P.h = want_h(); /* lo que no cabe se desplaza con la rueda */
   surf_init(&P.surf);
+  P.surf.opaque = true;
   P.surf.paint = pane_paint;
   P.surf.press = pane_press;
   P.surf.release = pane_release;

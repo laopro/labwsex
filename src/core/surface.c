@@ -28,25 +28,37 @@ struct wl_buffer *shm_buffer(int w, int h, int stride, uint32_t fmt, void **data
   if (fd >= 0) close(fd);
   return b;
 }
-static bool buf_alloc(Buf *b, int w, int h, bool half) {
+static bool buf_alloc(Surf *f, Buf *b, int w, int h, bool half) {
   buf_free(b);
   int stride = half ? (w * 2 + 3) & ~3 : w * 4;
-  if (!(b->b = shm_buffer(w, h, stride, half ? WL_SHM_FORMAT_RGB565 : WL_SHM_FORMAT_ARGB8888, &b->data))) return false;
+  uint32_t fmt = half ? WL_SHM_FORMAT_RGB565 : f->opaque ? WL_SHM_FORMAT_XRGB8888 : WL_SHM_FORMAT_ARGB8888;
+  if (!(b->b = shm_buffer(w, h, stride, fmt, &b->data))) return false;
   wl_buffer_add_listener(b->b, &BUF_EV, b);
   b->size = (size_t)stride * h; b->w = w; b->h = h; b->stride = stride;
   b->img = pixman_image_create_bits_no_clear(half ? PIXMAN_r5g6b5 : PIXMAN_a8r8g8b8, w, h, b->data, stride);
   if (half) pixman_image_set_dither(b->img, PIXMAN_DITHER_ORDERED_BLUE_NOISE_64);
   return true;
 }
+/* cuatro cuentas a la vez, de 8 en 8 bytes: el procesador las hace en paralelo (esto costaba mas que dibujar).
+ * Sin memcpy ni ciclo por dentro: con -Os salen como "rep movs", mas lento que todo lo demas junto */
+typedef uint64_t __attribute__((may_alias, aligned(2))) Px8;
+typedef uint16_t __attribute__((may_alias)) Px2;
 static uint32_t tile_hash(const uint8_t *px, int stride, int bpp, int W, int H, int tx, int ty) {
-  uint32_t h = 2166136261u;
-  int x0 = tx * 64 * bpp, x1 = MIN(W, tx * 64 + 64) * bpp;
+  const uint64_t K = 0x9e3779b97f4a7c15u;
+  uint64_t a = 1, b = 2, c = 3, d = 4;
+  int n = (MIN(W, tx * 64 + 64) - tx * 64) * bpp;
   for (int y = ty * 64; y < MIN(H, ty * 64 + 64); y++) {
-    const uint8_t *r = px + (size_t)y * stride;
-    for (int x = x0; x + 4 <= x1; x += 4) h = (h ^ *(const uint32_t *)(r + x)) * 16777619u;
-    if (x1 & 3) h = (h ^ *(const uint16_t *)(r + x1 - 2)) * 16777619u;
+    const uint8_t *r = px + (size_t)y * stride + tx * 64 * bpp, *end = r + n;
+    for (; end - r >= 32; r += 32) {
+      const Px8 *v = (const Px8 *)r;
+      a = (a ^ v[0]) * K; b = (b ^ v[1]) * K; c = (c ^ v[2]) * K; d = (d ^ v[3]) * K;
+    }
+    for (; r < end; r += 2) a = (a ^ *(const Px2 *)r) * K;
   }
-  return h;
+  a = (a ^ a >> 32 ^ b) * K;
+  a = (a ^ a >> 32 ^ c) * K;
+  a = (a ^ a >> 32 ^ d) * K;
+  return a >> 32;
 }
 void surf_render(Surf *f) {
   if (!f->configured || !f->paint || !f->w || !f->h) return;
@@ -57,7 +69,7 @@ void surf_render(Surf *f) {
   bool fresh = false;
   bool half = f->rgb565 && G.rgb565;
   if (b->w != W || b->h != H || (b->stride == W * 4) == half) {
-    if (!buf_alloc(b, W, H, half)) return;
+    if (!buf_alloc(f, b, W, H, half)) return;
     fresh = true;
     /* el otro buffer tiene el tamano viejo: liberarlo si no lo usa el compositor */
     Buf *o = &f->buf[oi];
@@ -78,18 +90,11 @@ void surf_render(Surf *f) {
     cx = MAX(0, d[0] * S); cy = MAX(0, d[1] * S);
     cw = MIN(W, d[2] * S) - cx; ch = MIN(H, d[3] * S) - cy;
     if (cw <= 0 || ch <= 0) { f->dirty = false; memset(d, 0, sizeof f->dmg[bi]); return; }
-    pixman_region32_t r;
-    pixman_region32_init_rect(&r, cx, cy, cw, ch);
-    pixman_image_set_clip_region32(b->img, &r);
-    pixman_region32_fini(&r);
   }
-  pixman_color_t clear = {0};
-  pixman_image_t *src = pixman_image_create_solid_fill(&clear);
-  pixman_image_composite32(PIXMAN_OP_SRC, src, NULL, b->img, 0, 0, 0, 0, cx, cy, cw, ch);
-  pixman_image_unref(src);
-  Ctx c = {b->img, f->scale};
+  Ctx c = {b->img, f->scale, {0}};
+  clip_set(&c, (pixman_box32_t){cx, cy, cx + cw, cy + ch});
+  if (!f->opaque) pixman_image_fill_boxes(PIXMAN_OP_SRC, b->img, &(pixman_color_t){0}, 1, &c.clip);
   f->paint(f, &c);
-  if (part) pixman_image_set_clip_region32(b->img, NULL);
   f->dirty = false;
   memset(d, 0, sizeof f->dmg[bi]);
   f->dfull[bi] = false;

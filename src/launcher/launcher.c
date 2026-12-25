@@ -40,6 +40,7 @@ static void open_mode(int mode) {
   L.acc = 0;
   L.kbd = false;
   surf_init(&L.surf);
+  L.surf.opaque = true;
   L.surf.closed = closed;
   L.surf.flyout = true;
   int w = 0, h = 0;

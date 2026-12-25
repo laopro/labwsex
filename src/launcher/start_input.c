@@ -39,7 +39,14 @@ static void scroll_to(int px) { /* pixeles desde el principio de la lista */
   px = CLAMP(px, 0, MAX(0, L.nent - start_rows()) * SROW);
   if (px == L.top * SROW + L.off) return;
   L.top = px / SROW; L.off = px % SROW;
-  surf_dirty(&L.surf);
+  surf_dirty_rect(&L.surf, RAIL_W, PAD, S.menu_width - RAIL_W, start_rows() * SROW);
+}
+static void spot_dirty(int z, int i) { /* solo la fila, el mosaico o el boton */
+  int x, y;
+  if (z == Z_LIST) surf_dirty_rect(&L.surf, RAIL_W, PAD + (i - L.top) * SROW - L.off, S.menu_width - RAIL_W, SROW);
+  else if (z == Z_RAIL) surf_dirty_rect(&L.surf, 0, rail_y(i), RAIL_W, RAIL_W);
+  else if (z == Z_TILE) { if (tile_rect(i, &x, &y)) surf_dirty_rect(&L.surf, x, y, TILE, TILE); }
+  else if (z != Z_NONE) surf_dirty(&L.surf);
 }
 static void drag_edge(int x, int y) {
   if (L.resizing == 1) {
@@ -64,9 +71,9 @@ void start_motion(Surf *f, int x, int y) {
   int e = pop_open() ? 0 : edge_at(x, y);
   surf_cursor(f, e == 1 ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_E_RESIZE : e == 2 ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_N_RESIZE : 0);
   int i, z = hit(x, y, &i);
-  if (z != L.hz || i != L.hi) { L.hz = z; L.hi = i; surf_dirty(f); }
+  if (z != L.hz || i != L.hi) { spot_dirty(L.hz, L.hi); spot_dirty(z, i); L.hz = z; L.hi = i; }
 }
-void start_leave(Surf *f) { if (L.hz != Z_POP && L.hz) { L.hz = Z_NONE; surf_dirty(f); } }
+void start_leave(Surf *f) { if (L.hz != Z_POP) { spot_dirty(L.hz, L.hi); L.hz = Z_NONE; } }
 static void launch(int app) { app_launch(&L.apps[app]); launcher_close(); }
 void start_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   int i, z = hit(x, y, &i);

@@ -451,6 +451,7 @@ void tray_box(Surf *bar, int x, int w) {
   if (!tray_hidden() || !bar->ls) return;
   popups_close();
   surf_init(&F.surf);
+  F.surf.opaque = true;
   F.surf.paint = box_paint; F.surf.motion = box_motion; F.surf.leave = box_leave;
   F.surf.press = box_press; F.surf.release = box_release; F.surf.closed = box_closed;
   F.bar = bar; F.ax = x; F.aw = w; F.hover = F.down = -1; F.open = true;

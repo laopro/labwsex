@@ -133,11 +133,17 @@ static void paint(Surf *f, Ctx *c) {
 
 /* ---------- raton y teclado ---------- */
 static void clear(void) { L.q[0] = 0; search_reset(); start_show(); }
+static void hot_dirty(int h) { /* solo el resultado, la accion o las pestanas */
+  int ys[MAXV], n = layout(ys), k = h - H_ROW - search.top, left = split_x();
+  if (h >= H_ROW) { if (k >= 0 && k < n) surf_dirty_rect(&L.surf, 0, ys[k], left, h > H_ROW ? ROW : BEST); }
+  else if (h >= H_ACT) surf_dirty_rect(&L.surf, left, TABH + PREV_ACT + (h - H_ACT) * ACT_H, L.surf.w - left, ACT_H);
+  else if (h >= H_TAB && h < H_CLEAR) surf_dirty_rect(&L.surf, 0, 0, L.surf.w, TABH);
+}
 static void motion(Surf *f, int x, int y) {
   int h = hit(x, y);
-  if (h != search.hot) { search.hot = h; surf_dirty(f); }
+  if (h != search.hot) { hot_dirty(search.hot); hot_dirty(h); search.hot = h; }
 }
-static void leave(Surf *f) { search.hot = H_NONE; surf_dirty(f); }
+static void leave(Surf *f) { hot_dirty(search.hot); search.hot = H_NONE; }
 static void press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   int h = button == BTN_LEFT ? hit(x, y) : H_NONE;
   if (h >= H_ROW) { search.sel = h - H_ROW; search_open(0); }

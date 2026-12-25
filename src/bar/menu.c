@@ -77,7 +77,8 @@ static void paint(Surf *f, Ctx *c) {
 
 /* ---------- niveles ---------- */
 static void on_motion(Surf *f, int x, int y);
-static void on_leave(Surf *f) { MList *l = f->data; l->hover = -1; wait_stop(); surf_dirty(f); }
+static void row_dirty(MList *l, int i) { if (i >= 0) surf_dirty_rect(&l->surf, 0, item_y(l, i), l->surf.w, ITEM_H); }
+static void on_leave(Surf *f) { MList *l = f->data; row_dirty(l, l->hover); l->hover = -1; wait_stop(); }
 static void on_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) { MList *l = f->data; l->pressed = row_at(l, y); }
 static void on_release(Surf *f, int x, int y, uint32_t button);
 static void on_closed(Surf *f) { int d = (MList *)f->data - M.lv; if (d) close_to(d); else menu_close(); }
@@ -95,6 +96,7 @@ static MList *level_add(int from, int indent, int scale, int *w, int *h) {
   }
   *w = MIN(*w, MAXW);
   surf_init(&l->surf);
+  l->surf.opaque = true;
   l->surf.data = l;
   l->surf.paint = paint; l->surf.motion = on_motion; l->surf.leave = on_leave;
   l->surf.press = on_press; l->surf.release = on_release; l->surf.closed = on_closed;
@@ -138,8 +140,9 @@ static void on_motion(Surf *f, int x, int y) {
   MList *l = f->data;
   int i = row_at(l, y);
   if (i == l->hover) return;
+  row_dirty(l, l->hover);
+  row_dirty(l, i);
   l->hover = i;
-  surf_dirty(f);
   wait_stop();
   if (l->owner < 0) follow(l);
   else if (i != l->owner) M.wait = timer_after(250, follow_later, l);
