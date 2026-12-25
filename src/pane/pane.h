@@ -7,7 +7,7 @@
 enum { R_TITLE, R_TEXT, R_SLIDER, R_CHOICE, R_SEP, R_TOGGLE, R_ITEM, R_BUTTON, R_ENTRY, R_STEPS, R_HEAD, R_LINK, R_BTNS, R_CAL };
 typedef struct {
   int k, id, val;
-  int x, y, w, h; /* lugar (y sin desplazar; en el pie, desde su inicio) */
+  int y, h; /* lugar (y sin desplazar; en el pie, desde su inicio) */
   bool on, muted, busy, off; /* off: se ve apagada y no responde */
   char text[96], sub[160], icon[64], data[160];
 } Row;
@@ -52,7 +52,7 @@ extern struct PaneState P;
 int content_h(void);
 int body_view(void);
 int row_y(int i);
-int row_at(int x, int y);
+int row_at(int y);
 Row *row_add(int k, int id, const char *t, const char *s);
 void pane_say(const char *s);
 void pane_status(void); /* las filas con lo que dijo pane_say, en varios renglones si no cabe */
@@ -66,7 +66,6 @@ void set_brightness(int pct);
 void battery_act(Row *r, int part);
 
 /* pane/notifications.c */
-int wifi_set_done(sd_bus_message *m, void *u, sd_bus_error *e);
 void notif_rows(void);
 void notif_act(Row *r, int part);
 

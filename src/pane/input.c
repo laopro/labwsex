@@ -80,7 +80,7 @@ static void slider_to(int i, int x) {
   surf_dirty(&P.surf);
 }
 void pane_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
-  int i = row_at(x, y);
+  int i = row_at(y);
   if (i < 0) return;
   Row *r = &P.r[i];
   int part = part_at(r, x);
@@ -113,7 +113,7 @@ void pane_release(Surf *f, int x, int y, uint32_t button) {
 }
 void pane_motion(Surf *f, int x, int y) {
   if (P.drag >= 0) { slider_to(P.drag, x); return; }
-  int i = row_at(x, y), part = 0;
+  int i = row_at(y), part = 0;
   if (i >= 0) {
     Row *r = &P.r[i];
     part = r->k == R_CAL ? cal_part(x, y - row_y(i)) : part_at(r, x);
@@ -128,7 +128,7 @@ void pane_leave(Surf *f) {
   if (P.hover >= 0) { P.hover = -1; surf_dirty(f); }
 }
 void pane_scroll(Surf *f, int x, int y, int dir) {
-  int i = row_at(x, y);
+  int i = row_at(y);
   if (i >= 0 && P.r[i].k == R_CAL) { P.cal += dir > 0 ? 1 : -1; surf_dirty(f); return; } /* rueda: otro mes */
   if (i >= 0 && P.r[i].k == R_SLIDER) { /* rueda sobre un slider: cambia el valor */
     Row *r = &P.r[i];
@@ -144,7 +144,7 @@ void pane_scroll(Surf *f, int x, int y, int dir) {
 }
 void pane_scroll_px(Surf *f, int x, int y, double px) { /* fino, salvo sliders y calendario (por pasos) */
   static double acc;
-  int i = row_at(x, y);
+  int i = row_at(y);
   if (i >= 0 && (P.r[i].k == R_CAL || P.r[i].k == R_SLIDER)) {
     acc += px;
     while (fabs(acc) >= 10) { int d = acc > 0 ? 1 : -1; acc -= d * 10; pane_scroll(f, x, y, d); }

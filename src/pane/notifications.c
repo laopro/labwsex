@@ -15,10 +15,6 @@ void notif_dnd_toggle(void) {
   free(p);
   bar_dirty_all();
 }
-int wifi_set_done(sd_bus_message *m, void *u, sd_bus_error *e) {
-  if (P.open && P.kind == PANE_NET) { wifi_query(true); pane_rebuild(); }
-  return 0;
-}
 
 /* Centro de actividades: avisos y No molestar, de alto completo como Windows 10 */
 void notif_rows(void) {

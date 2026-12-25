@@ -48,7 +48,7 @@
 #define CLAMP(v, a, b) MIN(MAX(v, a), b)
 
 /* La unica paleta (ARGB), Windows 10 en modo oscuro: aqui no hay grises sueltos en cada archivo.
- * La repiten a mano settings/theme.c (CSS) y themes/Win/openbox-3/themerc (labwc): cambiarlas juntas */
+ * La repiten a mano settings/theme.c (CSS) y themes/Win/openbox-3/themerc y apply.d/windows.sh (labwc): cambiarlas juntas */
 #define C_BAR 0xff000000     /* la barra, y tinta sobre blanco */
 #define C_BAR_HOT 0xff2f2f2f /* raton encima, sobre la barra */
 #define C_BG 0xff2b2b2b      /* todo lo que se abre: menus, paneles, globos, avisos */

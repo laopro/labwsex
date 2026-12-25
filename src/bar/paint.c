@@ -187,20 +187,11 @@ static void task_button(Ctx *c, BarData *b, Win *win, int i, int x, int w) {
   int gn = S.task_group ? group_count(win) : 1;
   Win *cur = gn > 1 ? group_active(win) : win; /* la que se muestra: la activa del grupo, o la primera */
   bool h = hot(b, K_TASK, i) || win == task_drag.w, act = cur->active;
-  if (act) fill(c, x, 0, w, BAR_H, h ? C_BTN_HOT : C_BTN);
-  else if (h) fill(c, x, 0, w, BAR_H, C_BAR_HOT);
-  if (act) fill(c, x, BAR_H - 2, w, 2, C_ACCENT_HI);
-  else fill(c, gn > 1 ? x : x + 4, BAR_H - 2, gn > 1 ? w : w - 8, 2, C_ACCENT_HI); /* agrupada: raya completa, cortada por las capas */
-  if (gn > 1) { /* varias ventanas: boton "apilado" como Windows 10, una capa por ventana de mas (hasta 2) */
-    int nl = MIN(gn - 1, 2), fw = w - 5 * nl; /* fw: ancho de la capa de enfrente */
-    if (!act && !h) fill(c, x, 0, fw, BAR_H - 2, 0xff262626); /* sin foco tambien se ve como tarjeta, tenue */
-    for (int l = 0; l < nl; l++) {
-      int lx = x + fw + l * 5;
-      fill(c, lx, 0, 2, BAR_H, C_BAR);
-      fill(c, lx + 2, 0, 3, BAR_H - 2, act || h ? (l ? 0xff383838 : 0xff404040) : (l ? 0xff1c1c1c : 0xff222222));
-      fill(c, lx + 2, BAR_H - 2, 3, 2, C_ACCENT_HI);
-    }
-  }
+  uint32_t bg = act ? (h ? C_BTN_HOT : C_BTN) : gn > 1 ? (h ? C_BTN : C_BAR_HOT) : h ? C_BAR_HOT : C_BAR; /* un grupo se ve como tarjeta aun sin foco */
+  int in = act || gn > 1 ? 0 : 4;
+  if (bg != C_BAR) fill(c, x, 0, w, BAR_H, bg);
+  fill(c, x + in, BAR_H - 2, w - 2 * in, 2, C_ACCENT_HI);
+  for (int l = MIN(gn - 1, 2); l > 0; l--) fill(c, x + w - 5 * l, 0, 2, BAR_H, C_BAR); /* boton "apilado": un corte por ventana de mas (hasta 2) */
   int is = S.task_labels ? 20 : 24;
   bool lab = S.task_labels && w >= 70;
   app_icon(c, win->icon, lab ? x + 8 : x + (w - is) / 2, (BAR_H - is) / 2, is);

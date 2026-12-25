@@ -146,6 +146,10 @@ static void wifi_ask(const char *ssid) {
   P.show_pw = false;
   pane_rebuild();
 }
+static int wifi_set_done(sd_bus_message *m, void *u, sd_bus_error *e) {
+  if (P.open && P.kind == PANE_NET) { wifi_query(true); pane_rebuild(); }
+  return 0;
+}
 void wifi_act(Row *r, int part) {
   if (r->id == 900) { pane_close(); open_settings("Network"); return; }
   if (r->id == 1 && G.sys) { /* encender/apagar por D-Bus, sin nmcli */

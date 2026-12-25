@@ -33,7 +33,7 @@ static void row_place(void) {
   for (int i = 0; i < P.n; i++) {
     Row *r = &P.r[i];
     if (i == P.foot) { P.body_h = y; y = 6; }
-    r->x = 0; r->w = PW; r->y = y; r->h = row_h(r->k);
+    r->y = y; r->h = row_h(r->k);
     y += r->h;
   }
   if (P.foot == P.n) { P.body_h = y + PAD; P.foot_h = 0; }
@@ -42,12 +42,12 @@ static void row_place(void) {
 int content_h(void) { return P.body_h; }
 int body_view(void) { return P.h - P.foot_h; }
 int row_y(int i) { return P.r[i].y + (i < P.foot ? -P.scroll : body_view()); }
-int row_at(int x, int y) {
+int row_at(int y) {
   for (int i = 0; i < P.n; i++) {
     Row *r = &P.r[i];
     int t = row_y(i);
     if (i < P.foot && y >= body_view()) continue; /* tapada por el pie */
-    if (y >= t && y < t + r->h && x >= r->x && x < r->x + r->w) return i;
+    if (y >= t && y < t + r->h) return i;
   }
   return -1;
 }

@@ -41,7 +41,6 @@ osd.window-switcher.style-thumbnail.item.active.border.color: #$accent
 osd.window-switcher.style-thumbnail.item.active.border.width: 2
 osd.window-switcher.style-classic.item.active.bg.color: #3a3a3a
 osd.window-switcher.style-classic.item.active.border.color: #$accent
-menu.items.active.bg.color: #414141
 window.button.height: $th
 window.button.width: $tw
 EOF

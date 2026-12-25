@@ -79,7 +79,7 @@ static void paint_sep(Ctx *c, Row *r, int y, bool hot) {
 }
 static void paint_toggle(Ctx *c, Row *r, int y, bool hot) {
   int h = r->h, w = PW - 2 * PAD;
-  if (hot) fill_round(c, PAD - 6, y + 2, w + 12, h - 4, 0, C_HOVER);
+  if (hot) fill(c, PAD - 6, y + 2, w + 12, h - 4, C_HOVER);
   if (r == P.r) text_px(c, 18, false, PAD, y, h, C_FG, r->text); /* titulo del panel (Wi-Fi, Bluetooth) */
   else text_draw(c, F_NORMAL, PAD, y, h, w - 50, C_FG, r->text);
   draw_switch(c, PW - PAD - 38, y + (h - 20) / 2, r->on);
@@ -87,7 +87,7 @@ static void paint_toggle(Ctx *c, Row *r, int y, bool hot) {
 static void paint_slider(Ctx *c, Row *r, int y, bool hot) {
   int h = r->h, x0 = slider_x0(r), sw = slider_w(r), cy = y + h / 2, fx = x0 + sw * CLAMP(r->val, 0, 100) / 100;
   if (r->icon[0]) {
-    if (hot && P.drag < 0) fill_round(c, PAD - 4, cy - 13, 26, 26, 0, C_HOVER);
+    if (hot && P.drag < 0) fill(c, PAD - 4, cy - 13, 26, 26, C_HOVER);
     draw_icon(c, r->icon, PAD, cy - 9, 18);
   }
   fill(c, x0, cy - 1, sw, 2, C_LINE);                       /* deslizador de Windows 10 */
@@ -104,7 +104,7 @@ static void paint_slider(Ctx *c, Row *r, int y, bool hot) {
 }
 static void paint_choice(Ctx *c, Row *r, int y, bool hot) {
   int h = r->h, w = PW - 2 * PAD;
-  if (hot) fill_round(c, PAD - 6, y + 2, w + 12, h - 4, 0, C_HOVER);
+  if (hot) fill(c, PAD - 6, y + 2, w + 12, h - 4, C_HOVER);
   if (r->on) fill(c, PAD - 6, y + 10, 3, h - 20, C_ACCENT);
   if (r->sub[0]) {
     text_draw(c, r->on ? F_BOLD : F_NORMAL, PAD + 4, y + 4, 20, w - 4, C_FG, r->text);
@@ -127,7 +127,7 @@ static void paint_wide_item(Ctx *c, Row *r, int y, bool hot) {
 static void paint_item(Ctx *c, Row *r, int y, bool hot) {
   if (P.kind == PANE_LANG || P.kind == PANE_PROJ) { paint_wide_item(c, r, y, hot); return; }
   int h = r->h, w = PW - 2 * PAD;
-  if (hot && !r->off) fill_round(c, PAD - 6, y + 2, w + 12, h - 4, 0, C_HOVER);
+  if (hot && !r->off) fill(c, PAD - 6, y + 2, w + 12, h - 4, C_HOVER);
   if (r->on) fill(c, PAD - 6, y + 10, 3, h - 20, C_ACCENT);
   int ix = r->icon[0] ? 32 : 4, tw = w - ix;
   if (r->icon[0]) draw_icon(c, r->icon, PAD + 2, y + (h - 20) / 2, 20);
@@ -145,8 +145,8 @@ static void paint_button(Ctx *c, Row *r, int y, bool hot) {
 /* contrasena del Wi-Fi: caja, ojo y Connect */
 static void paint_entry(Ctx *c, Row *r, int y, bool hot) {
   int h = r->h, w = PW - 2 * PAD, bw = 78, ew = w - bw - 8 - 30;
-  fill_round(c, PAD, y + 6, ew, h - 12, 0, C_ACCENT);
-  fill_round(c, PAD + 1, y + 7, ew - 2, h - 14, 0, C_BTN);
+  fill(c, PAD, y + 6, ew, h - 12, C_ACCENT);
+  fill(c, PAD + 1, y + 7, ew - 2, h - 14, C_BTN);
   char shown[160];
   if (P.show_pw) snprintf(shown, sizeof shown, "%s", P.pw);
   else {
@@ -158,7 +158,7 @@ static void paint_entry(Ctx *c, Row *r, int y, bool hot) {
   if (*P.pw) fill(c, MIN(tx + tw + 1, PAD + ew - 8), y + 14, 1, h - 28, C_FG);
   else fill(c, tx, y + 14, 1, h - 28, C_FG);
   draw_icon(c, P.show_pw ? "view-conceal-symbolic" : "view-reveal-symbolic", PAD + ew + 6, y + (h - 18) / 2, 18);
-  fill_round(c, PW - PAD - bw, y + 6, bw, h - 12, 0, C_ACCENT);
+  fill(c, PW - PAD - bw, y + 6, bw, h - 12, C_ACCENT);
   text_draw(c, F_NORMAL, PW - PAD - bw + 10, y + 6, h - 12, bw - 20, C_FG, "Connect");
 }
 static void (*const PAINT[])(Ctx *c, Row *r, int y, bool hot) = {
@@ -167,7 +167,6 @@ static void (*const PAINT[])(Ctx *c, Row *r, int y, bool hot) = {
   [R_BUTTON] = paint_button, [R_ENTRY] = paint_entry,
 };
 void pane_paint(Surf *f, Ctx *c) {
-  /* mismo color que la barra; borde fino solo en los lados que no tocan la barra */
   fill(c, 0, 0, f->w, f->h, C_BG);
   for (int i = 0; i < P.n; i++) {
     if (i == P.foot) { /* tapa lo que quedo a medias, con una raya si hay mas abajo */
@@ -177,5 +176,5 @@ void pane_paint(Surf *f, Ctx *c) {
     int y = row_y(i);
     if (y + P.r[i].h >= 0 && y <= f->h) PAINT[P.r[i].k](c, &P.r[i], y, i == P.hover);
   }
-  frame(c, 0, S.bar_top ? -1 : 0, f->w, f->h + 1, C_BORDER);
+  frame(c, 0, S.bar_top ? -1 : 0, f->w, f->h + 1, C_BORDER); /* sin raya en el lado que toca la barra */
 }
