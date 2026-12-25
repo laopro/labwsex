@@ -84,12 +84,7 @@ static int m_close(sd_bus_message *m, void *u, sd_bus_error *e) {
   return sd_bus_reply_method_return(m, "");
 }
 static int m_caps(sd_bus_message *m, void *u, sd_bus_error *e) {
-  sd_bus_message *r;
-  sd_bus_message_new_method_return(m, &r);
-  sd_bus_message_append(r, "as", 5, "body", "actions", "icon-static", "persistence", "x-canonical-private-synchronous");
-  int ret = sd_bus_send(NULL, r, NULL);
-  sd_bus_message_unref(r);
-  return ret;
+  return sd_bus_reply_method_return(m, "as", 5, "body", "actions", "icon-static", "persistence", "x-canonical-private-synchronous");
 }
 static int m_info(sd_bus_message *m, void *u, sd_bus_error *e) {
   return sd_bus_reply_method_return(m, "ssss", "labwc-shell", "labwc", "1.0", "1.2");

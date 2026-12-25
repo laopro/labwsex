@@ -49,7 +49,6 @@ static void watch_netlink(int proto, uint32_t groups, void *tag) {
 }
 void tasks_init(void) {
   wl_list_init(&wins);
-  bt_watch();
   timer_after(2000, layout_restore, NULL); /* con labwc ya listo */
   if (G.ftm) zwlr_foreign_toplevel_manager_v1_add_listener(G.ftm, &FTM_EV, NULL);
   layouts_init();

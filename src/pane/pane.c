@@ -63,11 +63,6 @@ void pane_say(const char *s) {
 
 /* ---------- utilidades ---------- */
 void pane_run(const char *const argv[]) { spawn(argv, -1); }
-void after_cmd(const char *out, int st, void *u) {
-  const char *ok = u;
-  pane_say(st == 0 ? ok : "Something went wrong");
-  if (P.open) pane_rebuild();
-}
 static void pane_done(Surf *f) { pane_close(); }
 
 /* panel nuevo: su PANE_* en shell.h y una linea aqui. rows: agrega las filas con row_add; act: clic en una fila */
@@ -84,7 +79,7 @@ static void build_rows(void) {
 static int want_h(void) {
   int h = content_h();
   if (P.kind == PANE_NOTIF) h = MAX(h, 160); /* del tamano de lo que hay, no de toda la pantalla */
-  if (P.kind == PANE_NET || (P.kind == PANE_BT && bt_shown_on)) h = MAX(h, 300); /* la lista llega despues; apagado no hay lista */
+  if (P.kind == PANE_NET || (P.kind == PANE_BT && bt.on == 1)) h = MAX(h, 300); /* la lista llega despues; apagado no hay lista */
   if (P.kind == PANE_PROJ && P.bar && P.bar->out && P.bar->out->wall.h > BAR_H)
     return P.bar->out->wall.h - BAR_H;
   int limit = MAXH;
@@ -106,6 +101,7 @@ void pane_rebuild(void) {
 void pane_close(void) {
   if (!P.open) return;
   P.clock_timer = sd_event_source_disable_unref(P.clock_timer);
+  if (P.kind == PANE_BT) bt_scan(false);
   text_px_reset(); /* letra grande del reloj, la bateria y el volumen */
   P.open = false;
   P.drag = P.hover = -1;
@@ -131,7 +127,6 @@ void pane_toggle(int kind, Surf *bar) {
   popups_close(); /* cierra Inicio y los paneles viejos */
   if (!bar->ls) return;
   P.kind = kind;
-  P.bt_checked = false;
   P.cal = P.selected_date = 0;
   P.bar = bar;
   P.scroll = 0;

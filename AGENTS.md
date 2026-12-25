@@ -95,7 +95,6 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 **src/bar/**
 - `bar.c`: crear, quitar y refrescar la barra; reloj; atajos Win+N y abrir paneles; cambios de bateria y red (netlink); margen de rc.xml
 - `battery.c`: bateria: icono, porcentaje, avisos de bateria baja y critica, ahorro de bateria (brillo y perfil)
-- `bluetooth.c`: icono de Bluetooth: encendido o apagado (BlueZ), y cambiarlo
 - `brightness.c`: subir o bajar el brillo un paso (teclas y rueda sobre la bateria)
 - `context_menus.c`: menus de clic derecho de Inicio (Win+X), de la barra vacia y de los iconos de la derecha; abrir Settings
 - `groups.c`: agrupar ventanas de una misma app en un boton, y sus miniaturas al pasar el raton
@@ -182,7 +181,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 
 **src/pane/**
 - `battery.c`: panel de bateria: porcentaje, brillo y modo de energia
-- `bluetooth.c`: panel de Bluetooth: buscar, emparejar y conectar
+- `bluetooth.c`: panel de Bluetooth: la lista, buscar y los clics (lo demas, en system/bluetooth.c)
 - `calendar.c`: panel del reloj: hora, mes y dias
 - `input.c`: raton y teclado de todos los paneles
 - `language.c`: panel de idioma del teclado
@@ -206,7 +205,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `monitor_arrange.c`: acomodar las pantallas arrastrandolas
 - `monitors.c`: leer y cambiar pantallas con wlr-randr
 - `pg_apps.c`: pagina Default apps (y la terminal)
-- `pg_bluetooth.c`: pagina Bluetooth
+- `pg_bluetooth.c`: pagina Bluetooth: prenderlo y los aparatos emparejados. Las acciones las hace la barra (labwc-msg bt)
 - `pg_clipboard.c`: pagina Clipboard
 - `pg_datetime.c`: pagina Date & time
 - `pg_display.c`: pagina Display
@@ -234,7 +233,8 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `window.c`: ventana de Settings: tabla de paginas (PAGES), barra lateral y cambio de pagina
 
 **src/system/**
-- `bluetooth.c`: dispositivos emparejados: confianza y audio funcionando, y el agente que acepta emparejar
+- `bluetooth.c`: Bluetooth (BlueZ): que hay y como esta, buscar, emparejar, conectar, olvidar, prenderlo y que el audio quede conectado
+- `bt_agent.c`: el agente de Bluetooth: contesta a BlueZ al emparejar y muestra los codigos
 - `clip_files.c`: copiar, cortar y pegar archivos; propiedades de un archivo
 - `clipboard.c`: vigilar el portapapeles, guardarlo con cliphist y conservarlo al cerrar la app
 - `idle.c`: inactividad: oscurecer, apagar pantallas, bloquear y suspender

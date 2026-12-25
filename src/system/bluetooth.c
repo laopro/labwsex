@@ -1,148 +1,315 @@
-/* system/bluetooth.c: dispositivos emparejados: confianza y audio funcionando, y el agente que acepta emparejar */
+/* system/bluetooth.c: Bluetooth (BlueZ): que hay y como esta, buscar, emparejar, conectar, olvidar, prenderlo y que el audio quede conectado */
 #include "shell.h"
+#include "system/rfkill.h"
 
-/* Bluetooth como en Windows, sin importar como se emparejo (panel, el propio audifono, otro programa):
- * todo dispositivo emparejado queda "de confianza" (se reconecta solo) y, si es de audio, se asegura
- * que el audio de verdad quede conectado y pase a ser la salida. Solo reacciona a avisos de BlueZ. */
-/* OJO: aqui nada espera a BlueZ (todo asincrono). Mientras empareja, BlueZ le pregunta cosas a nuestro agente;
- * si la barra estuviera esperando una respuesta de BlueZ no le contestaria y el audio se quedaria trabado. */
-static struct { char path[128], name[96]; int tries; bool busy; } bta;
-static void bt_done_all(void) { bta.path[0] = 0; bta.busy = false; }
-static void bt_finish(const char *say) {
-  notify_local("Bluetooth", "bluetooth", bta.name[0] ? bta.name : "Bluetooth", say);
-  bt_done_all();
+/* Una sola copia de lo que dice BlueZ, para la barra y el panel. Se vuelve a pedir cuando avisa de un cambio; sin cambios no hace nada.
+ * Nada espera a BlueZ: mientras empareja le pregunta cosas a nuestro agente (bt_agent.c) y hay que contestarle. */
+struct Bt bt = {.on = -1};
+
+/* Un trabajo por aparato: dos a la vez no se estorban, y lo que pidas de uno cancela lo que tuviera pendiente */
+enum { J_AUDIO = BT_FORGET + 1, J_AGAIN, J_SILENT }; /* esperar el audio; reconectar para que llegue; se quedo sin el */
+typedef struct Job { struct Job *next; char path[128], name[96]; int what, tries, rounds; sd_event_source *t; sd_bus_slot *call; } Job;
+static Job *jobs;
+
+static BtDev *dev_in(BtDev *v, int n, const char *path) {
+  for (int i = 0; i < n; i++) if (!strcmp(v[i].path, path)) return &v[i];
+  return NULL;
 }
-static int bt_ensure_later(sd_event_source *s, uint64_t t, void *u) {
-  sd_event_source_unref(s);
-  bta.busy = false;
-  if (bta.path[0]) bt_ensure(bta.path);
-  return 0;
+static BtDev *dev_of(const char *path) { return dev_in(bt.dev, bt.n, path); }
+static Job *job_of(const char *path) {
+  Job *j = jobs;
+  while (j && strcmp(j->path, path)) j = j->next;
+  return j;
 }
-static int bt_reconnect(sd_event_source *s, uint64_t t, void *u);
-static int bt_conn_reply(sd_bus_message *m, void *u, sd_bus_error *e) {
-  /* el primer intento tras desconectar suele fallar al instante: se reintenta; si no, se vuelve a mirar */
-  if (sd_bus_message_is_method_error(m, NULL) && ++bta.tries <= 8) { timer_after(4000, bt_reconnect, NULL); return 0; }
-  timer_after(3000, bt_ensure_later, NULL);
-  return 0;
+static void job_end(Job *j) {
+  Job **p = &jobs;
+  while (*p != j) p = &(*p)->next;
+  *p = j->next;
+  sd_event_source_disable_unref(j->t);
+  sd_bus_slot_unref(j->call);
+  free(j);
+  bt_pane_changed();
 }
-static int bt_reconnect(sd_event_source *s, uint64_t t, void *u) {
-  sd_event_source_unref(s);
-  bluez(bta.path, "Device1", "Connect", bt_conn_reply, NULL, "");
-  return 0;
+static Job *job_new(const char *path, int what) {
+  Job *j = job_of(path);
+  BtDev *d = dev_of(path);
+  if (j) job_end(j);
+  j = calloc(1, sizeof *j);
+  snprintf(j->path, sizeof j->path, "%s", path);
+  snprintf(j->name, sizeof j->name, "%s", d ? d->name : "Bluetooth");
+  j->what = what;
+  j->next = jobs;
+  return jobs = j;
 }
-static int bt_disc_reply(sd_bus_message *m, void *u, sd_bus_error *e) {
-  timer_after(3000, bt_reconnect, NULL);
-  return 0;
+static void job_call(Job *j, const char *iface, const char *method, sd_bus_message_handler_t done) {
+  sd_bus_message *m = NULL;
+  bool forget = j->what == BT_FORGET;
+  j->call = sd_bus_slot_unref(j->call);
+  if (sd_bus_message_new_method_call(G.sys, &m, "org.bluez", forget ? bt.adapter : j->path, iface, method) < 0) return;
+  if (forget) sd_bus_message_append(m, "o", j->path);
+  sd_bus_call_async(G.sys, &j->call, m, done, j, 60 * 1000000ULL); /* emparejar puede tardar */
+  sd_bus_message_unref(m);
 }
-static void bt_audio_ready(const char *out, int st, void *u) {
-  bar_refresh_volume();
-  if (out && !strncmp(out, "ok", 2)) { /* el audio ya sale por ahi */
-    bt_finish("Connected and ready to use");
-    return;
-  }
-  if (++bta.tries > 8) {
-    bt_finish("Couldn't connect the audio. Put it back in its case, take it out and try again");
-    return;
-  }
-  /* conectado "a medias" (sin audio): asi se quedan muchos audifonos al emparejar (p. ej. Redmi Buds) y
-   * "Connect" solo responde "busy". Lo que si funciona es desconectar y volver a conectar. */
-  bluez(bta.path, "Device1", "Disconnect", bt_disc_reply, NULL, "");
+static void job_later(Job *j, int ms, sd_event_time_handler_t fn) {
+  sd_event_source_disable_unref(j->t);
+  j->t = timer_after(ms, fn, j);
 }
-/* respuesta de GetAll(Device1): decide que hacer */
-static int bt_got(sd_bus_message *m, void *u, sd_bus_error *e) {
-  int paired = 0, conn = 0, trusted = 0;
-  bool audio = false;
-  if (sd_bus_message_is_method_error(m, NULL)) { bt_done_all(); return 0; }
-  for (const char *k = NULL; bus_next(m, "sv", &k);) {
-    if (!strcmp(k, "Paired") || !strcmp(k, "Bonded")) paired |= bus_int(m, "b", 0);
-    else if (!strcmp(k, "Connected")) conn = bus_int(m, "b", 0);
-    else if (!strcmp(k, "Trusted")) trusted = bus_int(m, "b", 0);
-    else if (!strcmp(k, "Alias")) bus_copy(m, bta.name, sizeof bta.name);
-    else if (!strcmp(k, "Icon")) {
-      char icon[32] = "";
-      bus_copy(m, icon, sizeof icon);
-      audio |= !strncmp(icon, "audio-", 6);
-    } else if (!strcmp(k, "UUIDs") && sd_bus_message_enter_container(m, 'v', "as") > 0) {
-      sd_bus_message_enter_container(m, 'a', "s");
-      const char *id;
-      while (sd_bus_message_read(m, "s", &id) > 0)
-        if (!strncmp(id, "0000110b", 8) || !strncmp(id, "0000111e", 8) || !strncmp(id, "00001108", 8)) audio = true; /* audio, manos libres, auricular */
-      sd_bus_message_exit_container(m);
-      sd_bus_message_exit_container(m);
-    }
-  }
-  if (!conn) { bt_done_all(); return 0; }
-  if (!paired) { /* se conecto antes de terminar de emparejar: volver a mirar en un rato */
-    if (++bta.tries <= 10) timer_after(2000, bt_ensure_later, NULL); else bt_done_all();
+static void tell(const char *name, const char *text) { if (!bt_pane_say(text)) notify_local("Bluetooth", "bluetooth", name, text); }
+static void fail(Job *j, const char *text) { tell(j->name, text); job_end(j); }
+
+const char *bt_doing(const char *path) {
+  static const char *const SAY[] = {[BT_PAIR] = "Pairing…", [BT_CONNECT] = "Connecting…", [BT_DISCONNECT] = "Disconnecting…", [BT_FORGET] = "Removing…",
+                                    [J_AUDIO] = "Connecting the sound…", [J_AGAIN] = "Connecting the sound…", [J_SILENT] = "Connected without sound"};
+  Job *j = job_of(path);
+  BtDev *d = dev_of(path);
+  return !j || (j->what == J_AUDIO && d && (!d->sink || d->audio)) ? NULL : SAY[j->what];
+}
+bool bt_pairing(const char *path) { Job *j = job_of(path); return j && j->what == BT_PAIR; }
+bool bt_known(const char *path) { BtDev *d = dev_of(path); return bt_pairing(path) || (d && d->paired); }
+void bt_code(const char *path, const char *text) { Job *j = job_of(path); if (j) tell(j->name, text); }
+
+/* ---------- audio ----------
+ * WirePlumber y BlueZ conectan el audio solos, pero algunos audifonos (Redmi Buds) se quedan "a medias": conectados y sin audio.
+ * Si en 10 s no llega, se desconecta y se vuelve a conectar, dos veces como mucho. */
+static void job_connect(Job *j);
+static int again(sd_event_source *s, uint64_t t, void *u) { job_connect(u); return 0; }
+static int cut(sd_bus_message *m, void *u, sd_bus_error *e) { job_later(u, 3000, again); return 0; }
+static int audio_late(sd_event_source *s, uint64_t t, void *u) {
+  Job *j = u;
+  BtDev *d = dev_of(j->path);
+  if (!d || !d->connected || !d->sink || d->audio) { job_end(j); return 0; }
+  if (j->rounds++ >= 2) {
+    j->what = J_SILENT; /* se queda hasta que se desconecte: no insistir */
+    tell(j->name, "Connected without sound. Put it back in its case, take it out and try again");
+    bt_pane_changed();
     return 0;
   }
-  if (!trusted) /* "de confianza": se reconecta solo la proxima vez, como en Windows */
-    bluez_set(bta.path, "Device1", "Trusted", true, NULL);
-  const char *dev = strstr(bta.path, "/dev_");
-  if (!audio || !dev || strlen(dev + 5) >= 24) { bt_done_all(); return 0; }
-  bt_audio_use(dev + 5, bt_audio_ready);
+  j->what = J_AGAIN;
+  j->tries = 0;
+  job_call(j, "org.bluez.Device1", "Disconnect", cut);
+  bt_pane_changed();
   return 0;
 }
-void bt_ensure(const char *path) {
-  if (bta.busy) return; /* ya se esta encargando (de uno a la vez) */
-  if (path && *path && path != bta.path) { /* bt_ensure_later pasa bta.path: no copiarlo sobre si mismo */
-    if (strcmp(bta.path, path)) { bta.tries = 0; bta.name[0] = 0; }
-    snprintf(bta.path, sizeof bta.path, "%s", path);
-  }
-  if (!bta.path[0]) return;
-  bta.busy = true;
-  if (sd_bus_call_method_async(G.sys, NULL, "org.bluez", bta.path, "org.freedesktop.DBus.Properties", "GetAll", bt_got, NULL, "s", "org.bluez.Device1") < 0)
-    bt_done_all(); /* nunca quedarse "ocupado" sin nada en marcha */
+static void audio_wait(Job *j) { j->what = J_AUDIO; job_later(j, 10000, audio_late); bt_pane_changed(); }
+static void audio_ready(const char *out, int st, void *path) {
+  BtDev *d = dev_of(path);
+  bool ok = !strncmp(out, "ok", 2);
+  if (ok) bar_refresh_volume();
+  if (d && d->connected) tell(d->name, ok ? "Connected and ready to use" : "Connected, but its sound output did not appear");
+  free(path);
 }
-static int bt_changed(sd_bus_message *m, void *u, sd_bus_error *e) {
-  const char *iface = NULL, *path = sd_bus_message_get_path(m);
-  if (!path || !strstr(path, "/dev_") || sd_bus_message_read(m, "s", &iface) < 0 || strcmp(iface, "org.bluez.Device1")) return 0;
-  bool act = false;
+static void audio_use(const BtDev *d) { bt_audio_use(strstr(d->path, "/dev_") + 5, audio_ready, strdup(d->path)); }
+
+/* ---------- conectar y emparejar ---------- */
+static int connected(sd_bus_message *m, void *u, sd_bus_error *e) {
+  Job *j = u;
+  const sd_bus_error *err = sd_bus_message_get_error(m);
+  if (!err || sd_bus_error_has_name(err, "org.bluez.Error.AlreadyConnected")) { audio_wait(j); return 0; }
+  const char *msg = err->message ? err->message : "";
+  if (strstr(msg, "key-missing") || strstr(err->name, "Authentication")) {
+    fail(j, "The pairing is no longer valid. Remove it here and pair it again");
+    return 0;
+  }
+  /* recien emparejados o recien desconectados muchos rechazan el primer intento. "timeout" es que no esta: ahi no se insiste */
+  bool absent = strstr(msg, "timeout") || strstr(msg, "not-powered");
+  if (++j->tries < 4 && (!absent || j->what == J_AGAIN)) job_later(j, 3000, again);
+  else fail(j, "Couldn't connect. Is it turned on, out of its case and nearby?");
+  return 0;
+}
+static void job_connect(Job *j) { job_call(j, "org.bluez.Device1", "Connect", connected); }
+static int pair_again(sd_event_source *s, uint64_t t, void *u);
+static int paired(sd_bus_message *m, void *u, sd_bus_error *e) {
+  Job *j = u;
+  const sd_bus_error *err = sd_bus_message_get_error(m);
+  if (err && sd_bus_error_has_name(err, "org.bluez.Error.InProgress") && ++j->tries < 4) { job_later(j, 3000, pair_again); return 0; }
+  if (err && !sd_bus_error_has_name(err, "org.bluez.Error.AlreadyExists")) {
+    fail(j, "Couldn't pair. Put it in pairing mode (usually hold its button) and try again");
+    return 0;
+  }
+  bluez_set(j->path, "Device1", "Trusted", true, NULL); /* asi se reconecta solo la proxima vez */
+  bt_pane_say(""); /* el codigo ya no hace falta */
+  j->what = BT_CONNECT;
+  j->tries = 0;
+  job_connect(j);
+  bt_pane_changed();
+  return 0;
+}
+static int pair_again(sd_event_source *s, uint64_t t, void *u) { job_call(u, "org.bluez.Device1", "Pair", paired); return 0; }
+static int finished(sd_bus_message *m, void *u, sd_bus_error *e) { /* desconectar u olvidar */
+  if (sd_bus_message_is_method_error(m, NULL)) fail(u, "Couldn't do it. Try again");
+  else job_end(u);
+  return 0;
+}
+void bt_do(int what, const char *path) {
+  if (!G.sys || !dev_of(path)) return;
+  Job *j = job_new(path, what);
+  if (what == BT_PAIR || what == BT_CONNECT) bt_scan(false); /* buscar estorba */
+  if (what == BT_PAIR) {
+    bluez_set(bt.adapter, "Adapter1", "Pairable", true, NULL); /* sin esto BlueZ no guarda la clave y luego no reconecta */
+    job_call(j, "org.bluez.Device1", "Pair", paired);
+  } else if (what == BT_CONNECT) job_connect(j);
+  else if (what == BT_DISCONNECT) job_call(j, "org.bluez.Device1", "Disconnect", finished);
+  else job_call(j, "org.bluez.Adapter1", "RemoveDevice", finished);
+  bt_pane_changed();
+}
+void bt_command(const char *a) { /* de Settings: "add" abre el panel buscando; pair, connect, disconnect o forget y la ruta de BlueZ */
+  if (!strcmp(a, "add")) { if (pane_kind() != PANE_BT) bar_pane_key("bt"); bt_scan(true); return; }
+  static const char *const WHAT[] = {[BT_PAIR] = "pair ", [BT_CONNECT] = "connect ", [BT_DISCONNECT] = "disconnect ", [BT_FORGET] = "forget "};
+  for (int i = BT_PAIR; i <= BT_FORGET; i++) if (!strncmp(a, WHAT[i], strlen(WHAT[i]))) { bt_do(i, a + strlen(WHAT[i])); return; }
+}
+
+/* ---------- buscar ---------- */
+static char scan_on[128]; /* el adaptador que esta buscando */
+static sd_event_source *scan_t;
+bool bt_scanning(void) { return *scan_on; }
+static int scan_end(sd_event_source *s, uint64_t t, void *u) { bt_scan(false); return 0; }
+static int scan_started(sd_bus_message *m, void *u, sd_bus_error *e) {
+  if (!sd_bus_message_is_method_error(m, NULL) || !*scan_on) return 0;
+  bt_scan(false);
+  tell("Bluetooth", "Couldn't search. Turn Bluetooth off and on");
+  return 0;
+}
+void bt_scan(bool on) {
+  if (on == !!*scan_on || (on && bt.on != 1)) return;
+  scan_t = sd_event_source_disable_unref(scan_t);
+  if (on) {
+    snprintf(scan_on, sizeof scan_on, "%s", bt.adapter);
+    bluez(scan_on, "Adapter1", "StartDiscovery", scan_started, NULL, "");
+    scan_t = timer_after(30000, scan_end, NULL);
+  } else {
+    bluez(scan_on, "Adapter1", "StopDiscovery", NULL, NULL, "");
+    *scan_on = 0;
+  }
+  bt_pane_changed();
+}
+
+/* ---------- prender y apagar ---------- */
+static void powered(int status, void *on) {
+  if (status) tell("Bluetooth", on ? "Couldn't turn on Bluetooth" : "Couldn't turn off Bluetooth");
+  bt_pane_changed();
+}
+void bt_power(bool on) {
+  if (!on) { bt_scan(false); while (jobs) job_end(jobs); }
+  const char *v[] = {"sh", "-c", on ? BT_ON : BT_OFF, NULL};
+  wait_child(spawn(v, -1), powered, (void *)(intptr_t)on);
+}
+
+/* ---------- lo que dice BlueZ ---------- */
+static bool has_uuid(sd_bus_message *m, bool *headset) { /* variante "as": ¿recibe audio (A2DP)?, ¿es auricular o manos libres? */
+  bool sink = false;
+  const char *id;
+  if (sd_bus_message_enter_container(m, 'v', "as") <= 0) return false;
+  sd_bus_message_enter_container(m, 'a', "s");
+  while (sd_bus_message_read(m, "s", &id) > 0) {
+    sink |= !strncmp(id, "0000110b", 8);
+    *headset |= !strncmp(id, "0000111e", 8) || !strncmp(id, "00001108", 8);
+  }
+  sd_bus_message_exit_container(m);
+  sd_bus_message_exit_container(m);
+  return sink;
+}
+static void read_device(sd_bus_message *m, BtDev *d) {
   for (const char *k = NULL; bus_next(m, "sv", &k);) {
-    if (!strcmp(k, "UUIDs")) act = true; /* servicios recien leidos */
-    else if (!strcmp(k, "Connected") || !strcmp(k, "Paired") || !strcmp(k, "Bonded") || !strcmp(k, "ServicesResolved")) act |= bus_int(m, "b", 0);
+    if (!strcmp(k, "Alias")) bus_copy(m, d->name, sizeof d->name);
+    else if (!strcmp(k, "Icon")) bus_copy(m, d->icon, sizeof d->icon);
+    else if (!strcmp(k, "Paired") || !strcmp(k, "Bonded")) d->paired |= bus_int(m, "b", 0);
+    else if (!strcmp(k, "Connected")) d->connected = bus_int(m, "b", 0);
+    else if (!strcmp(k, "UUIDs")) d->sink = has_uuid(m, &d->headset);
   }
-  if (act) bt_ensure(path);
+}
+static bool under(const char *path, const char *parent) { size_t n = strlen(parent); return n && !strncmp(path, parent, n) && path[n] == '/'; }
+static struct Bt read_all(sd_bus_message *m) {
+  struct Bt now = {.on = -1};
+  for (const char *path = NULL; bus_next(m, "oa{sa{sv}}", &path);)
+    for (const char *ifc = NULL; bus_next(m, "sa{sv}", &ifc);) {
+      if (!strcmp(ifc, "org.bluez.Adapter1")) { /* con varios, uno prendido */
+        int on = 0;
+        for (const char *k = NULL; bus_next(m, "sv", &k);) if (!strcmp(k, "Powered")) on = bus_int(m, "b", 0);
+        if (on > now.on) { now.on = on; snprintf(now.adapter, sizeof now.adapter, "%s", path); }
+      } else if (!strcmp(ifc, "org.bluez.Device1")) {
+        now.dev = realloc(now.dev, (now.n + 1) * sizeof *now.dev);
+        BtDev *d = memset(&now.dev[now.n++], 0, sizeof *d); /* memset: se comparan con memcmp */
+        d->battery = -1;
+        snprintf(d->path, sizeof d->path, "%s", path);
+        read_device(m, d);
+      }
+    }
+  int n = 0;
+  for (int i = 0; i < now.n; i++) if (under(now.dev[i].path, now.adapter)) now.dev[n++] = now.dev[i];
+  now.n = n;
+  sd_bus_message_rewind(m, true);
+  for (const char *path = NULL; bus_next(m, "oa{sa{sv}}", &path);)
+    for (const char *ifc = NULL; bus_next(m, "sa{sv}", &ifc);) {
+      bool bat = !strcmp(ifc, "org.bluez.Battery1"), audio = !strcmp(ifc, "org.bluez.MediaTransport1");
+      for (int i = 0; (bat || audio) && i < n; i++) {
+        if (audio && under(path, now.dev[i].path)) now.dev[i].audio = true;
+        if (bat && !strcmp(path, now.dev[i].path))
+          for (const char *k = NULL; bus_next(m, "sv", &k);) if (!strcmp(k, "Percentage")) now.dev[i].battery = bus_int(m, "y", -1);
+      }
+    }
+  return now;
+}
+/* lo que hay que hacer por cada cambio. first: la barra acaba de abrir, lo que ya sonaba se deja como esta */
+static void follow(const struct Bt *was, bool first) {
+  for (Job *j = jobs, *next; j; j = next) {
+    next = j->next;
+    BtDev *d = dev_of(j->path);
+    if (!d || (!d->connected && (j->what == J_AUDIO || j->what == J_SILENT)) || (d->audio && j->what > BT_FORGET)) job_end(j);
+  }
+  for (int i = 0; i < bt.n; i++) {
+    BtDev *d = &bt.dev[i], *old = dev_in(was->dev, was->n, d->path);
+    if (!d->connected || !d->paired) continue;
+    if (d->sink ? d->audio && !(old && old->audio) : d->headset && !(old && old->connected)) { if (!first) audio_use(d); }
+    else if (d->sink && !d->audio && !job_of(d->path)) audio_wait(job_new(d->path, J_AUDIO));
+  }
+}
+static sd_event_source *soon;
+static sd_bus_slot *asking;
+static int got(sd_bus_message *m, void *u, sd_bus_error *e) {
+  static bool known;
+  struct Bt was = bt;
+  bool ok = !sd_bus_message_is_method_error(m, NULL);
+  asking = sd_bus_slot_unref(asking);
+  bt = ok ? read_all(m) : (struct Bt){.on = -1};
+  if (bt.on != 1) { while (jobs) job_end(jobs); if (*scan_on) bt_scan(false); }
+  follow(&was, !known);
+  known |= ok;
+  if (bt.on != was.on) bar_dirty_all();
+  if (bt.on != was.on || bt.n != was.n || (bt.n && memcmp(bt.dev, was.dev, bt.n * sizeof *bt.dev))) bt_pane_changed();
+  free(was.dev);
   return 0;
 }
-/* Agente de Bluetooth: sin uno, BlueZ no puede emparejar casi nada (audifonos, mandos...). Como en Windows,
- * lo pide el usuario desde el panel, asi que se acepta solo (sin PIN que escribir). */
-static int ag_ok(sd_bus_message *m, void *u, sd_bus_error *e) { return sd_bus_reply_method_return(m, ""); }
-static int ag_pin(sd_bus_message *m, void *u, sd_bus_error *e) { return sd_bus_reply_method_return(m, "s", "0000"); }
-static int ag_passkey(sd_bus_message *m, void *u, sd_bus_error *e) { return sd_bus_reply_method_return(m, "u", 0); }
-static const sd_bus_vtable AGENT[] = {
-    SD_BUS_VTABLE_START(0),
-    SD_BUS_METHOD("Release", "", "", ag_ok, SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("RequestPinCode", "o", "s", ag_pin, SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("DisplayPinCode", "os", "", ag_ok, SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("RequestPasskey", "o", "u", ag_passkey, SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("DisplayPasskey", "ouq", "", ag_ok, SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("RequestConfirmation", "ou", "", ag_ok, SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("RequestAuthorization", "o", "", ag_ok, SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("AuthorizeService", "os", "", ag_ok, SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("Cancel", "", "", ag_ok, SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_VTABLE_END};
-static int ag_registered(sd_bus_message *m, void *u, sd_bus_error *e) {
-  if (!sd_bus_message_is_method_error(m, NULL))
-    bluez("/org/bluez", "AgentManager1", "RequestDefaultAgent", NULL, NULL, "o", "/labwc/agent");
+static int ask(sd_event_source *s, uint64_t t, void *u) {
+  soon = sd_event_source_disable_unref(soon);
+  sd_bus_slot_unref(asking); /* la respuesta anterior ya no sirve */
+  asking = NULL;
+  sd_bus_call_method_async(G.sys, &asking, "org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", got, NULL, "");
   return 0;
 }
-static void bt_agent(void) {
-  sd_bus_add_object_vtable(G.sys, NULL, "/labwc/agent", "org.bluez.Agent1", AGENT, NULL);
-  bluez("/org/bluez", "AgentManager1", "RegisterAgent", ag_registered, NULL, "os", "/labwc/agent",
-                           "NoInputNoOutput");
+static void refresh(void) { if (!soon) soon = timer_after(200, ask, NULL); } /* juntar varios avisos seguidos */
+static int changed(sd_bus_message *m, void *u, sd_bus_error *e) {
+  const char *ifc = "";
+  sd_bus_message_read(m, "s", &ifc);
+  bool dev = !strcmp(ifc, "org.bluez.Device1"), hit = !strcmp(ifc, "org.bluez.Adapter1") || !strcmp(ifc, "org.bluez.Battery1");
+  if (dev)
+    for (const char *k = NULL; bus_next(m, "sv", &k);)
+      hit |= !strcmp(k, "Connected") || !strcmp(k, "Paired") || !strcmp(k, "Bonded") || !strcmp(k, "UUIDs") || !strcmp(k, "Alias"); /* no la senal */
+  if (hit) refresh();
+  return 0;
 }
-/* si BlueZ se reinicia (o arranca despues que la barra) hay que volver a registrarse */
-static int bluez_owner(sd_bus_message *m, void *u, sd_bus_error *e) {
+static int objects(sd_bus_message *m, void *u, sd_bus_error *e) { refresh(); return 0; }
+static int owner(sd_bus_message *m, void *u, sd_bus_error *e) { /* BlueZ arranco (hay que registrarse otra vez) o se fue */
   const char *name, *old, *now;
-  if (sd_bus_message_read(m, "sss", &name, &old, &now) >= 0 && now && *now) bt_agent();
+  if (sd_bus_message_read(m, "sss", &name, &old, &now) > 0 && *now) bt_agent();
+  refresh();
   return 0;
 }
 void bluetooth_init(void) {
   if (!G.sys) return;
-  sd_bus_add_match(G.sys, NULL, "type='signal',sender='org.bluez',interface='org.freedesktop.DBus.Properties',"
-      "member='PropertiesChanged',arg0='org.bluez.Device1'",
-                   bt_changed, NULL);
-  sd_bus_add_match(G.sys, NULL, "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.bluez'", bluez_owner, NULL);
+  sd_bus_match_signal(G.sys, NULL, "org.bluez", NULL, "org.freedesktop.DBus.Properties", "PropertiesChanged", changed, NULL);
+  sd_bus_match_signal(G.sys, NULL, "org.bluez", "/", "org.freedesktop.DBus.ObjectManager", NULL, objects, NULL);
+  sd_bus_add_match(G.sys, NULL, "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.bluez'", owner, NULL);
+  bt_agent_init();
   bt_agent();
+  refresh();
 }

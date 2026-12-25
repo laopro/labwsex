@@ -27,23 +27,23 @@ static gboolean has_battery(void) {
   if (d) g_dir_close(d);
   return r;
 }
-/* el tiempo antes de hibernar lo lee el sistema (systemd): se escribe con sudo en una terminal */
-static void on_hibernate(GtkComboBox *c, gpointer u) {
+/* el tiempo antes de hibernar es del sistema (systemd): se lee y se escribe ahi, con contrasena. Sin copia propia que pueda mentir */
+#define SLEEP_CONF "/etc/systemd/sleep.conf.d/labwc-ligero.conf"
+#define LID_CONF "/etc/systemd/logind.conf.d/labwc-ligero.conf"
+static int hibernate_after(void) { /* minutos; 0: nunca */
+  g_autofree char *t = NULL;
+  const char *v = g_file_get_contents(SLEEP_CONF, &t, NULL, NULL) ? strstr(t, "HibernateDelaySec=") : NULL;
+  return v ? atoi(v + 18) : 0;
+}
+static void on_hibernate(GtkComboBox *c, gpointer box) {
   const char *id = gtk_combo_box_get_active_id(c);
   if (!id) return;
   int min = atoi(id);
-  cfg_set_int("power", "hibernate_after", min, FALSE);
-  char *script = min > 0 ? g_strdup_printf("mkdir -p /etc/systemd/sleep.conf.d /etc/systemd/logind.conf.d && "
-                                           "printf '[Sleep]\\nHibernateDelaySec=%dmin\\n' > /etc/systemd/sleep.conf.d/labwc-ligero.conf && "
-                                           "printf '[Login]\\nHandleLidSwitch=suspend-then-hibernate\\n' > /etc/systemd/logind.conf.d/labwc-ligero.conf && "
-                                           "systemctl kill -s HUP systemd-logind", min)
-                         : g_strdup("rm -f /etc/systemd/sleep.conf.d/labwc-ligero.conf /etc/systemd/logind.conf.d/labwc-ligero.conf && "
-                                    "systemctl kill -s HUP systemd-logind");
-  char *cmd = g_strdup_printf("echo 'Saving the sleep setting for the whole system (asks for your password).'; echo; "
-                              "if sudo sh -c \"%s\"; then echo Done.; else echo 'Not saved.'; fi; sleep 2", script);
-  const char *v[] = {"foot", "-T", "Sleep settings", "-W", "70x8", "sh", "-c", cmd, NULL};
-  g_spawn_async(NULL, (char **)v, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
-  g_free(script); g_free(cmd);
+  g_autofree char *write = g_strdup_printf("mkdir -p /etc/systemd/sleep.conf.d /etc/systemd/logind.conf.d && "
+                                           "printf \"[Sleep]\\nHibernateDelaySec=%dmin\\n\" > " SLEEP_CONF " && "
+                                           "printf \"[Login]\\nHandleLidSwitch=suspend-then-hibernate\\n\" > " LID_CONF, min);
+  g_autofree char *cmd = g_strdup_printf("sudo sh -c '%s && systemctl kill -s HUP systemd-logind'", min > 0 ? write : "rm -f " SLEEP_CONF " " LID_CONF);
+  sh_admin(cmd, box); /* al cerrar la terminal la pagina se rehace con lo que quedo de verdad */
 }
 static void power_page(GtkWidget *b) {
   gboolean hib = logind_yes("CanHibernate");
@@ -70,10 +70,10 @@ static void power_page(GtkWidget *b) {
   GtkWidget *c = gtk_combo_box_text_new();
   const char *opt[][2] = {{"0", "Never"}, {"30", "30 minutes"}, {"60", "1 hour"}, {"120", "2 hours"}, {"180", "3 hours"}, {"360", "6 hours"}};
   for (guint i = 0; i < G_N_ELEMENTS(opt); i++) gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c), opt[i][0], opt[i][1]);
-  char *cur = g_strdup_printf("%d", cfg_int("power", "hibernate_after", 0));
+  char *cur = g_strdup_printf("%d", hibernate_after());
   combo_show(c, cur);
   g_free(cur);
-  g_signal_connect(c, "changed", G_CALLBACK(on_hibernate), NULL);
+  g_signal_connect(c, "changed", G_CALLBACK(on_hibernate), b);
   ui_row(b, "Hibernate after sleeping for", "Saves everything to disk and turns off, so a sleeping laptop doesn't run out of battery", c);
 }
 

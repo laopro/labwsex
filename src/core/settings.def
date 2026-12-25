@@ -39,7 +39,6 @@ NUM(suspend_min, "power", "suspend_minutes", 30, 0, 600, FX_IDLE)
 NUM(suspend_min_bat, "power", "suspend_minutes_battery", 15, 0, 600, FX_IDLE)
 NUM(screen_min, "power", "screen_off_minutes", 10, 0, 600, FX_IDLE)
 NUM(screen_min_bat, "power", "screen_off_minutes_battery", 5, 0, 600, FX_IDLE)
-NUM(hib_after, "power", "hibernate_after", 0, 0, 1440, 0)
 TEXT(power_button, 16, "power", "button", "menu", 0) /* menu, suspend, hibernate, poweroff, lock, nothing */
 NUM(lock_dim, "lock", "dim", 40, 0, 90, 0) /* % que se oscurece el fondo de la pantalla de bloqueo */
 NUM(saver, "battery", "saver", 20, 0, 50, 0) /* % en el que entra el ahorro */

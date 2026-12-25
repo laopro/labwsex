@@ -35,15 +35,16 @@ with tempfile.TemporaryDirectory() as tmp:
     (cfg/'settings.ini').write_text('[bar]\nshow_volume=false\n')
     flags = subprocess.check_output(['pkg-config','--cflags','--libs','wayland-client'],text=True).split()
     subprocess.run(['cc','-O1','-w',f'-I{protocols}',here/'pointer.c',protocols/'wlr-virtual-pointer.c',protocols/'xdg-shell.c','-o',home/'pointer',*flags],check=True)
+    flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'libsystemd'], text=True).split()
+    subprocess.run(['cc', '-O1', here/'network.c', '-o', home/'network', *flags], check=True)
     env = dict(HOME=tmp, XDG_RUNTIME_DIR=tmp, XDG_CONFIG_HOME=str(cfg.parent), PATH=tmp+':'+os.environ['PATH'], LC_ALL='C.UTF-8',
-               DBUS_SESSION_BUS_ADDRESS=os.environ['DBUS_SESSION_BUS_ADDRESS'], DBUS_SYSTEM_BUS_ADDRESS='unix:path='+tmp+'/disabled',
+               DBUS_SESSION_BUS_ADDRESS=os.environ['DBUS_SESSION_BUS_ADDRESS'],
                WLR_BACKENDS='headless', WLR_RENDERER='pixman')
     # one secured network, and what it is asked to do
     (home/'nmcli').write_text(f"""#!/bin/sh
 case "$*" in
-  *'radio wifi') echo enabled ;;
   *'connection show') ;;
-  *connect*) echo "$*" >> {home}/connect ;;
+  *connect*) read key; echo "$* / $key" >> {home}/connect ;;
   *) echo ':80:WPA2:Home' ;;
 esac
 """)
@@ -76,6 +77,10 @@ esac
         return subprocess.run(['grim', '-g', area, '-t', 'ppm', '-'], env=env, check=True, capture_output=True).stdout
     labwc = start('labwc', '-d', '-C', cfg, stderr=open(home/'labwc.log', 'w'))
     try:
+        bus = start('dbus-daemon', '--session', '--nofork', '--print-address=1', stdout=subprocess.PIPE, text=True)
+        env['DBUS_SYSTEM_BUS_ADDRESS'] = bus.stdout.readline().strip()
+        network = start(home/'network', stdout=subprocess.PIPE, text=True)
+        assert network.stdout.readline().strip() == 'ready'
         wait((home/'wayland-0').exists)
         env['WAYLAND_DISPLAY'] = 'wayland-0'
         subprocess.run(['wlr-randr','--output','HEADLESS-1','--custom-mode','1920x1080'],env=env,check=True)
@@ -158,7 +163,7 @@ esac
             keys('-k', 'Down', '-k', 'Down', '-k', 'Return', '-k', 'Down', '-k', 'Return')
             keys('secret-1', '-k', 'Return')
             wait((home/'connect').exists, 'the Wi-Fi password')
-            assert 'connect Home password secret-1' in (home/'connect').read_text(), (home/'connect').read_text()
+            assert (home/'connect').read_text() == '--ask device wifi connect Home / secret-1\n', (home/'connect').read_text()
         if sys.argv[3] == '2':
             before = screen('0,800 1920x230')[-1920*230*3:] # only next to the bar: the windows change above
             send('pane tray')

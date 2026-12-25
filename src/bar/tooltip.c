@@ -29,7 +29,7 @@ static void text_of(int kind, int idx, char *o, size_t n) {
   case K_TRAY: s = tray_tip(idx); break;
   case K_TRAYBOX: s = "Show hidden icons"; break;
   case K_DRIVES: s = "Safely Remove Hardware and Eject Media"; break;
-  case K_BT: s = bt_on == 1 ? "Bluetooth Devices" : "Bluetooth is off"; break;
+  case K_BT: s = bt.on == 1 ? "Bluetooth Devices" : "Bluetooth is off"; break;
   case K_DESK: s = "Show desktop"; break;
   case K_SYS: case K_TEMP: case K_FREQ: s = meter_tip[idx]; break;
   case K_NET: net_tip(o, n); return;

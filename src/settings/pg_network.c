@@ -35,13 +35,14 @@ static void wifi_connect(GtkButton *btn, gpointer box) {
     gtk_container_add(GTK_CONTAINER(ca), e);
     gtk_widget_show_all(d);
     if (gtk_dialog_run(GTK_DIALOG(d)) == GTK_RESPONSE_OK && *gtk_entry_get_text(GTK_ENTRY(e))) {
-      char *pw = g_shell_quote(gtk_entry_get_text(GTK_ENTRY(e)));
-      cmd = g_strdup_printf("nmcli device wifi connect %s password %s", q, pw);
-      g_free(pw);
+      /* la clave no va en la orden, que cualquier programa puede leer: nmcli la pregunta */
+      g_setenv("WIFI_KEY", gtk_entry_get_text(GTK_ENTRY(e)), TRUE);
+      cmd = g_strdup_printf("printf '%%s\\n' \"$WIFI_KEY\" | nmcli --ask device wifi connect %s", q);
     }
     gtk_widget_destroy(d);
   }
   if (cmd) { gtk_widget_set_sensitive(GTK_WIDGET(btn), FALSE); gtk_button_set_label(btn, "Connecting…"); sh_async(cmd, box); }
+  g_unsetenv("WIFI_KEY");
   g_free(q); g_free(cmd);
 }
 void pg_network(GtkWidget *b) {
@@ -86,7 +87,7 @@ void pg_network(GtkWidget *b) {
     g_strfreev(f);
   }
   g_strfreev(ln); g_free(saved);
-  ui_row(b, "Available networks", NULL, ui_cmd_button("Refresh", "nmcli device wifi rescan; sleep 3", "Searching…", b));
+  ui_row(b, "Available networks", NULL, ui_cmd_button("Refresh", "nmcli device wifi list --rescan yes", "Searching…", b));
   char *list = sh_out("nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list --rescan no");
   ln = g_strsplit(list, "\n", -1);
   GString *seen = g_string_new("\n");

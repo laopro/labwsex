@@ -38,6 +38,7 @@ static const struct { const char *name; void (*fn)(const char *arg); bool args; 
     {"powerkey", c_power_key},  /* boton de encendido */
     {"task", c_task, true},     /* Win+1..9 */
     {"pane", c_pane, true},     /* bat net bt vol notif cal proj lang tray */
+    {"bt", bt_command, true},   /* de Settings: add; pair, connect, disconnect y forget con la ruta de BlueZ */
     {"up", c_up},               /* Win+Arriba */
     {"alttab", c_alttab},
     {"showdesk", c_showdesk},   /* Win+D */

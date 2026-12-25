@@ -155,10 +155,6 @@ void layout_menu(Surf *bar);
 extern char clock_text[64];
 int bar_button_pane(int kind); /* K_NET -> PANE_NET...; 0 = no abre panel */
 
-/* bar/bluetooth.c */
-extern int bt_on; /* -1: sin adaptador / sin BlueZ */
-void bt_watch(void);
-
 /* bar/meters.c */
 extern int meter_v[NM];                              /* 0..100 */
 extern char meter_tip[NM][64], meter_val[NM][16];    /* el valor exacto (globo) y el numero que se ve (temperatura, GHz) */

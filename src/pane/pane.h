@@ -28,11 +28,6 @@ struct PaneState {
   /* Wi-Fi */
   char asking[96], pw[128];
   bool show_pw;
-  /* Bluetooth */
-  char adapter[128];
-  sd_event_source *scan_timer;
-  int scan_ticks;
-  bool bt_checked; /* ya se revisaron los audifonos conectados al abrir */
   sd_event_source *clock_timer;
   int selected_date;
   int cal; /* calendario: meses desde el actual */
@@ -44,7 +39,6 @@ struct PaneState {
 #define CAL_WD 36
 #define CAL_CELL 42
 #define CAL_CW ((PW - 2 * PAD) / 7)
-typedef struct { char path[128], name[96], icon[48]; bool paired, connected; int battery; } BtDev;
 #define NM "org.freedesktop.NetworkManager"
 /* Salidas fisicas de las tarjetas. Una tele por HDMI no aparece como "sink" hasta cambiar el perfil
  * de la tarjeta, asi que las que no estan en el perfil activo se ofrecen aparte (como en Windows). */
@@ -62,7 +56,6 @@ int row_at(int x, int y);
 Row *row_add(int k, int id, const char *t, const char *s);
 void pane_say(const char *s);
 void pane_run(const char *const argv[]);
-void after_cmd(const char *out, int st, void *u);
 void pane_rebuild(void);
 
 /* pane/battery.c */
@@ -103,7 +96,6 @@ void sound_set(int id, int v);
 void sound_act(Row *r, int part);
 
 /* pane/bluetooth.c */
-extern bool bt_shown_on; /* para la altura: apagado o sin adaptador no hay lista que esperar */
 void bt_rows(void);
 void bt_act(Row *r, int part);
 

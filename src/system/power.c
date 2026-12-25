@@ -37,8 +37,8 @@ void power_do(const char *act) {
     return;
   }
   case P_SLEEP: /* y luego hibernar, si se eligio en Settings */
-    if (S.hib_after > 0 && can_sth < 0) can_sth = logind_can("CanSuspendThenHibernate");
-    m = S.hib_after > 0 && can_sth ? "SuspendThenHibernate" : "Suspend";
+    if (can_sth < 0) can_sth = logind_can("CanSuspendThenHibernate");
+    m = can_sth && !access("/etc/systemd/sleep.conf.d/labwc-ligero.conf", F_OK) ? "SuspendThenHibernate" : "Suspend";
     break;
   case P_HIBERNATE: m = "Hibernate"; break;
   case P_RESTART: m = "Reboot"; break;

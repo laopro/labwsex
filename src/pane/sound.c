@@ -60,9 +60,9 @@ static int sound_nbts;
   "i=0; while :; do s=$(pactl list short sinks | awk -v a=\"bluez_output.$1\" 'index($2,a)==1{print $2;exit}')\n" \
   "  [ -n \"$s\" ] && break; i=$((i+1)); [ $i -gt 30 ] && exit 2; sleep .2; done\n" \
   "pactl set-default-sink \"$s\" && echo ok" /* capture() no da el codigo de salida: se avisa por la salida */
-void bt_audio_use(const char *addr, CaptureFn done) {
+void bt_audio_use(const char *addr, CaptureFn done, void *data) {
   const char *a[] = {"sh", "-c", BT_AUDIO_SH, "sh", addr, NULL};
-  capture(a, done, NULL);
+  capture(a, done, data);
 }
 static void read_cards(const char *text) {
   char *out = strdup(text), *sv = NULL, card[96] = "", active[96] = "";
@@ -299,7 +299,7 @@ void sound_act(Row *r, int part) {
     P.expand = false;
     snprintf(P.status, sizeof P.status, "Connecting audio...");
     surf_dirty(&P.surf);
-    bt_audio_use(sound_bts[r->id - 500].addr, bt_audio_done);
+    bt_audio_use(sound_bts[r->id - 500].addr, bt_audio_done, NULL);
   } else if (r->id >= 400 && r->id - 400 < sound_nouts) {
     Out o = sound_outs[r->id - 400];
     P.expand = false;

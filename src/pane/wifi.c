@@ -60,25 +60,27 @@ static bool is_known(const char *ssid) {
   snprintf(want, sizeof want, "802-11-wireless:%s\n", ssid);
   return wifi_known && strstr(wifi_known, want);
 }
-static void wifi_state(const char *out, int st, void *token) {
-  if (stale(token)) return;
+static int wifi_state(sd_bus_message *m, void *token, sd_bus_error *e) {
+  if (stale(token)) return 0;
+  int on = sd_bus_message_is_method_error(m, NULL) ? -1 : bus_int(m, "b", -1);
   wifi_ready = true;
-  wifi_available = !strncmp(out,"enabled",7) || !strncmp(out,"disabled",8);
-  wifi_on = !strncmp(out,"enabled",7);
+  wifi_available = on >= 0;
+  wifi_on = on == 1;
   if (wifi_on) {
     const char *k[] = {"env", "LC_ALL=C", "nmcli", "--escape", "no", "-t", "-f", "TYPE,NAME", "connection", "show", NULL};
     capture(k, wifi_saved, token);
     wifi_scan(false);
   }
   pane_rebuild();
+  return 0;
 }
 void wifi_query(bool fresh) {
   if (!P.open || P.kind != PANE_NET) return;
   wifi_epoch++;
-  wifi_ready = false;
   wifi_rescan = fresh;
-  const char *v[] = {"env", "LC_ALL=C", "nmcli", "-t", "radio", "wifi", NULL};
-  capture(v, wifi_state, (void *)wifi_epoch);
+  wifi_ready = !G.sys || sd_bus_call_method_async(G.sys, NULL, NM, "/org/freedesktop/NetworkManager", "org.freedesktop.DBus.Properties", "Get",
+                                                  wifi_state, (void *)wifi_epoch, "ss", NM, "WirelessEnabled") < 0;
+  if (wifi_ready) wifi_available = false;
 }
 static void net_rows(void) {
   if (!wifi_ready || !wifi_available) {
@@ -118,20 +120,23 @@ void wifi_rows(void) {
   net_rows();
   row_add(R_LINK, 900, "Network & Internet settings", NULL); /* como Windows 10: al final, la pagina de Configuracion */
 }
-static void wifi_after(const char *out, int st, void *u) {
+static void wifi_after(int st, void *u) {
   if (!P.open || P.kind != PANE_NET) return;
   free(wifi_known); wifi_known = NULL; /* pudo cambiar (olvidar, conectar a una nueva) */
   wifi_query(false);
-  after_cmd(out, st, u);
+  pane_say(st ? "Something went wrong" : u);
 }
 static void wifi_cmd_refresh(const char *const argv[], const char *busy, const char *ok) {
   pane_say(busy);
-  capture(argv, wifi_after, (void *)ok);
+  wait_child(spawn(argv, -1), wifi_after, (void *)ok);
 }
 void wifi_send(void) {
   if (!P.asking[0]) return;
-  const char *a[] = {"nmcli", "device", "wifi", "connect", P.asking, "password", P.pw, NULL};
+  /* la clave no va en la orden, que cualquier programa puede leer: nmcli la pregunta */
+  const char *a[] = {"sh", "-c", "printf '%s\\n' \"$WIFI_KEY\" | nmcli --ask device wifi connect \"$1\"", "sh", P.asking, NULL};
+  setenv("WIFI_KEY", P.pw, 1);
   wifi_cmd_refresh(a, "Connecting...", "Connected");
+  unsetenv("WIFI_KEY");
   P.asking[0] = 0;
   explicit_bzero(P.pw, sizeof P.pw);
 }

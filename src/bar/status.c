@@ -4,7 +4,7 @@
 static const struct { int kind; const char *key; bool *shown; } HIDEABLE[] = {
     {K_NET, "show_network", &S.show_net}, {K_VOL, "show_volume", &S.show_vol}, {K_BT, "show_bluetooth", &S.show_bt}, {K_BAT, "show_battery", &S.show_bat}};
 #define NHIDE (int)(sizeof HIDEABLE / sizeof *HIDEABLE)
-static bool present(int k) { return k == K_BT ? bt_on >= 0 : k == K_BAT ? bat.have : true; } /* el equipo lo tiene */
+static bool present(int k) { return k == K_BT ? bt.on >= 0 : k == K_BAT ? bat.have : true; } /* el equipo lo tiene */
 bool bar_stat_shown(int k) {
   for (int i = 0; i < NHIDE; i++) if (HIDEABLE[i].kind == k) return *HIDEABLE[i].shown && present(k);
   return false;
@@ -16,9 +16,9 @@ int bar_hidden_kind(int j) { /* el j-esimo de los que van en la cajita; 0: no ha
 int bar_hidden_n(void) { int n = 0; while (bar_hidden_kind(n)) n++; return n; }
 pixman_image_t *bar_stat_img(int k, int px) { /* el de panel del tema y, si no lo tiene, el simbolico; siempre del color del texto */
   static const char *const BT[2][2] = {{"bluetooth-disabled", "bluetooth-disabled-symbolic"}, {"bluetooth-active", "bluetooth-active-symbolic"}};
-  const char *a = k == K_NET ? net.icon[0] : k == K_VOL ? vol.icon[0] : k == K_BAT ? bat.icon[0] : k == K_BT ? BT[bt_on == 1][0]
+  const char *a = k == K_NET ? net.icon[0] : k == K_VOL ? vol.icon[0] : k == K_BAT ? bat.icon[0] : k == K_BT ? BT[bt.on == 1][0]
                   : k == K_TEMP ? "sensors-temperature-symbolic" : NULL; /* los medidores: lo que sigue al raton al arrastrarlos */
-  const char *b = k == K_NET ? net.icon[1] : k == K_VOL ? vol.icon[1] : k == K_BAT ? bat.icon[1] : k == K_BT ? BT[bt_on == 1][1]
+  const char *b = k == K_NET ? net.icon[1] : k == K_VOL ? vol.icon[1] : k == K_BAT ? bat.icon[1] : k == K_BT ? BT[bt.on == 1][1]
                   : "utilities-system-monitor-symbolic";
   pixman_image_t *img = icon_mono(a, px);
   return img ? img : icon_mono(b, px);

@@ -221,6 +221,10 @@ enum { L_APPS = 1, L_SHUTDOWN, L_CLIP }; /* que muestra el lanzador */
 typedef struct { const char *label, *icon, *act; } PowerItem;
 enum { P_LOCK, P_SLEEP, P_HIBERNATE, P_SIGN_OUT, P_RESTART, P_SHUT_DOWN, P_N }; /* indices de POWER */
 typedef struct { uint32_t id; const char *app, *summary, *body, *icon, *entry; } NoteView;
+/* sink: recibe audio; audio: ya lo tiene conectado; headset: auricular o manos libres */
+typedef struct { char path[128], name[96], icon[48]; bool paired, connected, sink, headset, audio; int battery; } BtDev;
+struct Bt { int on, n; char adapter[128]; BtDev *dev; }; /* on -1: sin adaptador o sin BlueZ */
+enum { BT_PAIR = 1, BT_CONNECT, BT_DISCONNECT, BT_FORGET };
 enum { U_MOVE = 1, U_COPY, U_TRASH };
 typedef struct UndoOp UndoOp;
 #define TERM_SH "\"${XDG_CONFIG_HOME:-$HOME/.config}/labwc/terminal\" -e "
@@ -245,8 +249,6 @@ bool on_battery(void); /* laptop desenchufada */
 int battery_minutes(bool charging);
 void bar_refresh_battery(void);
 
-/* bar/bluetooth.c */
-void bt_power(bool on, void (*done)(int status, void *data)); /* y asi se queda al reiniciar */
 /* bar/input.c */
 void bar_dnd_motion(Surf *bar, int x, int y); /* arrastre de archivos sobre la barra */
 void bar_dnd_end(void);
@@ -503,8 +505,12 @@ void pane_toggle(int kind, Surf *bar);
 void pane_close(void);
 bool pane_open(void);
 
+/* pane/bluetooth.c */
+void bt_pane_changed(void);
+bool bt_pane_say(const char *text);
+
 /* pane/sound.c */
-void bt_audio_use(const char *addr, CaptureFn done);
+void bt_audio_use(const char *addr, CaptureFn done, void *data); /* sacar el sonido por ahi */
 
 /* screen/lock.c */
 void lock_now(void);
@@ -526,8 +532,21 @@ bool snip_open(void);
 void snip_key(uint32_t sym);
 
 /* system/bluetooth.c */
+extern struct Bt bt;
 void bluetooth_init(void);
-void bt_ensure(const char *path); /* dispositivo Bluetooth: confianza + audio funcionando */
+void bt_do(int what, const char *path); /* BT_PAIR...; cancela lo que ese aparato tuviera pendiente */
+void bt_command(const char *a);
+void bt_scan(bool on);                  /* 30 s como mucho */
+bool bt_scanning(void);
+void bt_power(bool on);                 /* y asi se queda al reiniciar */
+const char *bt_doing(const char *path); /* "Pairing…" o NULL */
+bool bt_pairing(const char *path);      /* lo pidio el usuario */
+bool bt_known(const char *path);        /* eso, o ya emparejado */
+void bt_code(const char *path, const char *text);
+
+/* system/bt_agent.c */
+void bt_agent_init(void);
+void bt_agent(void); /* registrarse en BlueZ */
 
 /* system/clip_files.c */
 void clip_files(char *const *paths, int n, bool cut);
