@@ -85,9 +85,7 @@ static int show(sd_event_source *src, uint64_t now, void *u) {
   surf_layer(&T.s, T.out, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY,
              (S.bar_top ? ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP : ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM) | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT, w, h, 0, "tooltip");
   zwlr_layer_surface_v1_set_margin(T.s.ls, 6, 0, 6, x); /* encima de la barra: el espacio de la barra ya se descuenta */
-  struct wl_region *none = wl_compositor_create_region(G.comp);
-  wl_surface_set_input_region(T.s.s, none);
-  wl_region_destroy(none);
+  surf_input(&T.s, false);
   wl_surface_commit(T.s.s);
   return 0;
 }

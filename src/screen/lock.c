@@ -183,8 +183,8 @@ static int hit(Surf *f, int x, int y) {
 }
 
 /* ---------- dibujo ---------- */
-static void center(Ctx *c, int px, bool light, int cx, int y, int h, uint32_t col, const char *s) {
-  text_px(c, px, light, cx - text_px_width(c, px, light, s) / 2, y, h, col, s);
+static void center(Ctx *c, int px, int cx, int y, int h, uint32_t col, const char *s) {
+  text_px(c, px, false, cx - text_px_width(c, px, s) / 2, y, h, col, s);
 }
 static void paint_clock(Surf *f, Ctx *c) {
   time_t t = time(NULL);
@@ -240,8 +240,8 @@ static void paint_login(Surf *f, Ctx *c) {
   int cx = f->w / 2;
   fill(c, 0, 0, f->w, f->h, 0x59000000); /* Windows lo difumina; aqui solo mas oscuro */
   paint_avatar(c, cx, g.at, g.av);
-  center(c, 34, false, cx, g.at + g.av + 14, 52, C_WHITE, K.name);
-  if (K.busy) center(c, 20, false, cx, g.by, g.bh, C_WHITE, "Welcome");
+  center(c, 34, cx, g.at + g.av + 14, 52, C_WHITE, K.name);
+  if (K.busy) center(c, 20, cx, g.by, g.bh, C_WHITE, "Welcome");
   else {
     fill(c, g.bx, g.by, g.bw, g.bh, K.hover == H_BOX ? 0xffffffff : 0xccffffff);
     fill(c, g.bx + 2, g.by + 2, g.bw - 4, g.bh - 4, 0xf5ffffff);
@@ -258,15 +258,15 @@ static void paint_login(Surf *f, Ctx *c) {
     int ax = g.bx + g.bw - g.bh;
     bool hot = K.hover == H_GO;
     fill(c, ax, g.by + 2, g.bh - 2, g.bh - 4, hot ? C_ACCENT : 0xffdedede);
-    center(c, 18, false, ax + g.bh / 2 - 1, g.by, g.bh, hot ? C_WHITE : 0xff1a1a1a, "→");
-    if (K.wrong) center(c, 15, false, cx, g.by + g.bh + 12, 24, C_WHITE, "The password is incorrect. Try again.");
+    center(c, 18, ax + g.bh / 2 - 1, g.by, g.bh, hot ? C_WHITE : 0xff1a1a1a, "→");
+    if (K.wrong) center(c, 15, cx, g.by + g.bh + 12, 24, C_WHITE, "The password is incorrect. Try again.");
   }
   if (g.lw) {
     if (K.hover == H_LANG) fill_round(c, g.lx, g.py, g.lw, g.ps, 4, 0x40ffffff);
     const char *abbr = bar_layout_name(), *nm, *kb; /* "ENG", como Windows */
     for (int i = 0; layout_code(i); i++) if (!strcmp(layout_code(i), bar_layout_name())) layout_info(i, &abbr, &nm, &kb);
     if (K.lang) fill_round(c, g.lx, g.py, g.lw, g.ps, 4, 0x40ffffff);
-    center(c, 15, false, g.lx + g.lw / 2, g.py, g.ps, C_WHITE, abbr);
+    center(c, 15, g.lx + g.lw / 2, g.py, g.ps, C_WHITE, abbr);
   }
   if (K.hover == H_POWER || K.menu) fill_round(c, g.px, g.py, g.ps, g.ps, 4, 0x40ffffff);
   pixman_image_t *ic = icon_get("system-shutdown-symbolic", 24 * c->s, NULL);

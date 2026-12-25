@@ -164,9 +164,7 @@ void popups_relayout(void) {
     osd.paint = osd_paint;
     surf_layer(&osd, NULL, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT, OSD_W, OSD_H, 0, "osd");
     zwlr_layer_surface_v1_set_margin(osd.ls, 50, 0, 0, 50); /* arriba a la izquierda, como Windows 10 */
-    struct wl_region *none = wl_compositor_create_region(G.comp);
-    wl_surface_set_input_region(osd.s, none); /* los clics la atraviesan */
-    wl_region_destroy(none);
+    surf_input(&osd, false); /* los clics la atraviesan */
     wl_surface_commit(osd.s);
   } else if (!has_osd && osd.s) surf_destroy(&osd);
   else if (has_osd && osd.s) surf_dirty(&osd);

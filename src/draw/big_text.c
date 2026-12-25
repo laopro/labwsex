@@ -16,9 +16,9 @@ static struct fcft_font *font_px(int px, bool light) {
   big_fonts[i].px = px; big_fonts[i].light = light;
   return big_fonts[i].f;
 }
-int text_px_width(Ctx *c, int px, bool light, const char *s) {
+int text_px_width(Ctx *c, int px, const char *s) {
   fonts_need(s);
-  struct fcft_font *f = font_px(px * c->s, light);
+  struct fcft_font *f = font_px(px * c->s, false);
   return f ? (width_px(f, s, NULL) + c->s - 1) / c->s : 0;
 }
 int text_px(Ctx *c, int px, bool light, int x, int y, int h, uint32_t argb, const char *s) {

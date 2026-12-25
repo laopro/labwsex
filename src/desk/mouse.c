@@ -122,9 +122,7 @@ static void band_update(void) {
     band.s.paint = band_paint;
     surf_layer(&band.s, D.out, ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT, w, h, 0,
         "desktop-select");
-    struct wl_region *none = wl_compositor_create_region(G.comp);
-    wl_surface_set_input_region(band.s.s, none); /* los eventos siguen yendo al fondo */
-    wl_region_destroy(none);
+    surf_input(&band.s, false); /* los eventos siguen yendo al fondo */
   }
   zwlr_layer_surface_v1_set_margin(band.s.ls, y, 0, 0, x);
   if (w != band.s.w || h != band.s.h) surf_resize(&band.s, w, h);
@@ -172,9 +170,7 @@ void wall_input(Output *o, bool on) {
   w->press = on ? wall_press : NULL;
   w->motion = on ? wall_motion : NULL;
   w->release = on ? wall_release : NULL;
-  struct wl_region *none = on ? NULL : wl_compositor_create_region(G.comp);
-  wl_surface_set_input_region(w->s, none);
-  if (none) wl_region_destroy(none);
+  surf_input(w, on);
   if (zwlr_layer_shell_v1_get_version(G.layer) >= 4)
     zwlr_layer_surface_v1_set_keyboard_interactivity(w->ls, on ? ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND
                                                                : ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);

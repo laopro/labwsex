@@ -341,6 +341,7 @@ void surf_focus_lost(struct wl_surface *s);
 bool surf_popup_resize(Surf *f, int ax, int ay, int aw, int ah, int w, int h, bool up);
 void surf_subpopup(Surf *f, Surf *parent, int ax, int ay, int aw, int ah, int w, int h);
 void surf_resize(Surf *f, int w, int h);
+void surf_input(Surf *f, bool on); /* false: los clics la atraviesan. Vale desde el siguiente commit */
 void surf_destroy(Surf *f);
 void surf_dirty(Surf *f);
 void surf_dirty_rect(Surf *f, int x, int y, int w, int h); /* solo ese pedazo cambio: se redibuja y se manda solo eso */
@@ -407,7 +408,7 @@ void undo_fm(const char *what);
 
 /* draw/big_text.c */
 int text_px(Ctx *c, int px, bool light, int x, int y, int h, uint32_t argb, const char *s);
-int text_px_width(Ctx *c, int px, bool light, const char *s);
+int text_px_width(Ctx *c, int px, const char *s);
 void text_px_reset(void);
 
 /* draw/desktop_entry.c */
@@ -519,7 +520,7 @@ void lock_power_menu(void);          /* el boton de encendido estando bloqueado 
 void lock_output_gone(Output *o);
 
 /* screen/snip.c */
-void snip_start(bool wait);
+void snip_start(void);
 void snip_close(void);
 bool snip_open(void);
 void snip_key(uint32_t sym);

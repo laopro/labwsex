@@ -25,7 +25,7 @@ void cal_clock(Ctx *c, int y) {
   strftime(digits, sizeof digits, S.clock24 ? "%H:%M:%S" : "%I:%M:%S", &tm);
   if (!S.clock24) strftime(suffix, sizeof suffix, "%p", &tm);
   int w = text_px(c, 46, true, 22, y, 60, C_WHITE, digits + (!S.clock24 && digits[0] == '0'));
-  if (*suffix && text_px_width(c, 19, false, suffix) <= PW - w - 48)
+  if (*suffix && text_px_width(c, 19, suffix) <= PW - w - 48)
     text_px(c, 19, false, 32 + w, y + 22, 30, 0xffbcbcbc, suffix);
   else if (*suffix) text_draw(c, F_NORMAL, 32 + w, y + 21, 30, PW - w - 48, 0xffbcbcbc, suffix);
 }

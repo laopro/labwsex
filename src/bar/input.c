@@ -87,7 +87,7 @@ void bar_motion(Surf *f, int x, int y) {
   }
   if (tray_drag.idx >= 0 && tray_drag.button == BTN_LEFT) {
     if (!tray_drag.moved && abs(x - tray_drag.x0) < 8 && abs(y - tray_drag.y0) < 8) return;
-    if (!tray_drag.moved) { tray_drag.moved = true; drag_icon(f, tray_img(tray_drag.idx, true, 18 * f->scale)); tray_drag_slot(tray_drag.idx); }
+    if (!tray_drag.moved) { tray_drag.moved = true; drag_icon(f, tray_img(tray_drag.idx, 18 * f->scale)); tray_drag_slot(tray_drag.idx); }
     return;
   }
   if (pin_drag.p >= 0) {

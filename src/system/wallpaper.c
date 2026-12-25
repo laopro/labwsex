@@ -34,9 +34,7 @@ void wall_create(Output *o) {
   Surf *f = &o->wall;
   f->on_configure = wall_draw;
   surf_layer(f, o, ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND, 15, 0, 0, -1, "wallpaper");
-  struct wl_region *none = wl_compositor_create_region(G.comp);
-  wl_surface_set_input_region(f->s, none); /* los clics llegan a labwc */
-  wl_region_destroy(none);
+  surf_input(f, false); /* los clics llegan a labwc */
   if (G.vp) f->data = wp_viewporter_get_viewport(G.vp, f->s);
   wl_surface_commit(f->s);
 }

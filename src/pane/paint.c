@@ -95,7 +95,7 @@ static void paint_slider(Ctx *c, Row *r, int y, bool hot) {
   char t[16];
   if (P.kind == PANE_VOL && !r->muted) { /* solo el numero, grande */
     snprintf(t, sizeof t, "%d", r->val);
-    text_px(c, 20, false, PW - PAD - text_px_width(c, 20, false, t), y, h, C_FG, t);
+    text_px(c, 20, false, PW - PAD - text_px_width(c, 20, t), y, h, C_FG, t);
     return;
   }
   snprintf(t, sizeof t, r->muted ? "Muted" : "%d%%", r->val);

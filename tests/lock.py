@@ -7,6 +7,8 @@ import sys
 import tempfile
 import time
 
+from common import stop, wait
+
 bins = Path(sys.argv[1]).resolve()
 here = Path(__file__).resolve().parent
 with tempfile.TemporaryDirectory() as tmp:
@@ -23,12 +25,6 @@ with tempfile.TemporaryDirectory() as tmp:
     def start(*cmd, **kw):
         procs.append(subprocess.Popen(cmd, env=env, text=True, **kw))
         return procs[-1]
-    def wait(test, what):
-        for _ in range(200):
-            if test():
-                return
-            time.sleep(.02)
-        raise AssertionError(f'Timed out waiting for {what}')
     def colours(area):
         """how many there are; 0 with the screen off (no picture) or still black, as labwc turns it on"""
         try:
@@ -79,7 +75,4 @@ with tempfile.TemporaryDirectory() as tmp:
             wait(box, f'the password box after typing right away ({case})')
         print('Lock screen around sleep passed')
     finally:
-        for p in reversed(procs):
-            p.terminate()
-        for p in procs:
-            p.wait(timeout=4)
+        stop(*reversed(procs))

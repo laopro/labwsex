@@ -115,7 +115,7 @@ void drag_icon(Surf *from, pixman_image_t *img); /* icono que sigue al raton al 
 
 /* bar/tray.c */
 const char *tray_tip(int idx);
-pixman_image_t *tray_img(int idx, bool bar, int px);
+pixman_image_t *tray_img(int idx, int px);
 void tray_drag_slot(int idx);                    /* hueco del que se esta arrastrando en la barra (-1: ninguno) */
 int tray_count(void);
 int tray_width(void);

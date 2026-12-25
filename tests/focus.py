@@ -11,6 +11,8 @@ import sys
 import tempfile
 import time
 
+from common import stop, wait
+
 PARTS = 4
 if len(sys.argv) < 4:
     parts = [subprocess.Popen(['dbus-run-session', '--', sys.executable, __file__, *sys.argv[1:3], str(n)]) for n in range(PARTS)]
@@ -50,12 +52,6 @@ esac
     def start(*cmd, **kw):
         procs.append(subprocess.Popen(cmd, env=env, **{'stderr': subprocess.DEVNULL, **kw}))
         return procs[-1]
-    def wait(test, what='desktop'):
-        for _ in range(100):
-            if test():
-                return
-            time.sleep(.05)
-        raise AssertionError(f'Timed out waiting for {what}')
     class Window:
         """a terminal that writes down everything it receives: keys, wheel and focus"""
         def __init__(self, name):
@@ -224,10 +220,4 @@ esac
         print(f'labwc: {"still running" if labwc.poll() is None else f"ended with {labwc.returncode}"}', *log[-20:], sep='\n', flush=True)
         raise
     finally:
-        for p in reversed(procs):
-            if p.poll() is None:
-                p.terminate()
-                try:
-                    p.wait(timeout=4)
-                except subprocess.TimeoutExpired:
-                    p.kill()
+        stop(*reversed(procs))

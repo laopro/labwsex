@@ -15,7 +15,7 @@ static void c_alttab(const char *a) { win_alttab_key(); }
 static void c_close_window(const char *a) { win_close_key(); }
 static void c_showdesk(const char *a) { show_desktop(); }
 static void c_pane(const char *a) { snip_close(); launcher_close(); menu_close(); bar_pane_key(a); }
-static void c_snip(const char *a) { snip_start(false); }
+static void c_snip(const char *a) { snip_start(); }
 static void c_menu(const char *a) { launcher_toggle(L_APPS, true); }
 static void c_start(const char *a) { launcher_toggle(L_APPS, false); }
 static void c_start_menu(const char *a) { launcher_close(); bar_start_menu_key(); }

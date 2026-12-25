@@ -7,6 +7,8 @@ import sys
 import tempfile
 import time
 
+from common import stop, wait
+
 bins, protocols = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()/'proto'
 assert os.environ.get("DBUS_SESSION_BUS_ADDRESS")
 here = Path(__file__).resolve().parent
@@ -24,12 +26,6 @@ with tempfile.TemporaryDirectory() as tmp:
                DBUS_SESSION_BUS_ADDRESS=os.environ['DBUS_SESSION_BUS_ADDRESS'],
                DBUS_SYSTEM_BUS_ADDRESS='unix:path='+tmp+'/disabled',
                WLR_BACKENDS='headless', WLR_RENDERER='pixman')
-    def wait(test):
-        for _ in range(100):
-            if test():
-                return
-            time.sleep(.05)
-        raise AssertionError('Timed out waiting for desktop')
     labwc = subprocess.Popen(['labwc','-C',cfg], env=env)
     shell = mouse = None
     def child():
@@ -102,10 +98,4 @@ with tempfile.TemporaryDirectory() as tmp:
         healthy('clipboard after the monitor came back')
         print('Menus open, close and dismiss safely')
     finally:
-        for p in (mouse, shell, labwc):
-            if p and p.poll() is None:
-                p.terminate()
-                try:
-                    p.wait(timeout=4)
-                except subprocess.TimeoutExpired:
-                    p.kill()
+        stop(mouse, shell, labwc)

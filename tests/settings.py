@@ -9,6 +9,8 @@ import sys
 import tempfile
 import time
 
+from common import wait
+
 binary = Path(sys.argv[1]).resolve()
 OK, CANCEL = -5, -6
 BAD = 'this is not [an ini\n=\n'
@@ -40,12 +42,6 @@ __attribute__((constructor)) static void start(void) { g_timeout_add(50, when_as
     (home/'labwc').mkdir()
     labwc = subprocess.Popen(['labwc', '-C', home/'labwc'], env=env, stderr=subprocess.DEVNULL)
 
-    def wait(test, what):
-        for _ in range(100):
-            if test():
-                return
-            time.sleep(.05)
-        raise AssertionError(f'Timed out waiting for {what}')
 
     def case(n):
         backup, answer, expected = CASES[n]

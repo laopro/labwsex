@@ -6,6 +6,8 @@ import sys
 import tempfile
 import time
 
+from common import stop, wait
+
 bins = Path(sys.argv[1]).resolve()
 assert os.environ.get("DBUS_SESSION_BUS_ADDRESS")
 with tempfile.TemporaryDirectory() as tmp:
@@ -18,12 +20,6 @@ with tempfile.TemporaryDirectory() as tmp:
                PATH=os.environ['PATH'], DBUS_SESSION_BUS_ADDRESS=os.environ['DBUS_SESSION_BUS_ADDRESS'],
                DBUS_SYSTEM_BUS_ADDRESS='unix:path='+tmp+'/disabled',
                WLR_BACKENDS='headless', WLR_RENDERER='pixman', WLR_HEADLESS_OUTPUTS='2')
-    def wait(test):
-        for _ in range(100):
-            if test():
-                return
-            time.sleep(.05)
-        raise AssertionError('Timed out waiting for desktop')
     labwc = subprocess.Popen(['labwc','-d','-C',cfg], env=env, stderr=open(home/'labwc.log','w'))
     shell = None
     def send(cmd):
@@ -60,8 +56,4 @@ with tempfile.TemporaryDirectory() as tmp:
         print(f'labwc: {"still running" if labwc.poll() is None else f"ended with {labwc.returncode}"}, bar: {"not started" if not shell else "still running" if shell.poll() is None else f"ended with {shell.returncode}"}', *log[-20:], sep='\n', flush=True)
         raise
     finally:
-        if shell and shell.poll() is None:
-            shell.terminate()
-            shell.wait(timeout=4)
-        labwc.terminate()
-        labwc.wait(timeout=4)
+        stop(shell, labwc)

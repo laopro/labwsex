@@ -16,13 +16,6 @@ static int prof_index(void) { /* -1 sin power-profiles-daemon */
   free(cur);
   return k;
 }
-static void brightness_row(bool icon) {
-  long cur = backlight_get(P.bl, sizeof P.bl, &P.bl_max);
-  if (cur < 0) return;
-  Row *r = row_add(R_SLIDER, 1, NULL, NULL);
-  r->val = (int)((cur * 100 + P.bl_max / 2) / P.bl_max);
-  if (icon) snprintf(r->icon, sizeof r->icon, "display-brightness-symbolic");
-}
 /* como Windows 10: porcentaje, tiempo que queda, modo de energia con paradas y brillo */
 void battery_rows(void) {
   DIR *d = opendir("/sys/class/power_supply");
@@ -65,13 +58,13 @@ void battery_rows(void) {
     row_add(R_TEXT, 0, t, NULL);
     row_add(R_STEPS, 10, NULL, NULL)->val = k;
   }
-  {
-    int n0 = P.n;
+  long cur = backlight_get(P.bl, sizeof P.bl, &P.bl_max);
+  if (cur >= 0) {
     row_add(R_SEP, 0, NULL, NULL);
     row_add(R_TEXT, 0, "Brightness", NULL);
-    int n1 = P.n;
-    brightness_row(true);
-    if (P.n == n1) P.n = n0; /* sin pantalla con brillo: fuera el titulo */
+    Row *r = row_add(R_SLIDER, 1, NULL, NULL);
+    r->val = (int)((cur * 100 + P.bl_max / 2) / P.bl_max);
+    snprintf(r->icon, sizeof r->icon, "display-brightness-symbolic");
   }
   if (G.gamma_name) row_add(R_TOGGLE, 30, "Night light", NULL)->on = S.night; /* junto al brillo: colores calidos de noche */
   row_add(R_LINK, 20, "Power & sleep settings", NULL);

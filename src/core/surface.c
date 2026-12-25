@@ -224,6 +224,11 @@ void surf_lock(Surf *f, Output *o, struct ext_session_lock_v1 *lk) {
   f->lks = ext_session_lock_v1_get_lock_surface(lk, f->s, o->wl);
   ext_session_lock_surface_v1_add_listener(f->lks, &LKS_EV, f);
 }
+void surf_input(Surf *f, bool on) {
+  struct wl_region *none = on ? NULL : wl_compositor_create_region(G.comp);
+  wl_surface_set_input_region(f->s, none);
+  if (none) wl_region_destroy(none);
+}
 void surf_resize(Surf *f, int w, int h) {
   if (f->ls && (w != f->w || h != f->h)) {
     zwlr_layer_surface_v1_set_size(f->ls, w, h);

@@ -6,6 +6,8 @@ import sys
 import tempfile
 import time
 
+from common import stop, wait
+
 bins, protocols = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()/'proto'
 here = Path(__file__).resolve().parent
 with tempfile.TemporaryDirectory() as tmp:
@@ -23,13 +25,6 @@ with tempfile.TemporaryDirectory() as tmp:
     env = dict(HOME=tmp, XDG_RUNTIME_DIR=tmp, XDG_CONFIG_HOME=str(cfg.parent), PATH=f"{fake}:{os.environ['PATH']}",
                DBUS_SESSION_BUS_ADDRESS=os.environ['DBUS_SESSION_BUS_ADDRESS'], DBUS_SYSTEM_BUS_ADDRESS='unix:path='+tmp+'/disabled',
                WLR_BACKENDS='headless', WLR_RENDERER='pixman')
-    def wait(test, seconds=5):
-        end = time.monotonic()+seconds
-        while time.monotonic() < end:
-            if test():
-                return
-            time.sleep(.02)
-        raise AssertionError('Timed out waiting for desktop')
     labwc = subprocess.Popen(['labwc','-C',cfg], env=env)
     shell = mouse = None
     try:
@@ -51,11 +46,5 @@ with tempfile.TemporaryDirectory() as tmp:
         wait((home/'labwc-locked').exists, 1)    # it still answers right away
         print('A hung helper does not freeze the shell')
     finally:
-        for p in (mouse, shell, labwc):
-            if p and p.poll() is None:
-                p.terminate()
-                try:
-                    p.wait(timeout=4)
-                except subprocess.TimeoutExpired:
-                    p.kill()
+        stop(mouse, shell, labwc)
         subprocess.run(['pkill','-f',f'^{home}/hung'],check=False)

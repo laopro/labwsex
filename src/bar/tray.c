@@ -97,7 +97,7 @@ static pixman_image_t *item_img(Item *it, int px) {
 }
 static int drag_slot = -1;
 void tray_drag_slot(int idx) { if (idx != drag_slot) { drag_slot = idx; bar_dirty_all(); } }
-pixman_image_t *tray_img(int idx, bool bar, int px) { Item *it = nth(idx, bar); return it ? item_img(it, px) : NULL; }
+pixman_image_t *tray_img(int idx, int px) { Item *it = visible(idx); return it ? item_img(it, px) : NULL; }
 void tray_paint(Ctx *c, int x, int h) {
   int i = 0;
   for (Item *it = items; it; it = it->next) {

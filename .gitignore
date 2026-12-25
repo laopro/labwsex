@@ -1,2 +1,3 @@
 dist/
 VERSION
+__pycache__/

@@ -441,7 +441,7 @@ static int grab(sd_event_source *src, uint64_t t, void *u) {
   if (!P.pending) show();
   return 0;
 }
-void snip_start(bool wait) {
+void snip_start(void) {
   if (P.open || P.grabbing) { snip_close(); return; }
   Output *o;
   wl_list_for_each(o, &G.outputs, link) {
@@ -453,6 +453,5 @@ void snip_start(bool wait) {
   }
   if (!P.n) return;
   P.grabbing = true;
-  /* si habia un menu abierto, dar un momento a que desaparezca antes de congelar */
-  timer_after(wait ? 150 : 1, grab, (void *)(intptr_t)P.gen);
+  timer_after(1, grab, (void *)(intptr_t)P.gen);
 }
