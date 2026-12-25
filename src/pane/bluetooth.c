@@ -131,11 +131,11 @@ static int bt_scan_tick(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_set_enabled(s, SD_EVENT_ON);
   return 0;
 }
-static int bt_powered(sd_bus_message *m, void *u, sd_bus_error *e) { if (P.open && P.kind == PANE_BT) pane_rebuild(); return 0; }
+static void bt_powered(int status, void *u) { if (P.open && P.kind == PANE_BT) pane_rebuild(); }
 void bt_act(Row *r, int part) {
   if (r->id == 900) { pane_close(); open_settings("Bluetooth"); return; }
   if (r->id == 1) {
-    bt_power(P.adapter, !r->on, bt_powered);
+    bt_power(!r->on, bt_powered);
   } else if (r->id == 2 && !P.scan_timer && P.adapter[0]) {
     bluez_set(P.adapter, "Adapter1", "Pairable", true, NULL);
     bluez(P.adapter, "Adapter1", "StartDiscovery", NULL, NULL, "");

@@ -43,7 +43,6 @@ static const struct { const char *name; void (*fn)(const char *arg); bool args; 
     {"showdesk", c_showdesk},   /* Win+D */
     {"osd", bar_osd, true},     /* teclas de volumen, microfono y brillo */
     {"volume", c_volume},       /* el volumen cambio fuera de la barra */
-    {"bluetooth", bt_decided, true}, /* Settings lo va a encender o apagar */
     {"layout", c_layout},       /* Win+Espacio: cambio el idioma del teclado */
     {"desk", desk_command, true}, /* new-folder new-text paste sort-name sort-size sort-type sort-date */
     {"undo", c_undo}, {"redo", c_redo}, /* Ctrl+Z / Ctrl+Y en Thunar */

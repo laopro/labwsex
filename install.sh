@@ -101,7 +101,7 @@ if [ $PKGS = 1 ]; then
   elif command -v apt-get >/dev/null; then
     PM=apt
     LIST="$CORE cliphist wtype playerctl libnotify-bin btop
-      thunar tumbler ffmpegthumbnailer python3 network-manager bluez pipewire-pulse wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr
+      thunar tumbler ffmpegthumbnailer python3 network-manager bluez rfkill pipewire-pulse wireplumber pavucontrol xdg-desktop-portal xdg-desktop-portal-wlr
       xdg-desktop-portal-gtk udisks2 gvfs polkitd upower power-profiles-daemon papirus-icon-theme fonts-noto-core fonts-noto-color-emoji xdg-user-dirs
       build-essential pkg-config libgtk-3-dev qt6-gtk-platformtheme pulseaudio-utils libjson-glib-dev libwayland-dev libfcft-dev libpixman-1-dev libsystemd-dev libxkbcommon-dev libpam0g-dev libjpeg-dev libgtk-3-bin
       libfontconfig-dev libpng-dev wayland-protocols"

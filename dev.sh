@@ -15,7 +15,6 @@ run() { # run CARPETA_BIN CARPETA_BUILD PRUEBA...
   log=$(mktemp -d); trap 'rm -rf "$log"' EXIT
   for n in "$@"; do
     case $n in
-      bluetooth) set -- python3 tests/bluetooth.py "$b" ;;
       menus|stuck) set -- dbus-run-session -- python3 "tests/$n.py" "$b" "$o" ;;
       focus) set -- python3 tests/focus.py "$b" "$o" ;;
       session|lock) set -- dbus-run-session -- python3 "tests/$n.py" "$b" ;;
@@ -30,7 +29,7 @@ run() { # run CARPETA_BIN CARPETA_BUILD PRUEBA...
 cmd=${1:-}; [ $# = 0 ] || shift
 case $cmd in
   build) build ;;
-  test) build; [ $# -gt 0 ] || set -- structure menus stuck focus session lock bluetooth settings files startup packages update install; run "$OUT/bin" "$OUT/build" "$@" ;;
+  test) build; [ $# -gt 0 ] || set -- structure menus stuck focus session lock settings files startup packages update install; run "$OUT/bin" "$OUT/build" "$@" ;;
   asan)
     make -s -j"$(nproc)" -C src asan ASAN_DIR="$OUT/asan"
     # exitcode=1 al primer error; lo que GTK y fontconfig no sueltan al salir no cuenta

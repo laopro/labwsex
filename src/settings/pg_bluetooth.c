@@ -1,16 +1,13 @@
 /* settings/pg_bluetooth.c: pagina Bluetooth */
 #include "settings/settings.h"
+#include "system/rfkill.h"
 
 void pg_bluetooth(GtkWidget *b) {
   char *show = sh_out("bluetoothctl show");
   if (!strstr(show, "Controller")) { ui_text_row(b, "No Bluetooth adapter was found."); g_free(show); return; }
   gboolean on = strstr(show, "Powered: yes") != NULL;
   g_free(show);
-  /* primero se avisa a la barra, que recuerda como dejarlo la proxima vez */
-  g_autofree char *msg = g_build_filename(cfg_dir, "bin", "labwc-msg", NULL), *q = g_shell_quote(msg);
-  g_autofree char *turn_on = g_strdup_printf("%s 'bluetooth on'; rfkill unblock bluetooth; bluetoothctl power on", q);
-  g_autofree char *turn_off = g_strdup_printf("%s 'bluetooth off'; bluetoothctl power off", q);
-  ui_cmd_switch(b, "Bluetooth", NULL, on, turn_on, turn_off, FALSE);
+  ui_cmd_switch(b, "Bluetooth", NULL, on, BT_ON, BT_OFF, FALSE);
   if (!on) { ui_text_row(b, "Turn on Bluetooth to connect headphones, speakers, mice and other devices."); return; }
   ui_section(b, "Your devices");
   char *pl = sh_out("bluetoothctl devices Paired");

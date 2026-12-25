@@ -95,7 +95,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 **src/bar/**
 - `bar.c`: crear, quitar y refrescar la barra; reloj; atajos Win+N y abrir paneles; cambios de bateria y red (netlink); margen de rc.xml
 - `battery.c`: bateria: icono, porcentaje, avisos de bateria baja y critica, ahorro de bateria (brillo y perfil)
-- `bluetooth.c`: icono de Bluetooth: encendido o apagado (BlueZ), y dejarlo como estaba al entrar y al volver de hibernar
+- `bluetooth.c`: icono de Bluetooth: encendido o apagado (BlueZ), y cambiarlo
 - `brightness.c`: subir o bajar el brillo un paso (teclas y rueda sobre la bateria)
 - `context_menus.c`: menus de clic derecho de Inicio (Win+X), de la barra vacia y de los iconos de la derecha; abrir Settings
 - `groups.c`: agrupar ventanas de una misma app en un boton, y sus miniaturas al pasar el raton
@@ -108,7 +108,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `paint.c`: dibujo de la barra entera (bar_paint) y animacion de los botones
 - `pins.c`: apps ancladas: archivo taskbar-pins, abrirlas, moverlas y su menu
 - `preview.c`: globo con miniaturas en vivo de las ventanas (barra)
-- `session_state.c`: recordar Wi-Fi, Bluetooth e idioma entre sesiones (~/.config/labwc/state)
+- `session_state.c`: recordar Wi-Fi e idioma entre sesiones (~/.config/labwc/state)
 - `status.c`: iconos de sistema (red, volumen, Bluetooth y bateria): su imagen, mandarlos a la cajita ^ y el icono que sigue al raton
 - `tooltip.c`: globos de la barra, como los de Windows: salen tras medio segundo sobre un icono, sin tomar el raton
 - `tray.c`: bandeja del sistema (StatusNotifierItem), sus menus y la cajita ^

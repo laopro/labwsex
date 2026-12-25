@@ -161,12 +161,11 @@ extern int bt_on; /* -1: sin adaptador / sin BlueZ */
 void bt_watch(void);
 
 /* bar/session_state.c */
-extern bool session_ready; /* ya se restauro lo de la sesion anterior y no se esta apagando: los cambios se guardan */
+extern bool session_ready; /* ya se restauro lo de la sesion anterior: desde aqui se guardan los cambios */
 bool session_get(const char *k, char *out, size_t n);
 void session_put(const char *k, const char *v);
 int wifi_changed(sd_bus_message *m, void *u, sd_bus_error *e);
 int session_restore(sd_event_source *src, uint64_t t, void *u);
-int session_ending(sd_bus_message *m, void *u, sd_bus_error *e);
 
 /* bar/meters.c */
 extern int meter_v[NM];                              /* 0..100 */
