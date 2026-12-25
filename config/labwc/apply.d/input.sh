@@ -15,7 +15,8 @@ env_input() { # environment: teclado y cursor
 rc_input() { # rc.xml: touchpad y raton
   tap=$(val touchpad tap true); nat=$(val touchpad natural_scroll true); speed=$(val touchpad speed 0)
   dwt=$(val touchpad disable_while_typing false)
-  [ "$(val touchpad clickfinger false)" = true ] && click='<clickMethod>clickfinger</clickMethod>' || click=   # sin poner: el del aparato
+  click=   # sin poner: el del aparato
+  [ "$(val touchpad mac_clicks false)" = true ] && tap=false click='<clickMethod>clickfinger</clickMethod>'   # como Mac: solo apretando
   tscroll=$(val touchpad scroll 1.0); mspeed=$(val mouse speed "$speed")   # el raton tenia la misma velocidad que el touchpad
   [ "$(val mouse acceleration false)" = true ] && accel=adaptive || accel=flat   # sin aceleracion: mejor para jugar
   sed -i '/<libinput>/,/<\/libinput>/c\
