@@ -119,7 +119,8 @@ esac
         for cmd in (['close'], ['pane', 'bt']):
             subprocess.run([bins/'labwc-msg', *cmd], env=env, check=True)
             time.sleep(.4)
-        subprocess.run(['wtype', '-k', 'Down', '-k', 'Down', '-k', 'Return', '-k', 'Down', '-k', 'Return'], env=env, check=True)
+        # the pause: the keyboard of wtype is new to the shell, which would miss the first key
+        subprocess.run(['wtype', '-s', '300', '-k', 'Down', '-k', 'Down', '-k', 'Return', '-k', 'Down', '-k', 'Return'], env=env, check=True)
         wait(lambda: [x for x in log[n:] if x.startswith('disconnect ')], 'the Disconnect button')
 
         # BlueZ restarts

@@ -169,9 +169,13 @@ static void (*const PAINT[])(Ctx *c, Row *r, int y, bool hot) = {
 void pane_paint(Surf *f, Ctx *c) {
   /* mismo color que la barra; borde fino solo en los lados que no tocan la barra */
   fill(c, 0, 0, f->w, f->h, C_BG);
-  frame(c, 0, S.bar_top ? -1 : 0, f->w, f->h + 1, C_BORDER);
   for (int i = 0; i < P.n; i++) {
+    if (i == P.foot) { /* tapa lo que quedo a medias, con una raya si hay mas abajo */
+      fill(c, 0, body_view(), f->w, P.foot_h, C_BG);
+      if (content_h() - P.scroll > body_view()) fill(c, 0, body_view(), f->w, 1, C_BORDER);
+    }
     int y = row_y(i);
     if (y + P.r[i].h >= 0 && y <= f->h) PAINT[P.r[i].k](c, &P.r[i], y, i == P.hover);
   }
+  frame(c, 0, S.bar_top ? -1 : 0, f->w, f->h + 1, C_BORDER);
 }

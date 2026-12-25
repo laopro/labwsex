@@ -19,7 +19,7 @@ static void pane_nav(uint32_t sym) {
     P.hover = i;
     Row *r = &P.r[i];
     P.hpart = r->k == R_BTNS || r->k == R_TITLE ? 1 : 0;
-    { /* que se vea */
+    if (i < P.foot) { /* que se vea */
       int y = r->y - P.scroll;
       if (y < 0) P.scroll = r->y;
       else if (y + r->h > body_view()) P.scroll = r->y + r->h - body_view();

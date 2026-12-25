@@ -7,7 +7,7 @@
 enum { R_TITLE, R_TEXT, R_SLIDER, R_CHOICE, R_SEP, R_TOGGLE, R_ITEM, R_BUTTON, R_ENTRY, R_STEPS, R_HEAD, R_LINK, R_BTNS, R_CAL };
 typedef struct {
   int k, id, val;
-  int x, y, w, h; /* lugar (y sin desplazar; los de abajo, desde el inicio del pie) */
+  int x, y, w, h; /* lugar (y sin desplazar; en el pie, desde su inicio) */
   bool on, muted, busy, off; /* off: se ve apagada y no responde */
   char text[96], sub[160], icon[64], data[160];
 } Row;
@@ -15,7 +15,7 @@ struct PaneState {
   bool open;
   int kind, n, hover, drag, scroll;
   int hpart;               /* que boton de la fila esta bajo el puntero (R_BTNS) */
-  int body_h;
+  int body_h, foot, foot_h; /* alto de lo que se desplaza; primera fila del pie (n: no hay) y su alto */
   bool expand, expand_in;  /* lista de salidas / de microfonos desplegada */
   char sel[96];            /* red Wi-Fi o aparato Bluetooth desplegado */
   Surf surf, *bar;

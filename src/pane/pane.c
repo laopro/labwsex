@@ -25,23 +25,28 @@ static int row_h(int k) {
   default: return 13;
   }
 }
-/* acomoda las filas una bajo otra */
+/* acomoda las filas una bajo otra. Los enlaces del final ("... settings") son el pie: siempre abajo y a la vista, como en Windows 10 */
 static void row_place(void) {
   int y = PAD;
+  P.foot = P.n;
+  while (P.foot > 0 && P.r[P.foot - 1].k == R_LINK) P.foot--;
   for (int i = 0; i < P.n; i++) {
     Row *r = &P.r[i];
+    if (i == P.foot) { P.body_h = y; y = 6; }
     r->x = 0; r->w = PW; r->y = y; r->h = row_h(r->k);
     y += r->h;
   }
-  P.body_h = y + PAD;
+  if (P.foot == P.n) { P.body_h = y + PAD; P.foot_h = 0; }
+  else P.foot_h = y + PAD;
 }
 int content_h(void) { return P.body_h; }
-int body_view(void) { return P.h; }
-int row_y(int i) { return P.r[i].y - P.scroll; }
+int body_view(void) { return P.h - P.foot_h; }
+int row_y(int i) { return P.r[i].y + (i < P.foot ? -P.scroll : body_view()); }
 int row_at(int x, int y) {
   for (int i = 0; i < P.n; i++) {
     Row *r = &P.r[i];
     int t = row_y(i);
+    if (i < P.foot && y >= body_view()) continue; /* tapada por el pie */
     if (y >= t && y < t + r->h && x >= r->x && x < r->x + r->w) return i;
   }
   return -1;
@@ -92,7 +97,7 @@ static void build_rows(void) {
   row_place();
 }
 static int want_h(void) {
-  int h = content_h();
+  int h = content_h() + P.foot_h;
   if (P.kind == PANE_NOTIF) h = MAX(h, 160); /* del tamano de lo que hay, no de toda la pantalla */
   if (P.kind == PANE_NET || (P.kind == PANE_BT && bt_scanning())) h = MAX(h, 300); /* la lista llega despues */
   if (P.kind == PANE_PROJ && P.bar && P.bar->out && P.bar->out->wall.h > BAR_H)
