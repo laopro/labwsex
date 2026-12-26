@@ -215,6 +215,12 @@ esac
                 return int.from_bytes(size[:4], 'big'), int.from_bytes(size[4:], 'big')
             assert snip((300, 300, 'down'), (400, 350, 'move'), (500, 420, 'up')) == (200, 120), 'dragged area'
             assert snip((300, 300, 'click'), (400, 350, 'move'), (500, 420, 'click')) == (200, 120), 'area with two clicks'
+            # a window that draws its own frame (GTK): without the see-through margin of its shadow
+            shadow = start(home/'pointer', 'shadow', stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            assert shadow.stdout.readline().strip() == 'ready'
+            time.sleep(.5)
+            assert snip((937, 20, 'click'), (960, 500, 'move'), (960, 500, 'rest'), (960, 500, 'click')) == (800, 500), 'window with a shadow'
+            stop(shadow)
         if sys.argv[3] == '0':
             keys('-M', 'alt', '-k', 'F4', '-m', 'alt')
             check(windows[1].proc.wait(timeout=3) is not None and windows[0].proc.poll() is None, 'Alt+F4 with nothing open must close the window in front')

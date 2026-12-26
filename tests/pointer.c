@@ -1,6 +1,7 @@
 /* Test client: a plain window (another app, for the shell) plus a virtual mouse.
  * Reads "X Y [click|right|scroll|down|up|move]" lines on stdin: move there and click. Prints "ok" after each one.
- * With any argument there is no window, only the mouse. */
+ * With "shadow" the window draws its own frame like GTK: 800x500 inside a see-through margin. With any other argument there is no
+ * window, only the mouse. */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <string.h>
@@ -18,7 +19,7 @@ static struct xdg_wm_base *wm;
 static struct zwlr_virtual_pointer_manager_v1 *vpm;
 static struct wl_surface *surf;
 static struct wl_buffer *buf;
-enum { W = 1280, H = 720 };
+enum { W = 1280, H = 720, SX = 30, SY = 20, SW = 800, SH = 500 };
 
 static void global(void *d, struct wl_registry *r, uint32_t n, const char *i, uint32_t v) {
   if (!strcmp(i, "wl_compositor")) comp = wl_registry_bind(r, n, &wl_compositor_interface, 4);
@@ -49,16 +50,25 @@ int main(int argc, char **argv) {
   wl_display_roundtrip(dpy);
   if (!comp || !shm || !seat || !wm || !vpm) return 2;
   xdg_wm_base_add_listener(wm, &WM, NULL);
-  int fd = memfd_create("t", 0);
+  int fd = memfd_create("t", 0), shadow = argc > 1 && !strcmp(argv[1], "shadow");
   if (ftruncate(fd, W * H * 4)) return 3;
-  buf = wl_shm_pool_create_buffer(wl_shm_create_pool(shm, fd, W * H * 4), 0, W, H, W * 4, WL_SHM_FORMAT_XRGB8888);
+  if (shadow) { /* a fading black shadow; inside, letters of a sort, and black at the bottom like a dark page */
+    unsigned *px = mmap(NULL, W * H * 4, PROT_WRITE, MAP_SHARED, fd, 0);
+    for (int y = 0; y < SH + 2 * SY; y++)
+      for (int x = 0; x < SW + 2 * SX; x++) {
+        int in = x >= SX && x < SX + SW && y >= SY && y < SY + SH;
+        px[y * W + x] = !in ? 0x20000000u : y >= SY + SH - 100 ? 0xff000000u : 0xff406080u + (x / 5 * 7 ^ y / 9 * 13) % 64;
+      }
+  }
+  buf = wl_shm_pool_create_buffer(wl_shm_create_pool(shm, fd, W * H * 4), 0, W, H, W * 4, shadow ? WL_SHM_FORMAT_ARGB8888 : WL_SHM_FORMAT_XRGB8888);
   surf = wl_compositor_create_surface(comp);
-  if (argc < 2) {
+  if (argc < 2 || shadow) {
   struct xdg_surface *xs = xdg_wm_base_get_xdg_surface(wm, surf);
   xdg_surface_add_listener(xs, &XS, NULL);
   struct xdg_toplevel *t = xdg_surface_get_toplevel(xs);
   xdg_toplevel_add_listener(t, &TL, NULL);
   xdg_toplevel_set_title(t, "test 中文 😀 window");
+  if (shadow) xdg_surface_set_window_geometry(xs, SX, SY, SW, SH);
   wl_surface_commit(surf);
   }
   struct zwlr_virtual_pointer_v1 *p = zwlr_virtual_pointer_manager_v1_create_virtual_pointer(vpm, seat);

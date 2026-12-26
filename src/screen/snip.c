@@ -195,6 +195,35 @@ static void win_cleanup(void) {
   toplevels_free(&P.all);
   P.wbusy = false; P.wpend = 0;
 }
+/* ¿no hay ventana en esta fila (o columna) de su captura? Toda negra; si es fila, ademas la pantalla ahi no es negra:
+ * el fondo de una pagina o un video tambien puede ser negro */
+static bool empty_line(const Shot *s, const uint32_t *img, int stride, int at, int from, int to, bool row, int bx, int by) {
+  int seen = 0, black = 0;
+  for (int i = from; i < to; i++) {
+    int x = row ? i : at, y = row ? at : i, sx = bx + x, sy = by + y;
+    if (img[(size_t)y * stride + x] & 0xffffff) return false;
+    if (!row || sx < 0 || sy < 0 || sx >= s->w || sy >= s->h) continue;
+    seen++;
+    black += !(s->px[(size_t)sy * s->w + sx] & 0xffffff);
+  }
+  return black * 2 <= seen;
+}
+/* pixeles de una fila de la pantalla, repartidos en el ancho de la ventana, que son de uno de esos dos colores (de 48) */
+static int row_count(const Shot *s, int bx, int y, int iw, uint32_t a, uint32_t b) {
+  int n = 0;
+  for (int i = 0; y >= 0 && y < s->h && i < 48; i++) {
+    int x = bx + iw * (2 * i + 1) / 96;
+    uint32_t p = x >= 0 && x < s->w ? s->px[(size_t)y * s->w + x] & 0xffffff : 1;
+    n += p == a || p == b;
+  }
+  return n;
+}
+/* ¿labwc le puso titulo y marco? La fila pegada es del color de la barra menos en el icono, el titulo y los botones, y donde acaba la
+ * barra esta la linea del marco: sin ella es el fondo o la barra de otra ventana. themerc: colores de activa, inactiva */
+static bool has_titlebar(const Shot *s, int bx, int by, int iw, int sc) {
+  int top = by - S.title_h * sc - 1; /* < 0: maximizada, sin marco */
+  return row_count(s, bx, by - 1, iw, 0x000000, 0x2b2b2b) > 16 && (top < 0 || row_count(s, bx, top, iw, 0x454545, 0x333333) > 16);
+}
 /* donde esta la ventana en la pantalla: se buscan "bordes" de la ventana (pixeles distintos al de al lado:
  * letras, iconos, marcos) que coincidan exacto; los fondos lisos no sirven para ubicarla */
 static void locate(Shot *s, const uint32_t *img, int iw, int ih) {
@@ -232,26 +261,33 @@ static void locate(Shot *s, const uint32_t *img, int iw, int ih) {
     }
   }
   if (!best) return;
-  WRect r = {s, bx, by, iw, ih, (iw + CELL - 1) / CELL, (ih + CELL - 1) / CELL, 0, 0, bq, NULL};
-  /* con la barra de titulo y el marco de labwc, como en Windows; las apps que dibujan la suya ya la traen. Se nota en la
-   * fila de arriba: lo que no tapan el icono, el titulo y los botones es del color de la barra (themerc: activa, inactiva) */
-  int bar = 0, sc = MAX(1, s->o && s->o->scale > s->surf.scale ? s->o->scale : s->surf.scale);
-  for (int i = 0; by > 0 && i < 48; i++) {
-    int x = bx + iw * (2 * i + 1) / 96;
-    uint32_t p = x >= 0 && x < s->w ? s->px[(size_t)(by - 1) * s->w + x] & 0xffffff : 1;
-    bar += p == 0x000000 || p == 0x2b2b2b;
+  /* con la barra de titulo y el marco de labwc, como en Windows. Las apps que dibujan la suya (GTK) ya la traen, pero su captura
+   * trae tambien la sombra: un margen que sale negro y no es ventana */
+  int sc = MAX(1, s->o && s->o->scale > s->surf.scale ? s->o->scale : s->surf.scale), x0 = 0, y0 = 0, x1 = iw, y1 = ih;
+  int ty = has_titlebar(s, bx, by, iw, sc) ? (S.title_h + 1) * sc : 0; /* 1: el marco */
+  if (!ty) {
+    while (x0 < x1 && empty_line(s, img, iw, x0, 0, ih, false, bx, by)) x0++;
+    while (x1 > x0 && empty_line(s, img, iw, x1 - 1, 0, ih, false, bx, by)) x1--;
+    if (x0 || x1 < iw) { /* sin margen a los lados no hay sombra */
+      while (y0 < y1 && empty_line(s, img, iw, y0, x0, x1, true, bx, by)) y0++;
+      while (y1 > y0 && empty_line(s, img, iw, y1 - 1, x0, x1, true, bx, by)) y1--;
+    }
+    if (x1 - x0 < 16 || y1 - y0 < 16) { x0 = y0 = 0; x1 = iw; y1 = ih; }
   }
-  if (bar > 16) { r.tx = sc; r.ty = (S.title_h + 1) * sc; } /* 1: el marco */
+  const uint32_t *in = img + (size_t)y0 * iw + x0; /* desde aqui es ventana */
+  int w = x1 - x0, h = y1 - y0;
+  bx += x0; by += y0;
+  WRect r = {s, bx, by, w, h, (w + CELL - 1) / CELL, (h + CELL - 1) / CELL, ty ? sc : 0, ty, bq, NULL};
   r.vis = calloc((size_t)r.vw * r.vh, 1);
   for (int j = 0; r.vis && j < r.vh; j++)
     for (int i = 0; i < r.vw; i++) { /* se ve la celda si casi todos sus pixeles coinciden (muestreo 4x4) */
       int ok = 0, n = 0;
       for (int v = 0; v < 4; v++)
         for (int u = 0; u < 4; u++) {
-          int x = MIN(iw - 1, i * CELL + u * CELL / 4 + 2), y = MIN(ih - 1, j * CELL + v * CELL / 4 + 2), sx = bx + x, sy = by + y;
+          int x = MIN(w - 1, i * CELL + u * CELL / 4 + 2), y = MIN(h - 1, j * CELL + v * CELL / 4 + 2), sx = bx + x, sy = by + y;
           if (sx < 0 || sy < 0 || sx >= s->w || sy >= s->h) continue;
           n++;
-          ok += s->px[(size_t)sy * s->w + sx] == img[(size_t)y * iw + x];
+          ok += s->px[(size_t)sy * s->w + sx] == in[(size_t)y * iw + x];
         }
       r.vis[j * r.vw + i] = n && ok * 4 >= n * 3;
     }
