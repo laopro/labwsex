@@ -85,13 +85,28 @@ static Base *base_find(const char *key) {
   for (guint i = 0; i < base_shortcuts->len; i++) if (kb_same(((Base *)base_shortcuts->pdata[i])->key, key)) return base_shortcuts->pdata[i];
   return NULL;
 }
-int keys_apply(const char *dir) {
+/* Alt+Tab, Super+Tab o las dos. Super+Tab es una copia de Alt+Tab, para que hagan lo mismo. Sin acciones, la tecla le llega a la ventana.
+ * Va antes que los atajos de cada quien: si alguien uso Super+Tab para otra cosa, gana lo suyo */
+static void tab_keys(GString *out, const char *tab) {
+  static const char *const PAIR[][2] = {{"A-Tab", "W-Tab"}, {"A-S-Tab", "W-S-Tab"}};
+  bool alt = strcmp(tab, "super"), super = strcmp(tab, "alt");
+  for (int i = 0; i < 2; i++) {
+    Base *b = base_find(PAIR[i][0]);
+    const char *rest = b ? strchr(strstr(b->xml, "key=\"") + 5, '"') : NULL; /* lo que sigue de la tecla */
+    if (!b) continue; /* quito Alt+Tab de su rc.xml: no meterse */
+    if (super) g_string_append_printf(out, "    <keybind key=\"%s%s\n", PAIR[i][1], rest);
+    else g_string_append_printf(out, "    <keybind key=\"%s\"></keybind>\n", PAIR[i][1]);
+    if (!alt) g_string_append_printf(out, "    <keybind key=\"%s\"></keybind>\n", PAIR[i][0]);
+  }
+}
+int keys_apply(const char *dir, const char *tab) {
   char *path = g_build_filename(dir, "rc.xml", NULL), *old = NULL;
   if (!g_file_get_contents(path, &old, NULL, NULL)) return 1;
   char *rc = rc_clean(old);
   shorts_load(dir);
   bases_load(rc);
   GString *none = g_string_new(NULL), *add = g_string_new(NULL);
+  tab_keys(none, tab);
   for (guint i = 0; i < shortcuts->len; i++) {
     Short *s = shortcuts->pdata[i];
     if (s->type == 'd') {

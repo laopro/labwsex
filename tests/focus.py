@@ -159,6 +159,21 @@ esac
             closed('a click on the desktop')
             send('close')
         send('showdesk')
+        if sys.argv[3] == '0': # Settings: windows change with Alt+Tab, Super+Tab or both
+            for mode, works in (('alt', ('alt',)), ('super', ('logo',)), ('both', ('alt', 'logo'))):
+                subprocess.run([bins/'labwc-settings', 'keys', cfg, mode], env=env, check=True)
+                labwc.send_signal(signal.SIGHUP)
+                time.sleep(.6)
+                for mod in ('alt', 'logo'):
+                    for shift in ((), ('-M', 'shift')):
+                        up = ('-m', 'shift') if shift else ()
+                        front, seen = typed(), windows[0].text()+windows[1].text()
+                        keys('-M', mod, *shift, '-k', 'Tab', *up, '-m', mod)
+                        got = windows[0].text()+windows[1].text()
+                        what = f"{mode}: {mod}{'+shift' if shift else ''}+Tab"
+                        check((typed() != front) == (mod in works), f"{what} {'did not change' if mod in works else 'changed'} the window")
+                        if mod == 'alt' and mod not in works:
+                            check(len(got) > len(seen), f'{what} did not reach the window')
         if sys.argv[3] == '1':
             send('pane net')
             keys('-k', 'Down', '-k', 'Down', '-k', 'Return', '-k', 'Down', '-k', 'Return')

@@ -1,7 +1,8 @@
 /* Test stand-in for BlueZ on a private bus: one adapter and a few devices that misbehave like real ones. Prints every call it gets.
- * On stdin: "drop N" (device N goes away on its own), "back N" (it reconnects on its own), "agent N METHOD" (BlueZ asks the agent about device N).
+ * On stdin: "drop N" (device N goes away on its own), "back N" (it reconnects on its own), "fail" (device 8 answers), "agent N METHOD" (BlueZ asks the agent about device N).
  *   1 headphones: the first connection after pairing has no sound, the second does     2 mouse     3 speaker that is never there
- *   4 keyboard: shows a code while pairing     5 headphones that never get sound     6 device without a name */
+ *   4 keyboard: shows a code while pairing     5 headphones that never get sound     6 device without a name, whose Pair never gets an answer
+ *   7 headset that also never answers     8 phone whose Pair fails when the key is already saved */
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,7 +16,8 @@ static int powered = 1, discovering;
 typedef struct { const char *name, *icon, *uuid; int paired, connected, trusted, links, sound; char path[64], fd[80]; sd_bus_slot *snd; } Dev;
 static Dev D[] = {{0}, {"Buds", "audio-headphones", "0000110b-0000-1000-8000-00805f9b34fb"}, {"Mouse", "input-mouse", "00001124-0000-1000-8000-00805f9b34fb", 1},
                   {"Speaker", "audio-speakers", "0000110b-0000-1000-8000-00805f9b34fb", 1}, {"Keyboard", "input-keyboard", "00001124-0000-1000-8000-00805f9b34fb"},
-                  {"Mute", "audio-headphones", "0000110b-0000-1000-8000-00805f9b34fb", 1}, {"AA-BB-CC-DD-EE-06", "", ""}};
+                  {"Mute", "audio-headphones", "0000110b-0000-1000-8000-00805f9b34fb", 1}, {"AA-BB-CC-DD-EE-06", "", ""},
+                  {"Stuck", "audio-headset", "00001124-0000-1000-8000-00805f9b34fb"}, {"Phone", "phone", "00001124-0000-1000-8000-00805f9b34fb"}};
 #define N ((int)(sizeof D / sizeof *D))
 #define DEV "org.bluez.Device1"
 static const sd_bus_vtable SOUND[] = {SD_BUS_VTABLE_START(0), SD_BUS_VTABLE_END};
@@ -48,6 +50,7 @@ static int m_connect(sd_bus_message *m, void *u, sd_bus_error *e) {
 }
 static int m_disconnect(sd_bus_message *m, void *u, sd_bus_error *e) { say(u, "disconnect"); link_set(u, 0); return sd_bus_reply_method_return(m, ""); }
 static int agent_answer(sd_bus_message *m, void *u, sd_bus_error *e) { printf("agent %s\n", sd_bus_message_is_method_error(m, NULL) ? "no" : "yes"); return 0; }
+static sd_bus_message *answer_late; /* "fail": el error del telefono, ya con la clave guardada */
 static int m_pair(sd_bus_message *m, void *u, sd_bus_error *e) {
   Dev *d = u;
   say(d, "pair");
@@ -55,7 +58,8 @@ static int m_pair(sd_bus_message *m, void *u, sd_bus_error *e) {
   d->paired = 1;
   sd_bus_emit_properties_changed(b, d->path, DEV, "Paired", NULL);
   link_set(d, 1);
-  return sd_bus_reply_method_return(m, "");
+  if (d == &D[8]) { answer_late = sd_bus_message_ref(m); return 1; }
+  return d == &D[6] || d == &D[7] ? 1 : sd_bus_reply_method_return(m, "");
 }
 static int m_agent(sd_bus_message *m, void *u, sd_bus_error *e) {
   snprintf(agent, sizeof agent, "%s", sd_bus_message_get_sender(m));
@@ -131,7 +135,8 @@ int main(void) {
     if (!fgets(line, sizeof line, stdin)) return 0;
     int i;
     char what[32];
-    if (sscanf(line, "agent %d %31s", &i, what) == 2) {
+    if (!strncmp(line, "fail", 4)) sd_bus_reply_method_errorf(answer_late, "org.bluez.Error.AuthenticationCanceled", "x");
+    else if (sscanf(line, "agent %d %31s", &i, what) == 2) {
       bool service = !strcmp(what, "AuthorizeService"), code = !strcmp(what, "RequestConfirmation");
       if (service) sd_bus_call_method_async(b, NULL, agent, "/labwc/agent", "org.bluez.Agent1", what, agent_answer, NULL, "os", D[i].path, D[1].uuid);
       else if (code) sd_bus_call_method_async(b, NULL, agent, "/labwc/agent", "org.bluez.Agent1", what, agent_answer, NULL, "ou", D[i].path, 123456);

@@ -8,9 +8,8 @@ static void text2(Ctx *c, int x, int y, int w, uint32_t col, const char *t) {
   char buf[512];
   snprintf(buf, sizeof buf, "%s", t ? t : "");
   for (char *q = buf; *q; q++) if (*q == '\n' || *q == '\t') *q = ' ';
-  size_t n = strlen(buf), cut = n;
-  if (text_width(c, F_NORMAL, buf) > w) {
-    for (cut = n; cut > 1; cut--) { char k = buf[cut]; buf[cut] = 0; int tw = text_width(c, F_NORMAL, buf); buf[cut] = k; if (tw <= w) break; }
+  size_t cut = text_fit(c, F_NORMAL, buf, w);
+  if (buf[cut]) {
     size_t sp = cut; while (sp > cut / 2 && buf[sp] != ' ') sp--; /* cortar en un espacio si hay uno cerca */
     if (buf[sp] == ' ') cut = sp;
   }
@@ -20,17 +19,9 @@ static void text2(Ctx *c, int x, int y, int w, uint32_t col, const char *t) {
   const char *rest = buf + cut; while (*rest == ' ') rest++;
   if (*rest) text_draw(c, F_NORMAL, x, y + 20, 20, w, col, rest); /* text_draw ya pone "…" si no cabe */
 }
-static void draw_fit(Ctx *c, pixman_image_t *img, int x, int y, int bw, int bh) { /* imagen entera dentro de bw x bh, sin deformar */
-  int iw = pixman_image_get_width(img), ih = pixman_image_get_height(img), S = c->s;
-  if (iw <= 0 || ih <= 0) return;
-  double k = MIN(1.0, MIN((double)bw * S / iw, (double)bh * S / ih));
-  int dw = (int)(iw * k), dh = (int)(ih * k);
-  pixman_transform_t t;
-  pixman_transform_init_scale(&t, pixman_double_to_fixed(1 / k), pixman_double_to_fixed(1 / k));
-  pixman_image_set_transform(img, &t);
-  pixman_image_set_filter(img, PIXMAN_FILTER_BILINEAR, NULL, 0);
-  pixman_image_composite32(PIXMAN_OP_OVER, img, NULL, c->img, 0, 0, 0, 0, x * S, y * S + (bh * S - dh) / 2, dw, dh);
-  pixman_image_set_transform(img, NULL);
+static void draw_thumb(Ctx *c, pixman_image_t *img, int x, int y, int h) { /* ya viene del tamano justo */
+  int ih = pixman_image_get_height(img), S = c->s;
+  pixman_image_composite32(PIXMAN_OP_OVER, img, NULL, c->img, 0, 0, 0, 0, x * S, y * S + (h * S - ih) / 2, pixman_image_get_width(img), ih);
 }
 static int rows(void) { return MAX(3, S.clip_rows * 2 / 3); }
 static void paint(Surf *f, Ctx *c) { /* titulo, "Clear all" y una tarjeta por elemento */
@@ -52,14 +43,15 @@ static void paint(Surf *f, Ctx *c) { /* titulo, "Clear all" y una tarjeta por el
   pixman_box32_t all = clip_to(c, 0, HEAD, f->w, rows() * ROW);
   for (int r = 0; r <= rows() && L.top + r < L.nidx; r++) {
     int i = L.top + r, y = HEAD + r * ROW - L.off;
+    if (!row_seen(c, y, ROW)) continue;
     bool sel = i == L.sel, hot = i == L.hover;
     Clip *k = &L.clips[L.idx[i]];
     fill(c, PAD, y, w, CARD, hot || sel ? C_HOVER : C_BTN);
     if (sel && L.kbd) { frame(c, PAD, y, w, CARD, C_FG); frame(c, PAD + 1, y + 1, w - 2, CARD - 2, C_FG); } /* con el teclado: marco blanco */
-    int tx = PAD + 12, tw = w - 12 - 40;
+    int tx = PAD + 12, tw = w - 52;
     if (k->image) {
-      clip_thumb(k, 320 * c->s);
-      if (k->thumb) draw_fit(c, k->thumb, tx, y + 7, tw, CARD - 14);
+      clip_thumb(k, tw * c->s, (CARD - 14) * c->s);
+      if (k->thumb) draw_thumb(c, k->thumb, tx, y + 7, CARD - 14);
       else draw_icon(c, "image-x-generic", tx, y + (CARD - 24) / 2, 24);
     } else text2(c, tx, y + (CARD - 40) / 2, tw, C_FG, k->text);
     /* "..." arriba a la derecha (menu) y el alfiler si esta anclado */
@@ -67,6 +59,8 @@ static void paint(Surf *f, Ctx *c) { /* titulo, "Clear all" y una tarjeta por el
     text_draw(c, F_BOLD, PAD + w - 28, y + 4, 24, 24, C_FG, "···");
     if (k->pin) draw_icon(c, "pin-symbolic", PAD + w - 26, y + CARD - 24, 16);
   }
+  for (int i = L.top + rows() + 1; i < MIN(L.nidx, L.top + rows() + 3); i++) /* las dos que siguen, para que al bajar ya esten */
+    clip_thumb(&L.clips[L.idx[i]], (w - 52) * c->s, (CARD - 14) * c->s);
   clip_set(c, all);
   scrollbar(c, f->w - PAD + 3, HEAD, rows() * ROW, L.top * ROW + L.off, L.nidx * ROW);
 }

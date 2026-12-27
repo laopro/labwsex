@@ -25,8 +25,8 @@ case $1 in
 esac
 
 env_input
-rc_input
 rc_old
+rc_input   # despues: Super+Tab es una copia de Alt+Tab ya corregido
 title_size
 rc_windows
 rc_bar

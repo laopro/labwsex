@@ -101,7 +101,7 @@ ExecCondition=/bin/sh -c 'case "$XDG_CURRENT_DESKTOP" in labwc*) exit 1;; esac'
     ElementTree.fromstring(updated_rc)
     assert 'labwc-msg up"' in updated_rc and "/panel" not in updated_rc and "W-C-A-Up" not in updated_rc
     assert re.search(r'key="A-q" overrideInhibition="yes"><action name="Execute" command="[^"]+/bin/labwc-msg close-window"/></keybind>\n *<keybind key="XF86Launch6"><action name="ForEach">', updated_rc)
-    assert updated_rc.count("labwc-msg alttab") == 3
+    assert updated_rc.count("labwc-msg alttab") == 5  # three, and Super+Tab with and without Shift as copies of Alt+Tab
     assert updated_rc.count("close-window") == 1 and updated_rc.count("labwc-msg shutdown") == 1
     assert updated_rc.count("XF86Launch7") == 1 and updated_rc.count("XF86Launch8") == 1 and updated_rc.count("<!-- labwsex bar -->") == 1
     assert not (root/"rc.xml.labwc-new").exists()

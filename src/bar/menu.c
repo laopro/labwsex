@@ -64,6 +64,7 @@ static void paint(Surf *f, Ctx *c) {
   frame(c, 0, 0, f->w, f->h, C_BORDER);
   for (int i = 0, y = 4; i < l->n; y += row_h(item(l, i++))) {
     MItem *it = item(l, i);
+    if (!row_seen(c, y, row_h(it))) continue;
     if (it->sep) { fill(c, 10, y + SEP_H / 2, f->w - 20, 1, C_BORDER); continue; }
     bool hot = pickable(l, i) && (i == l->hover || i == l->owner);
     if (hot) fill(c, 2, y, f->w - 4, ITEM_H, C_HOVER);

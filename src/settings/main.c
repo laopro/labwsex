@@ -10,7 +10,7 @@ int main(int argc, char **argv) {
   /* sin ventana: salen antes de cargar GTK */
   if (argc == 3 && !strcmp(mode, "--find")) return find_local(argv[2]);
   if (argc >= 4 && !strcmp(mode, "--restore-trash")) return restore_files(argc, argv);
-  if (argc > 2 && !strcmp(mode, "keys")) return keys_apply(argv[2]); /* lo llama apply */
+  if (argc > 2 && !strcmp(mode, "keys")) return keys_apply(argv[2], argc > 3 ? argv[3] : "both"); /* lo llama apply */
   if (argc == 4 && !strcmp(mode, "--title-icons")) { g_setenv("GIO_USE_VFS", "local", TRUE); return title_icons(argv[2], argv[3]); }
   if (argc == 2 && !strcmp(mode, "--startup")) {
     if (cfg_open(NULL)) start_session_apps();

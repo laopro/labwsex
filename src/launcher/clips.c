@@ -109,8 +109,9 @@ static pixman_image_t *trim(pixman_image_t *im) { /* quitar el marco transparent
   return o;
 }
 /* A short-lived decoder returns tightly packed ARGB rows. */
-int clip_worker(const char *kind, const char *id, int px) {
-  if (px < 1 || px > 1280) return 1;
+int clip_worker(const char *kind, const char *id, int w, int h) {
+  int px = MAX(w, h);
+  if (w < 1 || h < 1 || px > 1280) return 1;
   alarm(5);
   pixman_image_t *im;
   if (!strcmp(kind, "pin")) im = icon_load_file(id, px);
@@ -121,7 +122,7 @@ int clip_worker(const char *kind, const char *id, int px) {
     im = icon_from_memory((const uint8_t *)buf, n, px);
     free(buf);
   }
-  im = trim(im);
+  im = image_shrink(trim(im), w, h); /* aqui y no al dibujar: reducirla en cada cuadro trababa el desplazamiento */
   if (!im) return 1;
   int dim[] = {pixman_image_get_width(im), pixman_image_get_height(im)};
   fwrite(dim, sizeof dim, 1, stdout);
@@ -146,14 +147,15 @@ static void thumb_done(const void *data, size_t size, void *token) {
   }
   surf_dirty(&L.surf);
 }
-void clip_thumb(Clip *c, int px) {
+void clip_thumb(Clip *c, int w, int h) {
   if (thumb_busy || c->tried || !c->image) return;
   thumb_busy = c->tried = true;
   thumb_index = c - L.clips;
-  char id[32], width[16];
+  char id[32], width[16], height[16];
   snprintf(id, sizeof id, "%.*s", (int)strcspn(c->line, "\t"), c->line);
-  snprintf(width, sizeof width, "%d", MIN(1280, px));
-  const char *v[] = {"/proc/self/exe", "--clip-thumbnail", c->pin ? "pin" : "history", c->pin ? c->line : id, width, NULL};
+  snprintf(width, sizeof width, "%d", MIN(1280, w));
+  snprintf(height, sizeof height, "%d", h);
+  const char *v[] = {"/proc/self/exe", "--clip-thumbnail", c->pin ? "pin" : "history", c->pin ? c->line : id, width, height, NULL};
   capture_binary(v, thumb_done, (void *)clip_epoch);
 }
 /* copia y despues pega en la ventana que vuelve a tener el foco, como Windows.

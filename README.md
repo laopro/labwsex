@@ -143,7 +143,7 @@ Your preferences and lock settings are preserved.
 | Win+arrows | Snap windows (halves and corners) |
 | Win+Ctrl+T | Always on top |
 | Win+Space | Switch keyboard layout (if there is more than one) |
-| Alt+Tab | Switch windows |
+| Alt+Tab / Win+Tab | Switch windows (Settings → Personalization chooses one or both) |
 | Ctrl+Shift+Esc | Task manager |
 | Ctrl+Alt+T | Terminal |
 | Ctrl+Shift+↑/↓ | Volume |

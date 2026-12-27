@@ -19,7 +19,7 @@ static const struct { const char *name, *page, *words; } PAGES[] = {
     {"Mouse and touchpad", "Keyboard & mouse", "raton velocidad aceleracion scroll tap"},
     {"Keyboard shortcuts", "Shortcuts", "atajos de teclado teclas keybinds"},
     {"Start menu", "Start menu", "menu inicio"},
-    {"Alt+Tab", "Personalization", "cambiar de ventana switch windows"},
+    {"Alt+Tab", "Personalization", "cambiar de ventana switch windows super tab"},
     {"Power and sleep", "Power", "energia suspender apagar pantalla bloquear bateria"},
     {"Display", "Display", "pantalla monitor resolucion escala scale refresh hz brillo"},
     {"Notifications", "Notifications", "notificaciones no molestar do not disturb"},

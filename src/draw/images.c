@@ -30,6 +30,15 @@ static pixman_image_t *scaled(pixman_image_t *src, int sw, int sh, int dw, int d
   pixman_image_composite32(PIXMAN_OP_SRC, src, NULL, dst, 0, 0, 0, 0, 0, 0, dw, dh);
   return dst;
 }
+pixman_image_t *image_shrink(pixman_image_t *im, int w, int h) {
+  if (!im) return NULL;
+  int iw = pixman_image_get_width(im), ih = pixman_image_get_height(im);
+  double k = MIN((double)w / iw, (double)h / ih);
+  if (k >= 1) return im;
+  pixman_image_t *o = scaled(im, iw, ih, MAX(1, (int)(iw * k)), MAX(1, (int)(ih * k)));
+  pixman_image_unref(im);
+  return o;
+}
 void image_tint(pixman_image_t *img) { /* los iconos simbolicos se pintan del color del texto */
   uint32_t *d = pixman_image_get_data(img);
   for (int i = pixman_image_get_width(img) * pixman_image_get_height(img) - 1; i >= 0; i--) {

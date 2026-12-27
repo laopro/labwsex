@@ -77,7 +77,7 @@ void app_used(App *a);
 extern bool clip_loading;
 void clips_load(void);
 void clips_free(void);
-void clip_thumb(Clip *c, int px);
+void clip_thumb(Clip *c, int w, int h); /* pide la miniatura, de w x h como mucho */
 void clip_use(Clip *c);
 void clip_delete(Clip *c);
 void clip_pin(Clip *c);

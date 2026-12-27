@@ -120,7 +120,7 @@ static void paint(Surf *f, Ctx *c) {
     if (on) fill(c, x + 14, TABH - 5, tw - 28, 3, C_ACCENT);
   }
   if (!search.n) text_draw(c, F_NORMAL, 20, TABH + 8, HDR, left - 30, C_DIM, search.pending ? "Searching…" : "No results");
-  for (int k = 0; k < n; k++) paint_result(c, search.top + k, ys[k], left);
+  for (int k = 0; k < n; k++) if (row_seen(c, ys[k] - HDR, BEST + HDR)) paint_result(c, search.top + k, ys[k], left);
   if (left < w && search.n) paint_preview(c, left, w - left, h - TABH - BOXH);
   /* cuadro de texto: blanco con borde de acento, como el de Windows 10 al escribir */
   fill(c, 0, h - BOXH, w, BOXH, C_ACCENT);

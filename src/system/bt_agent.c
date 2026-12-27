@@ -32,14 +32,14 @@ static int a_show_key(sd_bus_message *m, void *u, sd_bus_error *e) {
   if (!typed) show(p, "Type %s on it and press Enter", s);
   return a_ok(m, u, e);
 }
-static int a_confirm(sd_bus_message *m, void *u, sd_bus_error *e) { /* telefonos: el mismo codigo en los dos lados */
+static int a_confirm(sd_bus_message *m, void *u, sd_bus_error *e) { /* telefonos: el mismo codigo en los dos lados; en unos audifonos no hay nada que aceptar */
   const char *p = path_of(m);
   uint32_t key = 0;
   char s[16];
   if (!bt_pairing(p)) return NO(m);
   sd_bus_message_read(m, "u", &key);
   snprintf(s, sizeof s, "%06u", key);
-  show(p, "Accept on the other device if it shows %s", s);
+  if (!bt_no_screen(p)) show(p, "If it asks, accept there. The code is %s", s);
   return a_ok(m, u, e);
 }
 static const sd_bus_vtable AGENT[] = {

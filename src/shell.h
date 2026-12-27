@@ -458,11 +458,13 @@ pixman_image_t *icon_load_file(const char *path, int px);
 pixman_image_t *logo_get(const char *name, int px, int maxw);
 bool image_cover(const char *path, pixman_image_t *dst);
 pixman_image_t *icon_from_memory(const uint8_t *buf, size_t len, int px);
+pixman_image_t *image_shrink(pixman_image_t *im, int w, int h); /* reducida a w x h como mucho; suelta la original */
 
 /* draw/rects.c */
 void fill(Ctx *c, int x, int y, int w, int h, uint32_t argb);
 void frame(Ctx *c, int x, int y, int w, int h, uint32_t argb);
 void clip_set(Ctx *c, pixman_box32_t b);
+bool row_seen(Ctx *c, int y, int h); /* ¿toca lo que se esta redibujando? un renglon que no, ni se mide */
 pixman_box32_t clip_to(Ctx *c, int x, int y, int w, int h); /* dibujar solo ahi dentro; devuelve lo que habia, para clip_set */
 void fill_round(Ctx *c, int x, int y, int w, int h, int r, uint32_t argb);
 void icon_draw(Ctx *c, pixman_image_t *img, int x, int y, int size);
@@ -470,6 +472,7 @@ void icon_draw(Ctx *c, pixman_image_t *img, int x, int y, int size);
 /* draw/text.c */
 void draw_init(void);
 int text_width(Ctx *c, FontKind k, const char *s);
+size_t text_fit(Ctx *c, FontKind k, const char *s, int maxw); /* cuantos bytes de s caben */
 int text_draw(Ctx *c, FontKind k, int x, int y, int h, int maxw, uint32_t argb, const char *s);
 int font_line(Ctx *c, FontKind k);
 int text_wrap(Ctx *c, FontKind k, const char *s, int maxw, char **lines, int max);
@@ -478,7 +481,7 @@ int text_wrap(Ctx *c, FontKind k, const char *s, int maxw, char **lines, int max
 pixman_image_t *thumb_create(const char *path, int px); /* el llamador libera la imagen si existe */
 
 /* launcher/clips.c */
-int clip_worker(const char *kind, const char *id, int px);
+int clip_worker(const char *kind, const char *id, int w, int h);
 
 
 /* launcher/launcher.c */
@@ -564,6 +567,7 @@ void bt_power(bool on);                 /* y asi se queda al reiniciar */
 const char *bt_doing(const char *path); /* "Pairing…" o NULL */
 bool bt_pairing(const char *path);      /* lo pidio el usuario */
 bool bt_known(const char *path);        /* eso, o ya emparejado */
+bool bt_no_screen(const char *path);    /* audifonos: no pueden mostrar un codigo */
 void bt_code(const char *path, const char *text);
 
 /* system/bt_agent.c */

@@ -66,10 +66,12 @@ const char *bt_doing(const char *path) {
                                     [J_AUDIO] = "Connecting the sound…", [J_AGAIN] = "Connecting the sound…", [J_SILENT] = "Connected without sound"};
   Job *j = job_of(path);
   BtDev *d = dev_of(path);
-  return !j || (j->what == J_AUDIO && d && (!d->sink || d->audio)) ? NULL : SAY[j->what];
+  if (!j || (j->what == J_AUDIO && d && (!d->sink || d->audio))) return NULL;
+  return SAY[j->what == J_AGAIN && d && !d->sink ? BT_CONNECT : j->what]; /* un raton o un telefono no traen sonido */
 }
 bool bt_pairing(const char *path) { Job *j = job_of(path); return j && j->what == BT_PAIR; }
 bool bt_known(const char *path) { BtDev *d = dev_of(path); return bt_pairing(path) || (d && d->paired); }
+bool bt_no_screen(const char *path) { BtDev *d = dev_of(path); return d && !strncmp(d->icon, "audio-head", 10); }
 void bt_code(const char *path, const char *text) { Job *j = job_of(path); if (j) tell(j->name, text); }
 
 /* ---------- audio ----------
@@ -84,7 +86,7 @@ static int audio_late(sd_event_source *s, uint64_t t, void *u) {
   if (!d || !d->connected || !d->sink || d->audio) { job_end(j); return 0; }
   if (j->rounds++ >= 2) {
     j->what = J_SILENT; /* se queda hasta que se desconecte: no insistir */
-    tell(j->name, "Connected without sound. Put it back in its case, take it out and try again");
+    tell(j->name, "Connected without sound. Turn it off and on, or put it in its case and take it out, and try again");
     bt_pane_changed();
     return 0;
   }
@@ -117,23 +119,40 @@ static int connected(sd_bus_message *m, void *u, sd_bus_error *e) {
   /* recien emparejados o recien desconectados muchos rechazan el primer intento. "timeout" es que no esta: ahi no se insiste */
   bool absent = strstr(msg, "timeout") || strstr(msg, "not-powered");
   if (++j->tries < 4 && (!absent || j->what == J_AGAIN)) job_later(j, 3000, again);
-  else fail(j, "Couldn't connect. Is it turned on, out of its case and nearby?");
+  else fail(j, "Couldn't connect. Is it on, nearby and not in use by another device?");
   return 0;
 }
 static void job_connect(Job *j) { job_call(j, "org.bluez.Device1", "Connect", connected); }
 static int pair_again(sd_event_source *s, uint64_t t, void *u);
+static void trust(Job *j) {
+  bluez_set(j->path, "Device1", "Trusted", true, NULL); /* asi se reconecta solo la proxima vez */
+  bt_pane_say(""); /* el codigo ya no hace falta */
+  j->tries = 0;
+}
+/* ya hay clave, pero BlueZ se atoro preguntando que sabe hacer (Redmi Buds) y no contesta a Pair, o contesta con error: reconectar lo destraba */
+static int pair_stuck(sd_event_source *s, uint64_t t, void *u) {
+  Job *j = u;
+  BtDev *d = dev_of(j->path);
+  trust(j);
+  if (d && d->audio) { job_end(j); return 0; }
+  j->what = J_AGAIN;
+  job_call(j, "org.bluez.Device1", "Disconnect", cut);
+  bt_pane_changed();
+  return 0;
+}
 static int paired(sd_bus_message *m, void *u, sd_bus_error *e) {
   Job *j = u;
   const sd_bus_error *err = sd_bus_message_get_error(m);
   if (err && sd_bus_error_has_name(err, "org.bluez.Error.InProgress") && ++j->tries < 4) { job_later(j, 3000, pair_again); return 0; }
   if (err && !sd_bus_error_has_name(err, "org.bluez.Error.AlreadyExists")) {
-    fail(j, "Couldn't pair. Put it in pairing mode (usually hold its button) and try again");
+    if (dev_of(j->path) && dev_of(j->path)->paired) return pair_stuck(NULL, 0, j);
+    if (!bt_no_screen(j->path) && (strstr(err->name, "Rejected") || strstr(err->name, "Canceled"))) fail(j, "It didn't accept the pairing. Try again and accept it there");
+    else fail(j, "Couldn't pair. Put it in pairing mode (usually hold its button) and try again");
     return 0;
   }
-  bluez_set(j->path, "Device1", "Trusted", true, NULL); /* asi se reconecta solo la proxima vez */
-  bt_pane_say(""); /* el codigo ya no hace falta */
+  j->t = sd_event_source_disable_unref(j->t); /* pair_stuck */
+  trust(j);
   j->what = BT_CONNECT;
-  j->tries = 0;
   job_connect(j);
   bt_pane_changed();
   return 0;
@@ -267,6 +286,10 @@ static void follow(const struct Bt *was, bool first) {
     next = j->next;
     BtDev *d = dev_of(j->path);
     if (!d || (!d->connected && (j->what == J_AUDIO || j->what == J_SILENT)) || (d->audio && j->what > BT_FORGET)) job_end(j);
+    else if (j->what == BT_PAIR && d->paired) { /* mientras lleguen datos suyos, esperar. Los que no son audifonos pueden tardar mas sin estar atorados */
+      BtDev *old = dev_in(was->dev, was->n, d->path);
+      if (!j->t || !old || memcmp(old, d, sizeof *d)) job_later(j, bt_no_screen(d->path) ? 6000 : 20000, pair_stuck);
+    }
   }
   for (int i = 0; i < bt.n; i++) {
     BtDev *d = &bt.dev[i], *old = dev_in(was->dev, was->n, d->path);

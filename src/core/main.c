@@ -16,7 +16,7 @@ static void supervise(void) {
 }
 
 int main(int argc, char **argv) {
-  if (argc == 5 && !strcmp(argv[1], "--clip-thumbnail")) return clip_worker(argv[2], argv[3], atoi(argv[4]));
+  if (argc == 6 && !strcmp(argv[1], "--clip-thumbnail")) return clip_worker(argv[2], argv[3], atoi(argv[4]), atoi(argv[5]));
   supervise();
   const char *h = getenv("HOME"), *rt = getenv("XDG_RUNTIME_DIR"), *c = getenv("XDG_CONFIG_HOME");
   G.home = strdup(h ? h : "/");

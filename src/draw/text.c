@@ -47,6 +47,26 @@ int width_px(struct fcft_font *f, const char *s, const char *end) { return glyph
 void font_glyphs(pixman_image_t *img, struct fcft_font *f, int x, int base, const char *s, const char *end, pixman_image_t *src) {
   glyphs(img, f, x, base, s, end, src);
 }
+/* hasta donde cabe s en max pixeles, en una sola pasada: medir otra vez desde el principio por cada letra trababa las listas */
+static const char *fit(struct fcft_font *f, const char *s, int max) {
+  uint32_t prev = 0;
+  for (int run = 0; *s;) {
+    const char *q = s;
+    uint32_t cp = utf8_next(&q);
+    if (cp == '\n' || cp == '\t') cp = ' ';
+    const struct fcft_glyph *g = fcft_rasterize_char_utf32(f, cp, FCFT_SUBPIXEL_NONE);
+    long kx = 0;
+    if (g) { if (prev && fcft_kerning(f, prev, cp, &kx, NULL)) run += kx; run += g->advance.x; prev = cp; }
+    if (run > max) break;
+    s = q;
+  }
+  return s;
+}
+size_t text_fit(Ctx *c, FontKind k, const char *s, int maxw) {
+  fonts_need(s);
+  struct fcft_font *f = font(k, c->s);
+  return f ? fit(f, s, maxw * c->s) - s : strlen(s);
+}
 int text_width(Ctx *c, FontKind k, const char *s) {
   fonts_need(s);
   struct fcft_font *f = font(k, c->s);
@@ -61,37 +81,22 @@ int text_draw(Ctx *c, FontKind k, int x, int y, int h, int maxw, uint32_t argb, 
   fonts_need(s);
   struct fcft_font *f = font(k, c->s);
   if (!f || !s || !*s) return 0;
-  int S = c->s, max = maxw * S, w = width_px(f, s, NULL);
+  int S = c->s, max = maxw * S;
   int base = y * S + (h * S - (f->ascent + f->descent)) / 2 + f->ascent;
   pixman_color_t col = color(argb);
   pixman_image_t *src = pixman_image_create_solid_fill(&col);
   const char *end = NULL;
-  bool dots = false;
-  if (maxw > 0 && w > max) {
-    int ell = width_px(f, "…", NULL);
-    const char *last = s;
-    uint32_t prev = 0;
-    for (int run = 0; *last;) { /* una sola pasada: antes se volvia a medir desde el principio por cada letra */
-      const char *q = last;
-      uint32_t cp = utf8_next(&q);
-      if (cp == '\n' || cp == '\t') cp = ' ';
-      const struct fcft_glyph *g = fcft_rasterize_char_utf32(f, cp, FCFT_SUBPIXEL_NONE);
-      long kx = 0;
-      if (g) { if (prev && fcft_kerning(f, prev, cp, &kx, NULL)) run += kx; run += g->advance.x; prev = cp; }
-      if (run + ell > max) break;
-      last = q;
-    }
-    end = last;
-    dots = true;
-    w = width_px(f, s, end) + ell;
-  }
+  bool dots = maxw > 0 && *fit(f, s, max); /* no cabe: se sabe sin medir lo que sobra */
+  int ell = dots ? width_px(f, "…", NULL) : 0;
+  if (dots) end = fit(f, s, max - ell);
+  int w = width_px(f, s, end), all = w + ell;
   bool seen = c->clip.y2 <= 0 || (base - f->height < c->clip.y2 && base + f->height > c->clip.y1 && x * S < c->clip.x2); /* fuera de lo que cambio: solo se mide */
   for (int b = 0; seen && b <= (k == F_BOLD ? S : 0); b += S) { /* negrita: el mismo texto corrido 1 px */
     font_glyphs(c->img, f, x * S + b, base, s, end, src);
-    if (dots) font_glyphs(c->img, f, x * S + b + width_px(f, s, end), base, "…", NULL, src);
+    if (dots) font_glyphs(c->img, f, x * S + b + w, base, "…", NULL, src);
   }
   pixman_image_unref(src);
-  return (w + S - 1) / S;
+  return (all + S - 1) / S;
 }
 /* reparte el texto en lineas de ancho maxw; la ultima se queda con el resto */
 int text_wrap(Ctx *c, FontKind k, const char *s, int maxw, char **lines, int max) {

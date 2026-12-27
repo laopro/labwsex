@@ -108,6 +108,16 @@ with tempfile.TemporaryDirectory() as tmp:
         time.sleep(.3)
         assert picture() != before, 'the list did not glide after letting go in motion'
         send('close')
+        for n in range(12):                      # Win+V with long texts: every frame has to be quick to draw
+            subprocess.run(['cliphist','store'],input=f'{n} '+'some long text '*20,text=True,env=env,check=True)
+        send('clip')
+        time.sleep(.5)
+        used = cpu(pid)
+        for _ in range(3):
+            mouse.stdin.write('1700 800 fling\n'); mouse.stdin.flush(); mouse.stdout.readline()
+        time.sleep(1)
+        assert cpu(pid)-used < .5, f'scrolling the clipboard took {cpu(pid)-used:.2f} s of processor'
+        send('close')
         for menu in menus:                       # the monitor goes away while a menu is open (lid, unplugged cable)
             send(menu)
             time.sleep(.15)

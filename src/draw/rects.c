@@ -29,6 +29,9 @@ pixman_box32_t clip_to(Ctx *c, int x, int y, int w, int h) {
   clip_set(c, (pixman_box32_t){MAX(was.x1, x * s), MAX(was.y1, y * s), MIN(was.x2, (x + w) * s), MIN(was.y2, (y + h) * s)});
   return was;
 }
+bool row_seen(Ctx *c, int y, int h) { /* 4: una letra alta puede asomarse al renglon de junto */
+  return c->clip.y2 <= 0 || ((y - 4) * c->s < c->clip.y2 && (y + h + 4) * c->s > c->clip.y1);
+}
 void fill(Ctx *c, int x, int y, int w, int h, uint32_t argb) { rect_px(c->img, x * c->s, y * c->s, w * c->s, h * c->s, argb); }
 void frame(Ctx *c, int x, int y, int w, int h, uint32_t argb) { /* marco de 1 px */
   fill(c, x, y, w, 1, argb); fill(c, x, y + h - 1, w, 1, argb);

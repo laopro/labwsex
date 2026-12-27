@@ -27,6 +27,7 @@ static void paint_list(Surf *f, Ctx *c, int x, int w) {
   pixman_box32_t all = clip_to(c, x, PAD, w, h); /* el renglon a medias no se sale de la lista */
   for (int r = 0; r <= start_rows() && L.top + r < L.nent; r++) {
     int e = L.top + r, y = PAD + r * SROW - L.off;
+    if (!row_seen(c, y, SROW)) continue;
     if (L.hz == Z_LIST && L.hi == e) fill(c, x + 4, y, w - 8, SROW, C_HOVER);
     else if (L.kbd && e == L.sel) fill(c, x + 4, y, w - 8, SROW, C_BTN);
     if (L.ent[e].app < 0) {
@@ -54,7 +55,7 @@ void start_paint(Surf *f, Ctx *c) {
     if (row >= L.ttop) fill(c, S.menu_width + PAD + col * (TILE + TGAP), PAD + (row - L.ttop) * (TILE + TGAP), TILE, TILE, C_LINE);
   }
   for (int t = 0; t < L.npins; t++)
-    if (!(L.moving && t == L.drag) && tile_rect(t, &x, &y)) paint_tile(c, t, x, y, L.hz == Z_TILE && L.hi == t);
+    if (!(L.moving && t == L.drag) && tile_rect(t, &x, &y) && row_seen(c, y, TILE)) paint_tile(c, t, x, y, L.hz == Z_TILE && L.hi == t);
   if (L.moving) paint_tile(c, L.drag, L.px - L.dx, L.py - L.dy, true); /* el que va en la mano, encima */
   for (int i = 0; i < R_N; i++) {
     if (L.hz == Z_RAIL && L.hi == i) fill(c, 0, rail_y(i), RAIL_W, RAIL_W, C_HOVER);

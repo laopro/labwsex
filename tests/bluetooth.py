@@ -12,7 +12,7 @@ from common import stop, wait
 
 bins = Path(sys.argv[1]).resolve()
 here = Path(__file__).resolve().parent
-BUDS, MOUSE, SPEAKER, KEYBOARD, MUTE, NAMELESS = range(1, 7)
+BUDS, MOUSE, SPEAKER, KEYBOARD, MUTE, NAMELESS, STUCK, PHONE = range(1, 9)
 with tempfile.TemporaryDirectory() as tmp:
     home = Path(tmp)
     cfg, fake = home/'.config/labwc', home/'fake'
@@ -83,11 +83,19 @@ esac
         bt('connect', SPEAKER)
         bt('connect', MUTE)
         bt('pair', KEYBOARD)
+        for dev in (NAMELESS, STUCK, PHONE):
+            bt('pair', dev)
         wait(lambda: 'connect' in of(MOUSE) and 'connect' in of(KEYBOARD) and 'connect' in of(SPEAKER), 'the connections')
         assert 'scan stopped' in log, 'pairing did not stop the search'
         assert of(BUDS)[:3] == ['pair', 'trust', 'connect'], of(BUDS)
         wait(lambda: of(BUDS)[3:] == ['disconnect', 'connect'], 'the headphones without sound to reconnect', 16)
         wait(outputs, 'the sound to move to the headphones')
+
+        rescued = ['pair', 'trust', 'disconnect', 'connect']
+        wait(lambda: of(STUCK) == rescued, 'a headset whose pairing BlueZ never finishes', 16)
+        tell('fail')
+        wait(lambda: of(PHONE) == rescued, 'a pairing that fails with the key already saved', 8)
+        assert of(NAMELESS) == ['pair'], 'a device that may just be slow was cut off too early'
 
         # switched off on purpose: it must not come back by itself, not even with work pending
         bt('disconnect', MUTE)
@@ -110,6 +118,7 @@ esac
         assert len(of(MUTE)) == quiet+5, 'it keeps reconnecting headphones that never get sound'
         assert of(SPEAKER) == ['connect'], 'it insists on a speaker that is not there'
         assert of(MOUSE) == ['connect'] and of(BUDS)[3:] == ['disconnect', 'connect'], 'a device that worked was touched again'
+        assert of(NAMELESS) == rescued, 'a pairing that BlueZ never finishes'
         bt('forget', MOUSE)
         wait(lambda: 'remove' in of(MOUSE), 'removing the mouse')
         assert not [x for x in log if x.startswith('remove') and x != f'remove {MOUSE}'], 'it removed another device'

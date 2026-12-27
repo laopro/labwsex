@@ -26,6 +26,8 @@ void pg_personalization(GtkWidget *b) {
   ui_section(b, "Windows");
   ui_switch(b, "Move windows with Alt", "Hold Alt and drag with the left button to move, right button to resize, double-click to maximize", "windows",
       "alt_drag", FALSE, TRUE);
+  ui_combo(b, "Switch windows with", "Add Shift to go backwards", "alttab", "keys", "both", TRUE,
+           "both", "Alt + Tab or Super + Tab", "alt", "Only Alt + Tab", "super", "Only Super + Tab", NULL);
   ui_combo(b, "Alt + Tab", "How open windows are shown", "alttab", "style", "thumbnail", TRUE,
            "thumbnail", "Boxes with icon and name", "classic", "List", NULL);
   ui_combo(b, "Show Alt + Tab on", NULL, "alttab", "output", "focused", TRUE, "focused", "Current screen", "all", "All screens", NULL);

@@ -174,7 +174,7 @@ void pane_paint(Surf *f, Ctx *c) {
       if (content_h() - P.scroll > body_view()) fill(c, 0, body_view(), f->w, 1, C_BORDER);
     }
     int y = row_y(i);
-    if (y + P.r[i].h >= 0 && y <= f->h) PAINT[P.r[i].k](c, &P.r[i], y, i == P.hover);
+    if (y + P.r[i].h >= 0 && y <= f->h && row_seen(c, y, P.r[i].h)) PAINT[P.r[i].k](c, &P.r[i], y, i == P.hover);
   }
   frame(c, 0, S.bar_top ? -1 : 0, f->w, f->h + 1, C_BORDER); /* sin raya en el lado que toca la barra */
 }

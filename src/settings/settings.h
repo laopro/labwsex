@@ -184,7 +184,7 @@ extern GPtrArray *shortcuts, *base_shortcuts;
 gboolean kb_same(const char *a, const char *b);
 gboolean kb_valid(const char *k);
 void short_add(char type, const char *key, const char *val);
-int keys_apply(const char *dir);
+int keys_apply(const char *dir, const char *tab); /* tab: con que se cambia de ventana: alt, super o both */
 GtkWidget *ui_small_button(const char *label, const char *tip, GCallback cb, gpointer data);
 void shortcuts_page(GtkWidget *box);
 
