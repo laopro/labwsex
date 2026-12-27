@@ -22,6 +22,10 @@ with tempfile.TemporaryDirectory() as tmp:
     (cfg/'settings.ini').write_text('[bar]\nshow_volume=false\nmeter_ram=true\nmeter_cpu=true\n')
     flags = subprocess.check_output(['pkg-config','--cflags','--libs','wayland-client'],text=True).split()
     subprocess.run(['cc','-O1','-w',f'-I{protocols}',here/'pointer.c',protocols/'wlr-virtual-pointer.c',protocols/'xdg-shell.c','-o',home/'pointer',*flags],check=True)
+    apps = home/'.local/share/applications'
+    apps.mkdir(parents=True)
+    for n in range(40): # enough for the list of Start to scroll, however few this computer has
+        (apps/f'app{n}.desktop').write_text(f'[Desktop Entry]\nType=Application\nName=App {n}\nExec=true\n')
     env = dict(HOME=tmp, XDG_RUNTIME_DIR=tmp, XDG_CONFIG_HOME=str(cfg.parent), PATH=os.environ['PATH'],
                DBUS_SESSION_BUS_ADDRESS=os.environ['DBUS_SESSION_BUS_ADDRESS'],
                DBUS_SYSTEM_BUS_ADDRESS='unix:path='+tmp+'/disabled',

@@ -66,7 +66,7 @@ __attribute__((constructor)) static void start(void) { g_timeout_add(50, when_as
                                env=env | dict(XDG_CONFIG_HOME=str(cfg.parent), WAYLAND_DISPLAY='wayland-0', LD_PRELOAD=str(home/'answer.so'), ANSWER=str(answer)))
         try:
             if expected:
-                wait(lambda: ini.exists() and expected in ini.read_text(), f'{expected} in settings.ini')
+                wait(lambda: [*cfg.glob('settings.ini.damaged-*')] and ini.exists() and expected in ini.read_text(), f'{expected} in settings.ini')
                 assert [p.read_text() for p in cfg.glob('settings.ini.damaged-*')] == [BAD], 'the damaged file was not kept'
                 time.sleep(.3)
                 assert win.poll() is None, 'Settings did not open after the repair'
