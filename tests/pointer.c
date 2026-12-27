@@ -1,5 +1,5 @@
 /* Test client: a plain window (another app, for the shell) plus a virtual mouse.
- * Reads "X Y [click|right|scroll|down|up|move]" lines on stdin: move there and click. Prints "ok" after each one.
+ * Reads "X Y [click|right|scroll|down|up|rightdown|rightup|move]" lines on stdin: move there and click. Prints "ok" after each one.
  * With "shadow" the window draws its own frame like GTK: 800x500 inside a see-through margin. With any other argument there is no
  * window, only the mouse. */
 #define _GNU_SOURCE
@@ -107,8 +107,8 @@ int main(int argc, char **argv) {
           wl_display_roundtrip(dpy);
           usleep(10000);
         }
-      } else if (strcmp(what, "move")) for (int down = strcmp(what, "up") != 0; down >= !strcmp(what, "down"); down--) {
-        zwlr_virtual_pointer_v1_button(p, 0, !strcmp(what, "right") ? 0x111 : 0x110, down);
+      } else if (strcmp(what, "move")) for (int down = strcmp(what, "up") && strcmp(what, "rightup"); down >= (!strcmp(what, "down") || !strcmp(what, "rightdown")); down--) {
+        zwlr_virtual_pointer_v1_button(p, 0, !strncmp(what, "right", 5) ? 0x111 : 0x110, down);
         zwlr_virtual_pointer_v1_frame(p);
         wl_display_roundtrip(dpy);
       }

@@ -1,6 +1,8 @@
 /* settings/pg_personalization.c: pagina Personalization */
 #include "settings/settings.h"
 
+static gboolean again(gpointer b) { page_refresh(b); return G_SOURCE_REMOVE; }
+static void tab_changed(GtkWidget *w, GtkWidget *b) { g_idle_add(again, b); } /* abajo dice Alt o Super; fuera de la senal del que cambio */
 void pg_personalization(GtkWidget *b) {
   ui_section(b, "Colors");
   GtkWidget *cb = gtk_color_button_new();
@@ -24,13 +26,18 @@ void pg_personalization(GtkWidget *b) {
   ui_switch(b, "Desktop icons", "The files in your Desktop folder", "desktop", "show_icons", TRUE, FALSE);
   ui_switch(b, "Recycle Bin", "Shown on the desktop", "desktop", "show_recycle_bin", TRUE, FALSE);
   ui_section(b, "Windows");
-  ui_switch(b, "Move windows with Alt", "Hold Alt and drag with the left button to move, right button to resize, double-click to maximize", "windows",
-      "alt_drag", FALSE, TRUE);
-  ui_combo(b, "Switch windows with", "Add Shift to go backwards", "alttab", "keys", "both", TRUE,
+  GtkWidget *tab = ui_combo(b, "Switch windows with", "Only Super + Tab also moves closing (F4) and dragging windows from Alt to Super", "alttab", "keys", "both", TRUE,
            "both", "Alt + Tab or Super + Tab", "alt", "Only Alt + Tab", "super", "Only Super + Tab", NULL);
-  ui_combo(b, "Alt + Tab", "How open windows are shown", "alttab", "style", "thumbnail", TRUE,
+  g_signal_connect(tab, "changed", G_CALLBACK(tab_changed), b);
+  ui_combo(b, "Window switcher", "How open windows are shown", "alttab", "style", "thumbnail", TRUE,
            "thumbnail", "Boxes with icon and name", "classic", "List", NULL);
-  ui_combo(b, "Show Alt + Tab on", NULL, "alttab", "output", "focused", TRUE, "focused", "Current screen", "all", "All screens", NULL);
+  ui_combo(b, "Show window switcher on", NULL, "alttab", "output", "focused", TRUE, "focused", "Current screen", "all", "All screens", NULL);
+  char *keys = cfg_str("alttab", "keys", "both");
+  gboolean super = !strcmp(keys, "super");
+  g_free(keys);
+  ui_switch(b, super ? "Move and resize windows with Super" : "Move and resize windows with Alt",
+            super ? "Hold Super and drag: left button moves, right button resizes, double-click maximizes"
+                  : "Hold Alt and drag: left button moves, right button resizes, double-click maximizes", "windows", "alt_drag", FALSE, TRUE);
   ui_section(b, "Text and icons");
   ui_spin(b, "Window title bar height", "In pixels (default 30). Buttons, icons and text follow it", "appearance", "title_h", 30, 20, 48, TRUE);
   ui_theme_combo(b, "Icons", "appearance", "icon_theme", "Papirus-Dark", FALSE);

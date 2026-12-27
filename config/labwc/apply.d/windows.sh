@@ -8,15 +8,20 @@ rc_windows() {
   # letra del titulo, a juego con el alto
   sed -i '/<font place=/d' "$d/rc.xml"
   sed -i "s|^\( *<font><name>\([^<]*\)</name>.*</font>\)\$|\1\n    <font place=\"ActiveWindow\"><name>\2</name><size>$tpt</size></font>\n    <font place=\"InactiveWindow\"><name>\2</name><size>$tpt</size></font>|" "$d/rc.xml"
-  # Alt + arrastrar mueve y cambia el tamano (apagado de fabrica)
+  # Alt + arrastrar mueve y cambia el tamano (apagado de fabrica). Con "solo Super + Tab", es Super + arrastrar
   if [ "$(val windows alt_drag false)" = true ]; then
     ap='<action name="Focus"/><action name="Raise"/>'; ad='<action name="Move"/>'; adc='<action name="ToggleMaximize"/>'; ar='<action name="Resize"/>'
   else
     ap='<action name="None"/>'; ad=$ap; adc=$ap; ar=$ap
   fi
+  no='<action name="None"/>'
+  [ "$(val alttab keys both)" = super ] && on=W off=A || on=A off=W
+  grep -q 'button="W-Left" action="DoubleClick"' "$d/rc.xml" ||
+    sed -i 's|^\( *\)<mousebind button="A-Left" action="DoubleClick">.*|&\n\1<mousebind button="W-Left" action="DoubleClick"></mousebind>|' "$d/rc.xml"
   e=
-  for b in "Left Press $ap" "Left Drag $ad" "Left DoubleClick $adc" "Right Press $ap" "Right Drag $ar"; do
-    k=${b%% <*} m="<mousebind button=\"A-${k% *}\" action=\"${k#* }\">"
+  for b in "$on-Left Press $ap" "$on-Left Drag $ad" "$on-Left DoubleClick $adc" "$on-Right Press $ap" "$on-Right Drag $ar" \
+           "$off-Left Press $no" "$off-Left Drag $no" "$off-Left DoubleClick $no" "$off-Right Press $no" "$off-Right Drag $no"; do
+    k=${b%% <*} m="<mousebind button=\"${k% *}\" action=\"${k#* }\">"
     e="${e}s|$m.*|$m<${b#* <}</mousebind>|;"
   done
   sed -i "$e" "$d/rc.xml"

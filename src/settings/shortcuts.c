@@ -85,19 +85,31 @@ static Base *base_find(const char *key) {
   for (guint i = 0; i < base_shortcuts->len; i++) if (kb_same(((Base *)base_shortcuts->pdata[i])->key, key)) return base_shortcuts->pdata[i];
   return NULL;
 }
-/* Alt+Tab, Super+Tab o las dos. Super+Tab es una copia de Alt+Tab, para que hagan lo mismo. Sin acciones, la tecla le llega a la ventana.
+/* Settings > Personalization > Switch windows with. Solo Super: lo que se hacia con Alt pasa a Super (lo del raton, en apply.d/windows.sh).
+ * La de Super es una copia de la de Alt, para que hagan lo mismo. Una tecla sin acciones le llega a la ventana.
  * Va antes que los atajos de cada quien: si alguien uso Super+Tab para otra cosa, gana lo suyo */
+static const char *const ALT_SUPER[][2] = {{"A-Tab", "W-Tab"}, {"A-S-Tab", "W-S-Tab"}, {"A-F4", "W-F4"}};
 static void tab_keys(GString *out, const char *tab) {
-  static const char *const PAIR[][2] = {{"A-Tab", "W-Tab"}, {"A-S-Tab", "W-S-Tab"}};
-  bool alt = strcmp(tab, "super"), super = strcmp(tab, "alt");
-  for (int i = 0; i < 2; i++) {
-    Base *b = base_find(PAIR[i][0]);
-    const char *rest = b ? strchr(strstr(b->xml, "key=\"") + 5, '"') : NULL; /* lo que sigue de la tecla */
-    if (!b) continue; /* quito Alt+Tab de su rc.xml: no meterse */
-    if (super) g_string_append_printf(out, "    <keybind key=\"%s%s\n", PAIR[i][1], rest);
-    else g_string_append_printf(out, "    <keybind key=\"%s\"></keybind>\n", PAIR[i][1]);
-    if (!alt) g_string_append_printf(out, "    <keybind key=\"%s\"></keybind>\n", PAIR[i][0]);
+  gboolean super = !strcmp(tab, "super"), alt = !strcmp(tab, "alt");
+  for (guint i = 0; i < G_N_ELEMENTS(ALT_SUPER); i++) {
+    const char *a = ALT_SUPER[i][0], *w = ALT_SUPER[i][1];
+    gboolean is_tab = g_str_has_suffix(a, "Tab");
+    Base *b = base_find(a);
+    if (!b || (!super && !is_tab)) continue; /* sin b: la quito de su rc.xml, no meterse */
+    if (alt) g_string_append_printf(out, "    <keybind key=\"%s\"></keybind>\n", w);
+    else if (!short_default(a)) g_string_append_printf(out, "    <keybind key=\"%s%s\n", w, strchr(strstr(b->xml, "key=\"") + 5, '"'));
+    if (super) g_string_append_printf(out, "    <keybind key=\"%s\"></keybind>\n", a);
   }
+}
+/* la tecla que hace de verdad lo de "key", para la lista de atajos */
+const char *tab_key(const char *key) {
+  char *tab = cfg_str("alttab", "keys", "both");
+  for (guint i = 0; i < G_N_ELEMENTS(ALT_SUPER); i++) {
+    if (!strcmp(tab, "super") && kb_same(ALT_SUPER[i][0], key)) key = ALT_SUPER[i][1];
+    else if (!strcmp(tab, "alt") && kb_same(ALT_SUPER[i][1], key)) key = ALT_SUPER[i][0];
+  }
+  g_free(tab);
+  return key;
 }
 int keys_apply(const char *dir, const char *tab) {
   char *path = g_build_filename(dir, "rc.xml", NULL), *old = NULL;
