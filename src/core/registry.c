@@ -2,7 +2,7 @@
 #include "core/core.h"
 #include "ext-session-lock.h"
 
-static void o_geometry(void *d, struct wl_output *o, int32_t x, int32_t y, int32_t pw, int32_t ph, int32_t sp, const char *mk, const char *md, int32_t t) {}
+static void o_geometry(void *d, struct wl_output *o, int32_t x, int32_t y, int32_t pw, int32_t ph, int32_t sp, const char *mk, const char *md, int32_t t) { ((Output *)d)->transform = t; }
 static void o_mode(void *d, struct wl_output *o, uint32_t f, int32_t w, int32_t h, int32_t r) {}
 static void o_done(void *d, struct wl_output *wo) {
   Output *o = d;
@@ -47,6 +47,7 @@ static void global(void *d, struct wl_registry *r, uint32_t name, const char *if
   else if (!strcmp(iface, "ext_foreign_toplevel_list_v1")) G.extl_name = name;
   else if (!strcmp(iface, "ext_foreign_toplevel_image_capture_source_manager_v1")) G.tcap_name = name;
   else if (!strcmp(iface, "ext_image_copy_capture_manager_v1")) G.ccap_name = name;
+  else if (!strcmp(iface, "zwlr_screencopy_manager_v1")) G.scopy_name = name;
   else if (IS(wp_cursor_shape_manager_v1)) G.cursor = BIND(wp_cursor_shape_manager_v1, 1);
   else if (IS(ext_idle_notifier_v1)) G.idle = BIND(ext_idle_notifier_v1, 1);
   else if (IS(ext_data_control_manager_v1)) G.dctl = BIND(ext_data_control_manager_v1, 1);

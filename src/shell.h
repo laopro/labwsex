@@ -144,7 +144,7 @@ struct Output {
   struct wl_list link;
   struct wl_output *wl;
   uint32_t name;
-  int scale;
+  int scale, transform; /* transform: WL_OUTPUT_TRANSFORM_*, pantalla girada */
   char conn[32]; /* nombre del conector: eDP-1, HDMI-A-1... */
   bool applied;
   Surf bar, wall;
@@ -165,7 +165,7 @@ struct G {
   struct wp_viewporter *vp;
   struct zwlr_foreign_toplevel_manager_v1 *ftm;
   bool popup_nograb; /* el siguiente popup sin agarre: las miniaturas salen al pasar el raton, no con clic */
-  uint32_t extl_name, opm_name, tcap_name, ccap_name; /* se piden solo al usarse: recortar una ventana, miniaturas de la barra */
+  uint32_t extl_name, opm_name, tcap_name, ccap_name, scopy_name; /* se piden solo al usarse: recortador, miniaturas de la barra */
   struct wl_seat *seat;
   struct wl_data_device_manager *ddm;
   struct wl_data_device *ddev;
@@ -202,8 +202,18 @@ extern struct G G;
 #define sd_bus_list_names(bus, ...) BUS_WAIT(bus, (sd_bus_list_names)(b_, __VA_ARGS__))
 
 /* ---------- tipos que usan varias funciones de abajo ---------- */
-typedef struct { struct ext_foreign_toplevel_handle_v1 *h; char *title, *app_id, id[128]; bool used; } Toplevel; /* used: para quien la pidio */
-typedef struct { struct ext_foreign_toplevel_list_v1 *list; struct wl_callback *sync; void (*ready)(void); Toplevel **v; int n; } Toplevels;
+typedef struct { const uint32_t *px; int w, h; bool bgr; } Grab; /* imagen de una ventana o pantalla, sin huecos entre filas; bgr: rojo y azul al reves */
+typedef struct { struct ext_foreign_toplevel_handle_v1 *h; char *title, *app_id; bool used; int slot; } Toplevel; /* used: para quien la pidio */
+typedef struct { /* list: NULL si no hay nada en marcha */
+  struct ext_foreign_toplevel_list_v1 *list;
+  struct ext_foreign_toplevel_image_capture_source_manager_v1 *sources;
+  struct ext_image_copy_capture_manager_v1 *copier;
+  struct wl_callback *sync;
+  struct Shoot *now;
+  void (*ready)(void), (*got)(int slot, const Grab *g);
+  Toplevel **v;
+  int n;
+} Toplevels;
 typedef void (*CaptureFn)(const char *out, int status, void *data);
 typedef void (*BinaryFn)(const void *buf, size_t size, void *data);
 typedef enum { F_NORMAL, F_BOLD } FontKind; /* la negrita se simula: una fuente menos en memoria */
@@ -217,7 +227,7 @@ typedef struct MItem {
   bool submenu; /* abre a un lado los que le siguen con mas sangria (como "New ›" en Windows) */
 } MItem;
 typedef void (*MenuFn)(int id, void *data);
-typedef struct { void *key; const char *title, *app_id, *icon; bool min; } PvItem;
+typedef struct { void *key; const char *title, *app_id, *icon; } PvItem;
 enum { PANE_BAT = 1, PANE_NET, PANE_BT, PANE_VOL, PANE_NOTIF, PANE_CAL, PANE_PROJ, PANE_LANG };
 enum { L_APPS = 1, L_SHUTDOWN, L_CLIP }; /* que muestra el lanzador */
 typedef struct { const char *label, *icon, *act; } PowerItem;
@@ -300,6 +310,15 @@ void show_desktop(void);
 bool bar_win_active(void);
 const char *last_app(void); /* app_id de la ultima ventana activa ("" si ninguna) */
 
+/* core/capture.c */
+/* cuando llega la lista, ready() pone slot >= 0 a las ventanas que quiere; got() recibe cada imagen (vale solo ahi) y al final -1 y NULL */
+void toplevels_get(Toplevels *w, void (*ready)(void), void (*got)(int slot, const Grab *g));
+void toplevels_free(Toplevels *w); /* tambien cancela */
+uint32_t *grab_copy(const Grab *g, int transform, int *w, int *h); /* derecha, sin bgr y con alfa ff. Soltar con free */
+/* una pantalla con el puntero. got recibe la imagen (es suya: free) o NULL si fallo. Soltar con screen_free, que tambien cancela */
+struct ScreenShoot *screen_shoot(const Output *o, void (*got)(void *u, uint32_t *px, int w, int h), void *u);
+void screen_free(struct ScreenShoot *c);
+
 /* core/bus.c */
 bool bus_next(sd_bus_message *m, const char *pair, const char **k); /* recorrer un diccionario */
 char *bus_str(sd_bus_message *m);
@@ -352,10 +371,6 @@ void surf_dirty_rect(Surf *f, int x, int y, int w, int h); /* solo ese pedazo ca
 void bar_dirty_all(void);
 void surf_lock(Surf *f, Output *o, struct ext_session_lock_v1 *lk);
 struct wl_buffer *shm_buffer(int w, int h, int stride, uint32_t fmt, void **data); /* data: para dibujar; al acabar, munmap de stride * h */
-
-/* core/toplevels.c */
-void toplevels_get(Toplevels *w, void (*ready)(void)); /* llama a ready cuando ya llegaron todas (necesita G.extl_name) */
-void toplevels_free(Toplevels *w);
 
 /* core/util.c */
 char xml_entity(const char **s);

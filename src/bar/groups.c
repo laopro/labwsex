@@ -29,7 +29,7 @@ void group_hover_open(void) {
   Win *o;
   wl_list_for_each(o, &wins, link)
     if (k < n && (o == group_hover.w || (S.task_group && win_same_app(o, group_hover.w))))
-      it[k++] = (PvItem){o, o->title, o->app_id, o->icon, o->min};
+      it[k++] = (PvItem){o, o->title, o->app_id, o->icon};
   group_hover.in = false;
   preview_open(group_hover.bar, group_hover.x, group_hover.wd, it, k, group_preview_pick, group_preview_close, group_hover_in);
   free(it);

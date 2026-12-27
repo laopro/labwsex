@@ -55,7 +55,7 @@ a un programa: `run_out` es solo para procesos aparte. Una propiedad de D-Bus se
 
 **Archivos y D-Bus.** `read_in(G.cfg, "x")` y `line_of` leen; `save_cfg`, `save_text` o `save_begin`/`save_end` guardan sin dejar nada a medias. Lineas: `strsep`.
 `bus_next` recorre un diccionario y salta lo que no se lea; `bus_str`, `bus_copy` y `bus_int` leen el valor. `bluez`/`bluez_set` hablan con BlueZ,
-`toplevels_get` da las ventanas para capturarlas, `exec_line` limpia un `Exec=`, `shm_buffer` crea un buffer. En Settings: `ui_message`, `ui_action`, `ui_entry`, `combo_show`.
+`toplevels_get` captura ventanas (`core/capture.c`), `exec_line` limpia un `Exec=`, `shm_buffer` crea un buffer. En Settings: `ui_message`, `ui_action`, `ui_entry`, `combo_show`.
 
 **Ventana propia.** `surf_init`, llenar `paint`/`press`/`motion`, y `surf_flyout` (pegada a la barra: paneles, cajita ^), `surf_layer` o `surf_popup`. `paint` recibe coordenadas logicas; `Ctx`
 aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
@@ -117,6 +117,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 
 **src/core/**
 - `bus.c`: leer valores y diccionarios de D-Bus
+- `capture.c`: imagen de una ventana o pantalla, pedida al compositor sin procesos ni archivos: miniaturas de la barra y recortador
 - `commands.c`: ordenes de fuera: "labwc-msg ORDEN" (atajos de rc.xml, menu.xml, apply, Thunar) llega por $XDG_RUNTIME_DIR/labwc-shell.fifo
 - `conf.c`: leer y cambiar ~/.config/labwc/settings.ini. Los ajustes estan en core/settings.def
 - `dnd_in.c`: recibir arrastres de archivos de otras apps y repartirlos a la barra o al escritorio
@@ -127,7 +128,6 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `process.c`: abrir programas (spawn*), leer su salida (capture sin esperar, run_out esperando) y saber cuando acaban
 - `registry.c`: protocolos de Wayland disponibles y pantallas que entran y salen
 - `surface.c`: superficies: buffers, repintar solo lo que cambio, capas, popups y tamanos
-- `toplevels.c`: lista de ventanas para capturarlas (ext-foreign-toplevel-list): se pide al usarla y se suelta
 - `util.c`: rutas, leer y guardar archivos, reloj y temporizadores
 - `watch_files.c`: vigilar settings.ini, el fondo y las apps predeterminadas (inotify)
 
@@ -197,6 +197,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 **src/screen/**
 - `lock.c`: pantalla de bloqueo (ext-session-lock) con PAM
 - `snip.c`: recortador de pantalla (Win+Shift+S): zona, ventana y pantalla
+- `snip_find.c`: encontrar una ventana en la imagen de la pantalla: donde esta, que parte se ve, sin su sombra
 
 **src/settings/**
 - `commands.c`: correr comandos desde Settings sin trabar la ventana, y filas ligadas a un comando

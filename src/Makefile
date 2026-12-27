@@ -21,7 +21,7 @@ PROTOS = wlr-foreign-toplevel:wlr-foreign-toplevel-management-unstable-v1 wlr-la
          wlr-output-power:wlr-output-power-management-unstable-v1 ext-capture-source:ext-image-capture-source-v1 \
          ext-copy-capture:ext-image-copy-capture-v1 wlr-gamma:wlr-gamma-control-unstable-v1 \
          virtual-keyboard:virtual-keyboard-unstable-v1 wlr-virtual-pointer:wlr-virtual-pointer-unstable-v1 \
-         ext-session-lock:ext-session-lock-v1
+         ext-session-lock:ext-session-lock-v1 wlr-screencopy:wlr-screencopy-unstable-v1
 PROTO_NAMES = $(foreach p,$(PROTOS),$(word 1,$(subst :, ,$(p))))
 PROTO_H = $(PROTO_NAMES:%=$(BUILD)/proto/%.h)
 

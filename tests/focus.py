@@ -220,7 +220,26 @@ esac
             assert shadow.stdout.readline().strip() == 'ready'
             time.sleep(.5)
             assert snip((937, 20, 'click'), (960, 500, 'move'), (960, 500, 'rest'), (960, 500, 'click')) == (800, 500), 'window with a shadow'
+            mouse(530, 1060, 'move') # its button in the bar: the thumbnail, with its colors in the right order
+            def thumbnail():
+                px = screen('430,890 200x140')[-200*140*3:]
+                return sum(abs(px[i]-0x40) < 8 and abs(px[i+1]-0x60) < 8 and 0x78 < px[i+2] < 0xc8 for i in range(0, len(px), 3)) > 5000
+            wait(thumbnail, 'the thumbnail of the window')
             stop(shadow)
+            def rotate(how):
+                subprocess.run(['wlr-randr', '--output', 'HEADLESS-1', '--transform', how], env=env, check=True)
+                time.sleep(.5)
+            def whole(): # Enter: the whole screen
+                before = set(shots.glob('*.png'))
+                send('snip')
+                time.sleep(.5)
+                wait(lambda: keys('-k', 'Return') or set(shots.glob('*.png')) - before, 'the screenshot of the screen')
+                time.sleep(.1)
+                return (set(shots.glob('*.png')) - before).pop()
+            rotate('90')
+            size = whole().read_bytes()[16:24]
+            assert size == (1080).to_bytes(4, 'big') + (1920).to_bytes(4, 'big'), 'a rotated screen'
+            rotate('normal')
         if sys.argv[3] == '0':
             keys('-M', 'alt', '-k', 'F4', '-m', 'alt')
             check(windows[1].proc.wait(timeout=3) is not None and windows[0].proc.poll() is None, 'Alt+F4 with nothing open must close the window in front')
