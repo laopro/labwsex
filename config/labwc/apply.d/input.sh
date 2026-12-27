@@ -25,5 +25,5 @@ rc_input() { # rc.xml: touchpad y raton
     <device category="non-touch"><accelProfile>'"$accel"'</accelProfile><pointerSpeed>'"$mspeed"'</pointerSpeed></device>\
     <device category="default"><pointerSpeed>'"$mspeed"'</pointerSpeed><disableWhileTyping>'"$(yn "$dwt")"'</disableWhileTyping></device>\
   </libinput>' "$d/rc.xml"
-  "$d/bin/labwc-settings" keys "$d" "$(val alttab keys both)" 2>/dev/null   # atajos propios (Settings > Shortcuts, archivo "shortcuts") y Alt+Tab o Super+Tab
+  "$d/bin/labwc-settings" keys "$d" 2>/dev/null   # atajos propios (Settings > Shortcuts, archivo "shortcuts")
 }

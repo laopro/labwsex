@@ -165,26 +165,20 @@ esac
             keys('-P', 'Super_L', '-p', 'Super_L')
             check(screen('0,0 1920x1030') != before, 'the Super key alone does not open Start')
             send('close')
-            # Settings: windows change with Alt+Tab, Super+Tab or both
-            for mode, works in (('alt', ('alt',)), ('super', ('logo',)), ('both', ('alt', 'logo'))):
-                (cfg/'settings.ini').write_text(f'[bar]\nshow_volume=false\n[windows]\nalt_drag=true\n[alttab]\nkeys={mode}\n')
+            for mod in ('alt', 'logo'):
+                for shift in ((), ('-M', 'shift')):
+                    front = typed()
+                    keys('-M', mod, *shift, '-k', 'Tab', *(('-m', 'shift') if shift else ()), '-m', mod)
+                    check(typed() != front, f"{mod}{'+shift' if shift else ''}+Tab did not change the window")
+            done = lambda what: (home/'labwc.log').read_text().count(f': {what}\n') # what labwc did: a window may take its time to redraw
+            for drag in ('false', 'true'): # Settings: move windows with Super. Alt always belongs to the programs
+                (cfg/'settings.ini').write_text(f'[bar]\nshow_volume=false\n[windows]\nalt_drag={drag}\n')
                 subprocess.run([cfg/'apply', '--stage'], env=env, check=True)
                 labwc.send_signal(signal.SIGHUP)
                 time.sleep(.6)
-                for mod in ('alt', 'logo'):
-                    for shift in ((), ('-M', 'shift')):
-                        up = ('-m', 'shift') if shift else ()
-                        front, seen = typed(), windows[0].text()+windows[1].text()
-                        keys('-M', mod, *shift, '-k', 'Tab', *up, '-m', mod)
-                        got = windows[0].text()+windows[1].text()
-                        what = f"{mode}: {mod}{'+shift' if shift else ''}+Tab"
-                        check((typed() != front) == (mod in works), f"{what} {'did not change' if mod in works else 'changed'} the window")
-                        if mod == 'alt' and mod not in works:
-                            check(len(got) > len(seen), f'{what} did not reach the window')
-                drags = {'super': 'logo'}.get(mode, 'alt') # the same key drags windows and closes them
                 for mod, sym in (('alt', 'Alt_L'), ('logo', 'Super_L')):
-                    done = lambda what: (home/'labwc.log').read_text().count(f': {what}\n')
-                    was = done('Move'), done('Resize') # what labwc did, not the picture: a window may take its time to redraw
+                    works = drag == 'true' and mod == 'logo'
+                    was, heard = (done('Move'), done('Resize')), sum(w.text().count(b'\x1b[<8;')+w.text().count(b'\x1b[<10;') for w in windows)
                     held = start('wtype', '-M', mod, '-P', sym, '-s', '2500', '-p', sym, '-m', mod)
                     time.sleep(.2)
                     for step in ((500, 300, 'down'), (560, 360, 'move'), (560, 360, 'up'),
@@ -192,16 +186,13 @@ esac
                         mouse(*step)
                     held.wait()
                     time.sleep(.4)
-                    check((done('Move') > was[0]) == (mod == drags), f'{mode}: dragging with {mod}')
-                    check((done('Resize') > was[1]) == (mod == drags), f'{mode}: resizing with {mod}')
+                    check((done('Move') > was[0], done('Resize') > was[1]) == (works, works), f'alt_drag={drag}: dragging with {mod}')
+                    if mod == 'alt':
+                        now = sum(w.text().count(b'\x1b[<8;')+w.text().count(b'\x1b[<10;') for w in windows)
+                        check(now == heard+4, f'alt_drag={drag}: {now-heard} of 4 Alt + clicks reached the window')
                     after = screen('0,0 1920x1030')
                     send('close')
-                    check(screen('0,0 1920x1030') == after, f'{mode}: Start opened after dragging with {mod}')
-                    send('pane notif') # not the calendar: its clock moves
-                    seen = screen('0,0 1920x1030')
-                    keys('-M', mod, '-k', 'F4', '-m', mod)
-                    check((screen('0,0 1920x1030') != seen) == (mod == drags), f'{mode}: {mod}+F4 with a panel open')
-                    send('close')
+                    check(screen('0,0 1920x1030') == after, f'alt_drag={drag}: Start opened after dragging with {mod}')
         if sys.argv[3] == '1':
             send('pane net')
             keys('-k', 'Down', '-k', 'Down', '-k', 'Return', '-k', 'Down', '-k', 'Return')

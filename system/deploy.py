@@ -277,6 +277,8 @@ def restart_old_shell():
 def merge_rc(current, template):
     """Update labwsex's Alt+Tab pieces and drop retired shortcuts, keeping the rest of a user's rc.xml."""
     current = re.sub(r'[ \t]*<keybind\b[^>]*>\s*<action name="Execute" command="[^"]*labwc-msg emoji"\s*/>\s*</keybind>\n?', "", current)  # the emoji panel is gone
+    # the user's own shortcuts: apply writes them again from their file. For some hours it also held copies of Alt+Tab
+    current = re.sub(r' *<!-- mis-atajos: inicio \(Settings > Shortcuts\) -->.*?<!-- mis-atajos: fin -->\n?', "", current, flags=re.S)
     keybind = re.search(r'<keybind\b(?=[^>]*\bkey="A-Tab")[^>]*>.*?</keybind>', template, re.S)
     if not keybind:
         return current
@@ -290,7 +292,7 @@ def merge_rc(current, template):
         if block and "</labwc_config>" in current:
             i = current.rindex("</labwc_config>")
             current = current[:i] + block.group(0) + current[i:]
-    for key in ("W-i", "W-Pause", "W-x", "W-a", "W-k", "W-s", "W-m"):
+    for key in ("W-i", "W-Pause", "W-x", "W-a", "W-k", "W-s", "W-m", "W-S-Tab"):
         new = re.search(rf'[ \t]*<keybind key="{key}">.*</keybind>\n', template)
         old = re.search(rf'[ \t]*<keybind\b[^>]*\bkey="{key}".*?</keybind>\n?', current, re.S)
         if new and old and 'identifier="labwc-settings"' in old.group(0):  # Win+I before "labwc-msg settings"

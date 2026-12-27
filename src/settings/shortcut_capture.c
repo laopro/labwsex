@@ -36,7 +36,7 @@ Short *short_default(const char *key) {
   }
   return NULL;
 }
-const char *base_current(Base *b) { Short *s = short_default(b->key); return s ? s->val : tab_key(b->key); }
+const char *base_current(Base *b) { Short *s = short_default(b->key); return s ? s->val : b->key; }
 void default_set(const char *defkey, const char *newkey) { /* NULL = volver al original */
   Short *s = short_default(defkey);
   if (s) g_ptr_array_remove(shortcuts, s);

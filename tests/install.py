@@ -88,6 +88,9 @@ ExecCondition=/bin/sh -c 'case "$XDG_CURRENT_DESKTOP" in labwc*) exit 1;; esac'
     text = "".join(line for line in text.splitlines(True) if "close-window" not in line).replace('key="XF86Launch6"', 'key="A-q" overrideInhibition="yes"')  # Alt+F4 moved by the user, from before the bar did it
     text = text.replace('</labwc_config>', '  <theme>personal-theme</theme>\n</labwc_config>')
     text = re.sub(r'(key="(?:A-S|W)-Tab"[^>]*>)<action name="Execute"[^>]*/>', r'\1', text)  # only Alt+Tab told the bar
+    text = "".join(line for line in text.splitlines(True) if 'key="W-S-Tab"' not in line)
+    text = text.replace('</keyboard>', '<!-- mis-atajos: inicio (Settings > Shortcuts) -->\n<keybind key="W-S-Tab"><action name="Execute" command="/x/labwc-msg alttab"/></keybind>\n'
+                        '<keybind key="A-Tab"></keybind>\n<!-- mis-atajos: fin -->\n</keyboard>')
     rc.write_text(text)
     (root/"src/emoji.py").write_text("old\n")
     (root/"src/bar.c").write_text("old flat layout\n")  # sources that moved to folders must not stay behind
@@ -101,7 +104,8 @@ ExecCondition=/bin/sh -c 'case "$XDG_CURRENT_DESKTOP" in labwc*) exit 1;; esac'
     ElementTree.fromstring(updated_rc)
     assert 'labwc-msg up"' in updated_rc and "/panel" not in updated_rc and "W-C-A-Up" not in updated_rc
     assert re.search(r'key="A-q" overrideInhibition="yes"><action name="Execute" command="[^"]+/bin/labwc-msg close-window"/></keybind>\n *<keybind key="XF86Launch6"><action name="ForEach">', updated_rc)
-    assert updated_rc.count("labwc-msg alttab") == 5  # three, and Super+Tab with and without Shift as copies of Alt+Tab
+    assert updated_rc.count("labwc-msg alttab") == 4
+    assert updated_rc.count('key="W-S-Tab"') == 1 and "mis-atajos" not in updated_rc  # it was in the block of an older version
     assert updated_rc.count("close-window") == 1 and updated_rc.count("labwc-msg shutdown") == 1
     assert updated_rc.count("XF86Launch7") == 1 and updated_rc.count("XF86Launch8") == 1 and updated_rc.count("<!-- labwsex bar -->") == 1
     assert not (root/"rc.xml.labwc-new").exists()

@@ -1,4 +1,4 @@
-# ventanas: Alt+Tab, barra de titulo (alto, botones, texto, iconos) y Alt + arrastrar. Lo carga apply.
+# ventanas: Alt+Tab, barra de titulo (alto, botones, texto, iconos) y Super + arrastrar. Lo carga apply.
 
 rc_windows() {
   # Alt+Tab: cuadros con icono y nombre de la app (thumbnail) o lista
@@ -8,19 +8,19 @@ rc_windows() {
   # letra del titulo, a juego con el alto
   sed -i '/<font place=/d' "$d/rc.xml"
   sed -i "s|^\( *<font><name>\([^<]*\)</name>.*</font>\)\$|\1\n    <font place=\"ActiveWindow\"><name>\2</name><size>$tpt</size></font>\n    <font place=\"InactiveWindow\"><name>\2</name><size>$tpt</size></font>|" "$d/rc.xml"
-  # Alt + arrastrar mueve y cambia el tamano (apagado de fabrica). Con "solo Super + Tab", es Super + arrastrar
+  # Super + arrastrar mueve y cambia el tamano (apagado de fabrica; el ajuste se llama alt_drag porque antes era con Alt).
+  # Alt nunca: juegos y programas como Blender usan Alt + clic
   if [ "$(val windows alt_drag false)" = true ]; then
     ap='<action name="Focus"/><action name="Raise"/>'; ad='<action name="Move"/>'; adc='<action name="ToggleMaximize"/>'; ar='<action name="Resize"/>'
   else
     ap='<action name="None"/>'; ad=$ap; adc=$ap; ar=$ap
   fi
   no='<action name="None"/>'
-  [ "$(val alttab keys both)" = super ] && on=W off=A || on=A off=W
   grep -q 'button="W-Left" action="DoubleClick"' "$d/rc.xml" ||
     sed -i 's|^\( *\)<mousebind button="A-Left" action="DoubleClick">.*|&\n\1<mousebind button="W-Left" action="DoubleClick"></mousebind>|' "$d/rc.xml"
   e=
-  for b in "$on-Left Press $ap" "$on-Left Drag $ad" "$on-Left DoubleClick $adc" "$on-Right Press $ap" "$on-Right Drag $ar" \
-           "$off-Left Press $no" "$off-Left Drag $no" "$off-Left DoubleClick $no" "$off-Right Press $no" "$off-Right Drag $no"; do
+  for b in "W-Left Press $ap" "W-Left Drag $ad" "W-Left DoubleClick $adc" "W-Right Press $ap" "W-Right Drag $ar" \
+           "A-Left Press $no" "A-Left Drag $no" "A-Left DoubleClick $no" "A-Right Press $no" "A-Right Drag $no"; do
     k=${b%% <*} m="<mousebind button=\"${k% *}\" action=\"${k#* }\">"
     e="${e}s|$m.*|$m<${b#* <}</mousebind>|;"
   done

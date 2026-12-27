@@ -67,6 +67,7 @@
     <keybind key="A-Tab" overrideInhibition="yes"><action name="Execute" command="@CFG@/bin/labwc-msg alttab"/><action name="ForEach"><query focused="yes"/><none><action name="PreviousWindow"/></none></action><action name="NextWindow"/></keybind>
     <keybind key="A-S-Tab" overrideInhibition="yes"><action name="Execute" command="@CFG@/bin/labwc-msg alttab"/><action name="PreviousWindow"/></keybind>
     <keybind key="W-Tab"><action name="Execute" command="@CFG@/bin/labwc-msg alttab"/><action name="NextWindow"/></keybind>
+    <keybind key="W-S-Tab"><action name="Execute" command="@CFG@/bin/labwc-msg alttab"/><action name="PreviousWindow"/></keybind>
     <keybind key="W-1"><action name="Execute" command="@CFG@/bin/labwc-msg task 1"/></keybind>
     <keybind key="W-2"><action name="Execute" command="@CFG@/bin/labwc-msg task 2"/></keybind>
     <keybind key="W-3"><action name="Execute" command="@CFG@/bin/labwc-msg task 3"/></keybind>
@@ -91,13 +92,14 @@
   <mouse>
     <default/>
     <!-- escritorio: clic izquierdo lo deja activo (Alt+F4 = apagar), el derecho abre el menu -->
-    <!-- con Alt (antes Super): arrastrar con clic izquierdo mueve, con clic derecho cambia el tamano -->
+    <!-- con Super, si se prende en Settings: arrastrar con clic izquierdo mueve, con clic derecho cambia el tamano -->
     <context name="Frame">
       <mousebind button="W-Left" action="Press"><action name="None"/></mousebind>
       <mousebind button="W-Left" action="Drag"><action name="None"/></mousebind>
       <mousebind button="A-Left" action="Press"><action name="None"/></mousebind>
       <mousebind button="A-Left" action="Drag"><action name="None"/></mousebind>
       <mousebind button="A-Left" action="DoubleClick"><action name="None"/></mousebind>
+      <mousebind button="W-Left" action="DoubleClick"><action name="None"/></mousebind>
       <mousebind button="W-Right" action="Press"><action name="None"/></mousebind>
       <mousebind button="W-Right" action="Drag"><action name="None"/></mousebind>
       <mousebind button="A-Right" action="Press"><action name="None"/></mousebind>
