@@ -32,10 +32,8 @@ static bool has_titlebar(const Grab *s, int bx, int by, int iw, int sc) {
   return row_count(s, bx, by - 1, iw, 0x000000, 0x2b2b2b) > 16 && (top < 0 || row_count(s, bx, top, iw, 0x454545, 0x333333) > 16);
 }
 /* ---------- por su marco: labwc lo dibuja del tamano exacto de la ventana, y no se mueve aunque el contenido cambie o se repita ---------- */
-static bool edge(const Grab *s, int x, int y) { /* themerc: marco de la activa o de una inactiva */
-  uint32_t p = x >= 0 && y >= 0 && x < s->w && y < s->h ? s->px[(size_t)y * s->w + x] & 0xffffff : 0;
-  return p == 0x454545 || p == 0x333333;
-}
+static bool edge_color(uint32_t p) { return p == 0xff454545 || p == 0xff333333; } /* themerc: marco de la activa o de una inactiva */
+static bool edge(const Grab *s, int x, int y) { return x >= 0 && y >= 0 && x < s->w && y < s->h && edge_color(s->px[(size_t)y * s->w + x]); }
 static bool side_seen(const Grab *s, int x, int y, int dx, int dy) { /* ¿se ve al menos un cuarto de ese lado? */
   int n = 0;
   for (int i = 0; i < 48; i++) n += edge(s, x + dx * (2 * i + 1) / 96, y + dy * (2 * i + 1) / 96);
@@ -59,9 +57,10 @@ static float find_frame(const Grab *s, const Grab *win, int sc, int *bx, int *by
     float q = same(s, win, 0, S.title_h * sc);
     if (q > best) { best = q; *bx = 0; *by = S.title_h * sc; }
   }
+  const uint32_t *p = s->px;
   for (int y = 0; y < s->h; y++)
     for (int x = 0; x < s->w; x++) {
-      if (!edge(s, x, y)) continue;
+      if (!edge_color(*p++)) continue;
       bool l = edge(s, x - 1, y), u = edge(s, x, y - 1);
       if (l == edge(s, x + 1, y) || u == edge(s, x, y + 1)) continue; /* solo las esquinas; con una a la vista basta */
       int fx = l ? x - w + 1 : x, fy = u ? y - h + 1 : y;
