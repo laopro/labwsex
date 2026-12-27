@@ -12,6 +12,7 @@ This is the first numbered development build. Existing installations may show a 
 - Bluetooth stays as you left it after restarting or hibernating. It is remembered by the system, the same way GNOME and KDE do it.
 - Bluetooth was rewritten. Several devices can connect at once, a device you disconnect stays disconnected, the list updates by itself, and each device shows what it is doing. A failed connection no longer removes the pairing. Keyboards show the code to type. Opening the panel no longer moves the sound to the headphones. The panel works like the Wi-Fi one: click a device to see its buttons, and rows no longer move while you are about to click.
 - The settings link of each taskbar panel (Wi-Fi, Bluetooth, battery…) stays at the bottom and is always visible, even with a long list.
+- One click of the wheel is one step again on the sliders and the calendar of the panels (it was six), and on the volume, battery and tray icons of the taskbar. Slow two-finger movements count there too.
 - Two-finger scrolling in Start, the clipboard and the panels follows slow movements, stops where your fingers stop, and glides in step with the screen.
 - Start, the taskbar menus and panels use less than half the processor while you move the mouse or scroll: only the row or list that changed is drawn.
 - One set of colors for everything: the menus, panels, notifications, lock screen, Alt+Tab and Settings now share the same greys. Menus follow the layout of Windows 10 more closely: tighter rows, and separators from side to side.

@@ -182,6 +182,14 @@ esac
                 mouse(to, 1060, 'up')
             reset()
             send('task 1') # the other one in front: Win+1 on the window in front minimizes it
+            def months(how): # three times on the "next month" arrow of the calendar
+                send('pane cal')
+                for _ in range(3):
+                    mouse(1884, 661, how)
+                seen = screen('1560,640 360x310')
+                send('close')
+                return seen
+            assert months('scroll') == months('click'), 'each click of the wheel must be one month'
             drag(150, 340)
             send('task 1')
             assert typed() == 'two', 'the first window button did not move to the right'

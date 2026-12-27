@@ -128,7 +128,7 @@ void pane_leave(Surf *f) {
   pane_row_dirty(P.hover);
   P.hover = -1;
 }
-void pane_scroll(Surf *f, int x, int y, int dir) {
+void pane_scroll(Surf *f, int x, int y, int dir) { /* por pasos: calendario y sliders. La lista, en pane_scroll_px */
   int i = row_at(y);
   if (i >= 0 && P.r[i].k == R_CAL) { P.cal += dir > 0 ? 1 : -1; surf_dirty(f); return; } /* rueda: otro mes */
   if (i >= 0 && P.r[i].k == R_SLIDER) { /* rueda sobre un slider: cambia el valor */
@@ -137,20 +137,11 @@ void pane_scroll(Surf *f, int x, int y, int dir) {
     if (P.kind == PANE_VOL) { if (r->muted && r->id < 3) vol_unmute[r->id] = true; r->muted = false; sound_set(r->id, r->val); }
     else set_brightness(r->val);
     surf_dirty(f);
-    return;
   }
-  int max = MAX(0, content_h() - body_view());
-  int s = CLAMP(P.scroll + dir * 44, 0, max);
-  if (s != P.scroll) { P.scroll = s; surf_dirty(f); }
 }
-void pane_scroll_px(Surf *f, int x, int y, int px) { /* fino, salvo sliders y calendario (por pasos) */
-  static int acc;
+void pane_scroll_px(Surf *f, int x, int y, int px) {
   int i = row_at(y);
-  if (i >= 0 && (P.r[i].k == R_CAL || P.r[i].k == R_SLIDER)) {
-    acc += px;
-    while (abs(acc) >= 10) { int d = acc > 0 ? 1 : -1; acc -= d * 10; pane_scroll(f, x, y, d); }
-    return;
-  }
+  if (i >= 0 && (P.r[i].k == R_CAL || P.r[i].k == R_SLIDER)) return;
   int s = CLAMP(P.scroll + px, 0, MAX(0, content_h() - body_view()));
   if (s != P.scroll) { P.scroll = s; surf_dirty_rect(f, 0, 0, PW, body_view() + 1); } /* 1: la raya del pie */
 }

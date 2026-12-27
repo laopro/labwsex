@@ -1,7 +1,6 @@
 /* settings/pictures.c: elegir imagen de fondo y de bloqueo */
 #include "settings/settings.h"
 
-/* file: "wallpaper" o "lockscreen" (este ademas puede volver a usar el fondo del escritorio) */
 /* copia que la barra sabe leer (WebP, GIF...), de 3840 px como mucho */
 static gboolean to_jpeg(const char *src, const char *dst) {
   g_autoptr(GdkPixbuf) p = gdk_pixbuf_new_from_file(src, NULL);
@@ -13,6 +12,7 @@ static gboolean to_jpeg(const char *src, const char *dst) {
   g_unlink(tmp);
   return ok;
 }
+/* file: "wallpaper" o "lockscreen" (este ademas puede volver a usar el fondo del escritorio) */
 static void picture_dialog(const char *file) {
   gboolean lockscr = !strcmp(file, "lockscreen");
   GtkWidget *d = gtk_file_chooser_dialog_new(lockscr ? "Choose lock screen background" : "Choose wallpaper", NULL, GTK_FILE_CHOOSER_ACTION_OPEN,

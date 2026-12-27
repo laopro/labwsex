@@ -1,7 +1,7 @@
 /* core/pointer.c: raton de Wayland: movimiento, clics, rueda con inercia y forma del puntero */
 #include "core/core.h"
 
-static int dir_acc;
+static double steps; /* para lo que va por pasos (volumen, calendario): lo que aun no llega a uno */
 static bool axis_wheel = true;
 /* Desplazamiento fino. "rest" guarda lo que no llega a un pixel: con el dedo lento cada aviso trae menos que eso.
  * Touchpad: al soltar el dedo en movimiento la lista sigue y se frena (como en el celular), un paso por cada cuadro de la pantalla */
@@ -30,12 +30,7 @@ static void glide_wait(void) {
   wl_surface_commit(G.focus->s);
 }
 static uint32_t enter_serial;
-/* cambiar la forma del puntero mientras esta encima (bordes para cambiar el tamano del Inicio) */
-void surf_cursor(Surf *f, int shape) {
-  if (f->cursor == shape) return;
-  f->cursor = shape;
-  if (G.cursor_dev && G.focus == f) wp_cursor_shape_device_v1_set_shape(G.cursor_dev, enter_serial, shape ? shape : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
-}
+/* pone la forma del puntero: una imagen propia (arrastrar) o, con NULL, la que pide la ventana de abajo */
 void pointer_surface(struct wl_surface *s, int hx, int hy) {
   if (!G.pointer) return;
   if (s) wl_pointer_set_cursor(G.pointer, enter_serial, s, hx, hy);
@@ -43,12 +38,17 @@ void pointer_surface(struct wl_surface *s, int hx, int hy) {
     wp_cursor_shape_device_v1_set_shape(G.cursor_dev, enter_serial,
         G.focus && G.focus->cursor ? G.focus->cursor : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
 }
+/* cambiar la forma del puntero mientras esta encima (bordes para cambiar el tamano del Inicio) */
+void surf_cursor(Surf *f, int shape) {
+  if (f->cursor == shape) return;
+  f->cursor = shape;
+  if (G.focus == f) pointer_surface(NULL, 0, 0);
+}
 static void p_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y) {
   enter_serial = serial;
   G.focus = s ? wl_surface_get_user_data(s) : NULL;
   G.px = wl_fixed_to_int(x); G.py = wl_fixed_to_int(y);
-  if (G.cursor_dev)
-    wp_cursor_shape_device_v1_set_shape(G.cursor_dev, serial, G.focus && G.focus->cursor ? G.focus->cursor : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
+  pointer_surface(NULL, 0, 0);
   if (G.focus && G.focus->motion) G.focus->motion(G.focus, G.px, G.py);
 }
 static void p_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s) {
@@ -74,24 +74,23 @@ static void p_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t,
 }
 static void p_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axis, wl_fixed_t v) {
   if (axis != WL_POINTER_AXIS_VERTICAL_SCROLL) return;
-  if (G.focus && G.focus->scroll_px) { /* rueda: un paso son 15; touchpad: lo que se mueve el dedo */
-    double px = wl_fixed_to_double(v) * (axis_wheel ? 4 : 1.5);
+  double move = wl_fixed_to_double(v), step = axis_wheel ? 15 : 10; /* un clic de la rueda son 15; touchpad: lo que se mueve el dedo */
+  if (G.focus && G.focus->scroll_px) {
+    double px = move * (axis_wheel ? 4 : 1.5);
     if (fine.frame) { glide_stop(); fine.t = 0; }
     if (!axis_wheel) { fine.v = fine.t ? 0.6 * fine.v + 0.4 * px / MAX(1, t - fine.t) : 0; fine.t = t; }
     scroll_by(px);
-    return;
   }
-  dir_acc += wl_fixed_to_int(v);
-  while (abs(dir_acc) >= 10) {
-    int dir = dir_acc > 0 ? 1 : -1;
-    dir_acc -= dir * 10;
+  for (steps += move; fabs(steps) >= step;) {
+    int dir = steps > 0 ? 1 : -1;
+    steps -= dir * step;
     if (G.focus && G.focus->scroll) G.focus->scroll(G.focus, G.px, G.py, dir);
   }
 }
 static void p_frame(void *d, struct wl_pointer *p) {}
 static void p_source(void *d, struct wl_pointer *p, uint32_t s) { axis_wheel = s == WL_POINTER_AXIS_SOURCE_WHEEL; }
 static void p_stop(void *d, struct wl_pointer *p, uint32_t t, uint32_t a) {
-  dir_acc = 0;
+  steps = 0;
   if (a != WL_POINTER_AXIS_VERTICAL_SCROLL || axis_wheel) return;
   bool moving = fine.t && t - fine.t < 50; /* si el dedo se detuvo antes de soltar, ahi se queda */
   fine.t = 0;
