@@ -33,7 +33,7 @@ static struct {
   int x0, y0, x1, y1;
   int hbtn;          /* boton de la barrita bajo el raton, -1 ninguno */
   WRect *wr; int nwr, hwin; /* ventanas y la que esta bajo el raton */
-  Toplevels all;
+  Toplevels all; sd_event_source *late;
 } P = {.hbtn = -1, .hwin = -1};
 
 bool snip_open(void) { return P.open; }
@@ -51,6 +51,7 @@ void snip_close(void) {
   }
   memset(P.s, 0, sizeof P.s);
   toplevels_free(&P.all);
+  P.late = sd_event_source_disable_unref(P.late);
   for (int i = 0; i < P.nwr; i++) free(P.wr[i].f.vis);
   free(P.wr); P.wr = NULL; P.nwr = 0; P.hwin = -1;
   P.hbtn = -1;
@@ -141,7 +142,6 @@ static void toolbar(Ctx *c, Surf *f) {
     glyph(c, i, bx + (BTN - 20) / 2, TB_Y + (TB_H - 20) / 2);
   }
   fill(c, tx + btn_x(M_CLOSE) - SEP / 2 - 1, TB_Y + 10, 1, TB_H - 20, C_BORDER);
-  if (mode == M_WIN && P.all.list) text_draw(c, F_NORMAL, tx, TB_Y + TB_H + 6, 24, TB_W, C_FG, "Finding windows...");
 }
 static void dim_outside(Ctx *c, Surf *f, int x, int y, int w, int h, uint32_t dim) {
   fill(c, 0, 0, f->w, y, dim);
@@ -185,23 +185,46 @@ static void image_fit(Shot *s) { /* la imagen en pixeles reales -> el buffer de 
   pixman_image_set_filter(s->img, W == s->w ? PIXMAN_FILTER_NEAREST : PIXMAN_FILTER_BILINEAR, NULL, 0);
 }
 
-/* ---------- ventana: cada una se captura aparte (core/capture.c) y se busca en la imagen congelada (snip_find.c) ---------- */
+/* ---------- ventana: cada una se captura aparte (core/capture.c) y se busca en la imagen congelada (snip_find.c) ----------
+ * Todo antes de mostrar el recortador: al quitarles el teclado muchas se redibujan, y una terminal o un video cambian solos */
+static void show(void);
 static void win_listed(void) { for (int i = 0; i < P.all.n; i++) P.all.v[i]->slot = i; } /* todas */
 static void win_got(int slot, const Grab *g) {
-  if (!g) { dirty_all(); return; } /* ya no hay mas */
+  if (!g) { show(); return; } /* ya no hay mas */
   int w, h;
   uint32_t *px = grab_copy(g, WL_OUTPUT_TRANSFORM_NORMAL, &w, &h); /* como la imagen congelada, para comparar pixel con pixel */
   for (int i = 0; px && i < P.n; i++) {
     Shot *s = &P.s[i];
     WRect r = {.s = s};
-    if (!snip_find(&(Grab){s->px, s->w, s->h}, &(Grab){px, w, h}, MAX(1, MAX(s->o->scale, s->surf.scale)), &r.f)) continue;
+    if (!s->px || !snip_find(&(Grab){s->px, s->w, s->h}, &(Grab){px, w, h}, MAX(1, s->o->scale), &r.f)) continue;
     P.wr = realloc(P.wr, (P.nwr + 1) * sizeof *P.wr);
     P.wr[P.nwr++] = r;
   }
   free(px);
 }
-static void win_find(void) {
-  if (!P.wr && !P.all.list) toplevels_get(&P.all, win_listed, win_got);
+static int seen_in(const Found *f, int x0, int y0, int x1, int y1, int *all) { /* celdas de f que se ven en esa zona, y cuantas hay */
+  int n = 0;
+  *all = 0;
+  for (int j = 0; j < f->vh; j++)
+    for (int i = 0; i < f->vw; i++) {
+      int x = f->x + i * CELL + CELL / 2, y = f->y + j * CELL + CELL / 2;
+      if (x < x0 || x >= x1 || y < y0 || y >= y1) continue;
+      ++*all;
+      n += f->vis[j * f->vw + i];
+    }
+  return n;
+}
+static bool bar_covers(const Found *a, const Found *b) { /* la barra de titulo de a tapa a b */
+  int all, n = seen_in(b, a->x, a->y - a->ty, a->x + a->w, a->y, &all);
+  return n * 2 < all;
+}
+/* ¿a esta delante de b? Lo dice la barra de titulo (dos terminales tienen el mismo fondo); si no, de cual se ve mas donde se enciman */
+static bool in_front(const Found *a, const Found *b) {
+  bool ca = bar_covers(a, b), cb = bar_covers(b, a);
+  if (ca != cb) return ca;
+  int x0 = MAX(a->x, b->x), y0 = MAX(a->y, b->y), x1 = MIN(a->x + a->w, b->x + b->w), y1 = MIN(a->y + a->h, b->y + b->h), all;
+  int na = seen_in(a, x0, y0, x1, y1, &all), nb = seen_in(b, x0, y0, x1, y1, &all);
+  return na != nb ? na > nb : a->q > b->q;
 }
 static int win_at(Surf *f, int x, int y) { /* la ventana que se ve en ese punto */
   Shot *s = f->data;
@@ -213,7 +236,7 @@ static int win_at(Surf *f, int x, int y) { /* la ventana que se ve en ese punto 
     if (P.wr[i].s != s || px < r->x - r->tx || py < r->y - r->ty || px >= r->x + r->w + r->tx || py >= r->y + r->h + r->tx) continue;
     int cx = CLAMP(px - r->x, 0, r->w - 1) / CELL, cy = CLAMP(py - r->y, 0, r->h - 1) / CELL;
     /* en el marco o la barra lo decide la celda de contenido mas cercana; si dos se ven ahi (fondos iguales), la mas completa */
-    if ((k >= P.nwr || r->vis[cy * r->vw + cx]) && (pick < 0 || r->q > P.wr[pick].f.q)) pick = i;
+    if ((k >= P.nwr || r->vis[cy * r->vw + cx]) && (pick < 0 || in_front(r, &P.wr[pick].f))) pick = i;
   }
   return pick;
 }
@@ -222,7 +245,6 @@ static int win_at(Surf *f, int x, int y) { /* la ventana que se ve en ese punto 
 static void set_mode(int m) {
   mode = m;
   P.hwin = -1;
-  if (m == M_WIN) win_find();
   dirty_all();
 }
 static void save_rect(void) {
@@ -293,12 +315,13 @@ static void show(void) {
   /* la foto ya se tomo con los menus/paneles abiertos (como Win+Shift+S); se cierran cuando la imagen
    * congelada ya tapa la pantalla, asi no se ve que se cierran y vuelven a aparecer */
   P.close_menus = true;
+  P.late = sd_event_source_disable_unref(P.late);
+  toplevels_free(&P.all);
   int ok = 0;
   for (int i = 0; i < P.n; i++) ok += P.s[i].img != NULL;
   if (!ok) { snip_close(); notify_local("Screenshot", "dialog-error", "Screenshot failed", "Could not capture the screen"); return; }
   P.grabbing = false;
   P.open = true;
-  if (mode == M_WIN) win_find();
   for (int i = 0; i < P.n; i++) {
     Shot *s = &P.s[i];
     surf_init(&s->surf);
@@ -317,13 +340,15 @@ static void show(void) {
   }
   kb_acquire();
 }
+static int too_late(sd_event_source *s, uint64_t t, void *u) { show(); return 0; } /* una ventana no contesta: con las que haya */
 static void grabbed(void *u, uint32_t *px, int w, int h) {
   Shot *s = u;
   screen_free(s->job);
   s->job = NULL;
   if (px) { s->px = px; s->w = w; s->h = h; s->img = pixman_image_create_bits(PIXMAN_x8r8g8b8, w, h, px, w * 4); }
   for (int i = 0; i < P.n; i++) if (P.s[i].job) return;
-  show();
+  P.late = timer_after(500, too_late, NULL);
+  if (!toplevels_get(&P.all, win_listed, win_got)) show();
 }
 void snip_start(void) {
   if (P.open || P.grabbing) { snip_close(); return; }

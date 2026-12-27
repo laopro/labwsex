@@ -32,6 +32,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for name in ('labwc-shell', 'labwc-msg'):
         shutil.copy2(bins/name, cfg/'bin')
     (cfg/'autostart').write_text('')
+    shutil.copytree(here.parent/'themes', home/'.local/share/themes')
     (cfg/'settings.ini').write_text('[bar]\nshow_volume=false\n')
     flags = subprocess.check_output(['pkg-config','--cflags','--libs','wayland-client'],text=True).split()
     subprocess.run(['cc','-O1','-w',f'-I{protocols}',here/'pointer.c',protocols/'wlr-virtual-pointer.c',protocols/'xdg-shell.c','-o',home/'pointer',*flags],check=True)
@@ -228,10 +229,17 @@ esac
             assert shadow.stdout.readline().strip() == 'ready'
             time.sleep(.5)
             assert snip((937, 20, 'click'), (960, 500, 'move'), (960, 500, 'rest'), (960, 500, 'click')) == (800, 500), 'window with a shadow'
+            # another in front that never stops changing (and loses the keyboard): each one whole, with its frame, every time
+            busy = start('foot', '-c', '/dev/null', '-a', 'busy', '-w', '600x400', 'sh', '-c', 'while :; do seq $((n+=1)) $((n+20)); sleep .1; done')
+            time.sleep(1)
+            sizes = {name: [snip((937, 20, 'click'), (x, y, 'move'), (x, y, 'click')) for _ in range(4)]
+                     for name, x, y in (('busy', 960, 530), ('shadow', 580, 300), ('behind', 60, 900))}
+            assert sizes == {'busy': [(602, 432)]*4, 'shadow': [(800, 500)]*4, 'behind': [(1920, 1040)]*4}, sizes
+            stop(busy)
             mouse(530, 1060, 'move') # its button in the bar: the thumbnail, with its colors in the right order
             def thumbnail():
                 px = screen('430,890 200x140')[-200*140*3:]
-                return sum(abs(px[i]-0x40) < 8 and abs(px[i+1]-0x60) < 8 and 0x78 < px[i+2] < 0xc8 for i in range(0, len(px), 3)) > 5000
+                return sum(abs(px[i]-0x40) < 8 and abs(px[i+1]-0x60) < 8 and 0x78 < px[i+2] < 0xc8 for i in range(0, len(px), 3)) > 14000 # without the margin of the shadow
             wait(thumbnail, 'the thumbnail of the window')
             stop(shadow)
             def rotate(how):

@@ -132,8 +132,8 @@ static void listed(void *d, struct wl_callback *cb, uint32_t t) {
   next(w);
 }
 static const struct wl_callback_listener SYNC_EV = {listed};
-void toplevels_get(Toplevels *w, void (*ready)(void), void (*got)(int slot, const Grab *g)) {
-  if (!G.extl_name || !G.tcap_name || !G.ccap_name) return;
+bool toplevels_get(Toplevels *w, void (*ready)(void), void (*got)(int slot, const Grab *g)) {
+  if (!G.extl_name || !G.tcap_name || !G.ccap_name) return false;
   w->ready = ready;
   w->got = got;
   w->sources = wl_registry_bind(G.reg, G.tcap_name, &ext_foreign_toplevel_image_capture_source_manager_v1_interface, 1);
@@ -142,6 +142,26 @@ void toplevels_get(Toplevels *w, void (*ready)(void), void (*got)(int slot, cons
   ext_foreign_toplevel_list_v1_add_listener(w->list, &LIST_EV, w);
   w->sync = wl_display_sync(G.dpy);
   wl_callback_add_listener(w->sync, &SYNC_EV, w);
+  return true;
+}
+
+/* ---------- la imagen ---------- */
+static int black_lines(const Grab *g, bool rows, bool from_end) { /* filas o columnas negras seguidas desde un borde */
+  int n = 0, lines = rows ? g->h : g->w, len = rows ? g->w : g->h;
+  for (; n < lines; n++) {
+    int k = from_end ? lines - 1 - n : n;
+    for (int i = 0; i < len; i++) if (g->px[rows ? (size_t)k * g->w + i : (size_t)i * g->w + k] & 0xffffff) return n;
+  }
+  return n;
+}
+/* labwc no da la transparencia y la sombra sale negra. La de GTK mide lo mismo a los lados, y lo que le falta arriba lo tiene de mas
+ * abajo: asi no se confunde con una pagina negra pegada al borde de abajo */
+bool grab_shadow(const Grab *g, int *side, int *top, int *bottom) {
+  *side = black_lines(g, false, false);
+  if (!*side || *side * 2 > g->w - 16 || black_lines(g, false, true) != *side) return false;
+  *top = black_lines(g, true, false);
+  *bottom = MIN(black_lines(g, true, true), 2 * *side - *top);
+  return *top > 0 && *bottom > 0 && *top + *bottom <= g->h - 16;
 }
 
 /* ---------- pantallas ----------

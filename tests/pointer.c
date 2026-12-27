@@ -19,7 +19,7 @@ static struct xdg_wm_base *wm;
 static struct zwlr_virtual_pointer_manager_v1 *vpm;
 static struct wl_surface *surf;
 static struct wl_buffer *buf;
-enum { W = 1280, H = 720, SX = 30, SY = 20, SW = 800, SH = 500 };
+enum { W = 1280, H = 720, SX = 30, SY = 30, SW = 800, SH = 500 };
 
 static void global(void *d, struct wl_registry *r, uint32_t n, const char *i, uint32_t v) {
   if (!strcmp(i, "wl_compositor")) comp = wl_registry_bind(r, n, &wl_compositor_interface, 4);
@@ -60,7 +60,7 @@ int main(int argc, char **argv) {
         px[y * W + x] = !in ? 0x20000000u : y >= SY + SH - 100 ? 0xff000000u : 0xff406080u + (x / 5 * 7 ^ y / 9 * 13) % 64;
       }
   }
-  buf = wl_shm_pool_create_buffer(wl_shm_create_pool(shm, fd, W * H * 4), 0, W, H, W * 4, shadow ? WL_SHM_FORMAT_ARGB8888 : WL_SHM_FORMAT_XRGB8888);
+  buf = wl_shm_pool_create_buffer(wl_shm_create_pool(shm, fd, W * H * 4), 0, shadow ? SW + 2 * SX : W, shadow ? SH + 2 * SY : H, W * 4, shadow ? WL_SHM_FORMAT_ARGB8888 : WL_SHM_FORMAT_XRGB8888);
   surf = wl_compositor_create_surface(comp);
   if (argc < 2 || shadow) {
   struct xdg_surface *xs = xdg_wm_base_get_xdg_surface(wm, surf);

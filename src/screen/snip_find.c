@@ -2,18 +2,18 @@
 /* labwc no dice donde estan las ventanas: se compara la captura de cada una con la de la pantalla */
 #include "screen/screen.h"
 
-/* ¿no hay ventana en esta fila (o columna) de su captura? Toda negra; si es fila, ademas la pantalla ahi no es negra:
- * el fondo de una pagina o un video tambien puede ser negro */
-static bool empty_line(const Grab *s, const uint32_t *img, int stride, int at, int from, int to, bool row, int bx, int by) {
+/* ¿ese margen negro de la captura es sombra? En la pantalla se ve lo de atras; si tambien es negro, es de la ventana (terminal negra) */
+static bool see_through(const Grab *s, const Grab *win, int bx, int by, int side, int top, int bottom) {
   int seen = 0, black = 0;
-  for (int i = from; i < to; i++) {
-    int x = row ? i : at, y = row ? at : i, sx = bx + x, sy = by + y;
-    if (img[(size_t)y * stride + x] & 0xffffff) return false;
-    if (!row || sx < 0 || sy < 0 || sx >= s->w || sy >= s->h) continue;
-    seen++;
-    black += !(s->px[(size_t)sy * s->w + sx] & 0xffffff);
-  }
-  return black * 2 <= seen;
+  for (int y = 0; y < win->h; y += 3)
+    for (int x = 0; x < win->w; x += 3) {
+      int sx = bx + x, sy = by + y;
+      if (y >= top && y < win->h - bottom && x >= side && x < win->w - side) continue;
+      if (sx < 0 || sy < 0 || sx >= s->w || sy >= s->h) continue;
+      seen++;
+      black += !(s->px[(size_t)sy * s->w + sx] & 0xffffff);
+    }
+  return !seen || black * 10 < seen * 9;
 }
 /* pixeles de una fila de la pantalla, repartidos en el ancho de la ventana, que son de uno de esos dos colores (de 48) */
 static int row_count(const Grab *s, int bx, int y, int iw, uint32_t a, uint32_t b) {
@@ -31,12 +31,52 @@ static bool has_titlebar(const Grab *s, int bx, int by, int iw, int sc) {
   int top = by - S.title_h * sc - 1; /* < 0: maximizada, sin marco */
   return row_count(s, bx, by - 1, iw, 0x000000, 0x2b2b2b) > 16 && (top < 0 || row_count(s, bx, top, iw, 0x454545, 0x333333) > 16);
 }
-/* donde esta la ventana en la pantalla: se buscan "bordes" de la ventana (pixeles distintos al de al lado:
- * letras, iconos, marcos) que coincidan exacto; los fondos lisos no sirven para ubicarla */
-bool snip_find(const Grab *s, const Grab *win, int sc, Found *r) {
+/* ---------- por su marco: labwc lo dibuja del tamano exacto de la ventana, y no se mueve aunque el contenido cambie o se repita ---------- */
+static bool edge(const Grab *s, int x, int y) { /* themerc: marco de la activa o de una inactiva */
+  uint32_t p = x >= 0 && y >= 0 && x < s->w && y < s->h ? s->px[(size_t)y * s->w + x] & 0xffffff : 0;
+  return p == 0x454545 || p == 0x333333;
+}
+static bool side_seen(const Grab *s, int x, int y, int dx, int dy) { /* ¿se ve al menos un cuarto de ese lado? */
+  int n = 0;
+  for (int i = 0; i < 48; i++) n += edge(s, x + dx * (2 * i + 1) / 96, y + dy * (2 * i + 1) / 96);
+  return n >= 12;
+}
+static float same(const Grab *s, const Grab *win, int bx, int by) { /* parte del contenido que es igual en la pantalla */
+  int n = 0, ok = 0;
+  for (int j = 0; j < 40; j++)
+    for (int i = 0; i < 40; i++) {
+      int x = win->w * (2 * i + 1) / 80, y = win->h * (2 * j + 1) / 80, sx = bx + x, sy = by + y;
+      if (sx < 0 || sy < 0 || sx >= s->w || sy >= s->h) continue;
+      n++;
+      ok += s->px[(size_t)sy * s->w + sx] == win->px[(size_t)y * win->w + x];
+    }
+  return n ? (float)ok / n : 0;
+}
+static float find_frame(const Grab *s, const Grab *win, int sc, int *bx, int *by) { /* que parte de la ventana se ve; 0: no esta */
+  int bar = (S.title_h + 1) * sc, w = win->w + 2 * sc, h = win->h + bar + sc;
+  float best = 0.2;
+  if (win->w == s->w && has_titlebar(s, 0, S.title_h * sc, win->w, sc)) { /* maximizada: arriba y sin marco */
+    float q = same(s, win, 0, S.title_h * sc);
+    if (q > best) { best = q; *bx = 0; *by = S.title_h * sc; }
+  }
+  for (int y = 0; y < s->h; y++)
+    for (int x = 0; x < s->w; x++) {
+      if (!edge(s, x, y)) continue;
+      bool l = edge(s, x - 1, y), u = edge(s, x, y - 1);
+      if (l == edge(s, x + 1, y) || u == edge(s, x, y + 1)) continue; /* solo las esquinas; con una a la vista basta */
+      int fx = l ? x - w + 1 : x, fy = u ? y - h + 1 : y;
+      if (side_seen(s, fx, fy, w, 0) + side_seen(s, fx, fy + h - 1, w, 0) + side_seen(s, fx, fy, 0, h) + side_seen(s, fx + w - 1, fy, 0, h) < 3) continue;
+      float q = same(s, win, fx + sc, fy + bar);
+      if (q > best) { best = q; *bx = fx + sc; *by = fy + bar; }
+    }
+  return best > 0.2f ? best : 0;
+}
+
+/* ---------- por su contenido: la que no tiene marco de labwc, o lo tiene casi todo tapado ----------
+ * Se buscan "bordes" (pixeles distintos al de al lado: letras, iconos) que coincidan exacto; los fondos lisos no sirven para ubicarla */
+static float find_content(const Grab *s, const Grab *win, int *bx, int *by) {
   const uint32_t *img = win->px;
   int iw = win->w, ih = win->h;
-  if (iw <= 16 || ih <= 16) return false;
   enum { MAXF = 256 };
   int fx[MAXF], fy[MAXF], nf = 0;
   size_t ne = 0; /* bordes: pixel distinto al de la izquierda y al de arriba (letras, iconos) */
@@ -49,8 +89,8 @@ bool snip_find(const Grab *s, const Grab *win, int sc, Found *r) {
     for (int x = 1; x < iw && nf < MAXF; x++)
       if (EDGE(x, y) && k2++ % step == 0) { fx[nf] = x; fy[nf] = y; nf++; }
 #undef EDGE
-  if (nf < 8) return false;
-  int best = 0, bx = 0, by = 0;
+  if (nf < 8) return 0;
+  int best = 0;
   float bq = 0; /* que parte de sus bordes se ve: la de enfrente se ve completa */
   /* puntos de partida repartidos, por si parte esta tapada; todos en una sola pasada. maybe: que colores pueden ser de alguno */
   enum { STARTS = 16 };
@@ -77,28 +117,27 @@ bool snip_find(const Grab *s, const Grab *win, int sc, Found *r) {
         hit += s->px[(size_t)sy * s->w + sx] == img[(size_t)fy[i] * iw + fx[i]];
       }
       /* una ventana casi tapada coincide en pocos bordes, pero que 8 bordes exactos caigan juntos por azar casi no pasa */
-      if (hit >= 8 && hit * 10 >= in * 2 && hit > best) { best = hit; bx = ox; by = oy; bq = (float)hit / in; }
+      if (hit >= 8 && hit * 10 >= in * 2 && hit > best) { best = hit; *bx = ox; *by = oy; bq = (float)hit / in; }
     }
   }
 #undef HASH
-  if (!best) return false;
+  return bq;
+}
+
+bool snip_find(const Grab *s, const Grab *win, int sc, Found *r) {
+  int iw = win->w, ih = win->h, bx = 0, by = 0;
+  if (iw <= 16 || ih <= 16) return false;
+  float q = find_frame(s, win, sc, &bx, &by);
+  if (!q && !(q = find_content(s, win, &bx, &by))) return false;
   /* con la barra de titulo y el marco de labwc, como en Windows. Las apps que dibujan la suya (GTK) ya la traen, pero su captura
    * trae tambien la sombra: un margen que sale negro y no es ventana */
-  int x0 = 0, y0 = 0, x1 = iw, y1 = ih;
-  int ty = has_titlebar(s, bx, by, iw, sc) ? (S.title_h + 1) * sc : 0; /* 1: el marco */
-  if (!ty) {
-    while (x0 < x1 && empty_line(s, img, iw, x0, 0, ih, false, bx, by)) x0++;
-    while (x1 > x0 && empty_line(s, img, iw, x1 - 1, 0, ih, false, bx, by)) x1--;
-    if (x0 || x1 < iw) { /* sin margen a los lados no hay sombra */
-      while (y0 < y1 && empty_line(s, img, iw, y0, x0, x1, true, bx, by)) y0++;
-      while (y1 > y0 && empty_line(s, img, iw, y1 - 1, x0, x1, true, bx, by)) y1--;
-    }
-    if (x1 - x0 < 16 || y1 - y0 < 16) { x0 = y0 = 0; x1 = iw; y1 = ih; }
-  }
-  const uint32_t *in = img + (size_t)y0 * iw + x0; /* desde aqui es ventana */
-  int w = x1 - x0, h = y1 - y0;
-  bx += x0; by += y0;
-  *r = (Found){bx, by, w, h, (w + CELL - 1) / CELL, (h + CELL - 1) / CELL, ty ? sc : 0, ty, bq, NULL};
+  int ty = has_titlebar(s, bx, by, iw, sc) ? S.title_h * sc : 0, tx = 0, side, top, bottom;
+  if (ty && by > ty) { tx = sc; ty += sc; } /* el marco; maximizada no lleva */
+  if (ty || !grab_shadow(win, &side, &top, &bottom) || !see_through(s, win, bx, by, side, top, bottom)) side = top = bottom = 0;
+  const uint32_t *in = win->px + (size_t)top * iw + side; /* desde aqui es ventana */
+  int w = iw - 2 * side, h = ih - top - bottom;
+  bx += side; by += top;
+  *r = (Found){bx, by, w, h, (w + CELL - 1) / CELL, (h + CELL - 1) / CELL, tx, ty, q, NULL};
   r->vis = calloc((size_t)r->vw * r->vh, 1);
   for (int j = 0; r->vis && j < r->vh; j++)
     for (int i = 0; i < r->vw; i++) { /* se ve la celda si casi todos sus pixeles coinciden (muestreo 4x4) */

@@ -311,9 +311,12 @@ bool bar_win_active(void);
 const char *last_app(void); /* app_id de la ultima ventana activa ("" si ninguna) */
 
 /* core/capture.c */
-/* cuando llega la lista, ready() pone slot >= 0 a las ventanas que quiere; got() recibe cada imagen (vale solo ahi) y al final -1 y NULL */
-void toplevels_get(Toplevels *w, void (*ready)(void), void (*got)(int slot, const Grab *g));
+/* cuando llega la lista, ready() pone slot >= 0 a las ventanas que quiere; got() recibe cada imagen (vale solo ahi)
+ * y al final -1 y NULL. false: labwc viejo, no se puede */
+bool toplevels_get(Toplevels *w, void (*ready)(void), void (*got)(int slot, const Grab *g));
 void toplevels_free(Toplevels *w); /* tambien cancela */
+/* margen de la sombra en la captura de una ventana que dibuja su propio marco (GTK). false: no trae */
+bool grab_shadow(const Grab *g, int *side, int *top, int *bottom);
 uint32_t *grab_copy(const Grab *g, int transform, int *w, int *h); /* derecha, sin bgr y con alfa ff. Soltar con free */
 /* una pantalla con el puntero. got recibe la imagen (es suya: free) o NULL si fallo. Soltar con screen_free, que tambien cancela */
 struct ScreenShoot *screen_shoot(const Output *o, void (*got)(void *u, uint32_t *px, int w, int h), void *u);

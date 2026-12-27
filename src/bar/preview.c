@@ -186,20 +186,20 @@ static void done(Surf *f) { preview_close(); }
 
 /* ---------- capturas ---------- */
 /* achicar promediando cada bloque (sin dientes como el bilineal al reducir mucho) */
-static pixman_image_t *shrink(const Grab *g, int dw, int dh) {
+static pixman_image_t *shrink(const Grab *g, int left, int top, int w, int h, int dw, int dh) {
   pixman_image_t *img = pixman_image_create_bits(PIXMAN_x8r8g8b8, dw, dh, NULL, dw * 4);
   if (!img) return NULL;
   uint32_t *d = pixman_image_get_data(img);
   int stride = pixman_image_get_stride(img) / 4;
   for (int j = 0; j < dh; j++) {
-    int y0 = (int)((int64_t)j * g->h / dh), y1 = MAX(y0 + 1, (int)((int64_t)(j + 1) * g->h / dh));
+    int y0 = (int)((int64_t)j * h / dh), y1 = MAX(y0 + 1, (int)((int64_t)(j + 1) * h / dh));
     for (int i = 0; i < dw; i++) {
-      int x0 = (int)((int64_t)i * g->w / dw), x1 = MAX(x0 + 1, (int)((int64_t)(i + 1) * g->w / dw));
+      int x0 = (int)((int64_t)i * w / dw), x1 = MAX(x0 + 1, (int)((int64_t)(i + 1) * w / dw));
       uint32_t red = 0, green = 0, blue = 0, n = 0;
       int sy = MAX(1, (y1 - y0) / 4), sx = MAX(1, (x1 - x0) / 4); /* hasta 4x4 muestras por bloque: basta para 200 px */
       for (int y = y0; y < y1; y += sy)
         for (int x = x0; x < x1; x += sx) {
-          uint32_t p = g->px[(size_t)y * g->w + x];
+          uint32_t p = g->px[(size_t)(top + y) * g->w + left + x];
           red += p >> 16 & 0xff; green += p >> 8 & 0xff; blue += p & 0xff; n++;
         }
       if (g->bgr) { uint32_t t = red; red = blue; blue = t; }
@@ -215,10 +215,13 @@ static void got(int slot, const Grab *g) { /* achica la captura al cuadro */
   int sc0 = P.s.scale > 0 ? P.s.scale : 1, cx, tw, th;
   cell(0, &cx, &tw, &th);
   int aw = (P.cw - 2 * PAD) * sc0, ah = th * sc0;
-  double sc = MIN(1.0, MIN((double)aw / g->w, (double)ah / g->h));
-  int dw = MAX(1, (int)(g->w * sc + .5)), dh = MAX(1, (int)(g->h * sc + .5));
+  int side = 0, top = 0, bottom = 0;
+  if (!grab_shadow(g, &side, &top, &bottom)) side = top = bottom = 0;
+  int w = g->w - 2 * side, h = g->h - top - bottom;
+  double sc = MIN(1.0, MIN((double)aw / w, (double)ah / h));
+  int dw = MAX(1, (int)(w * sc + .5)), dh = MAX(1, (int)(h * sc + .5));
   if (t->th) pixman_image_unref(t->th);
-  t->th = shrink(g, dw, dh);
+  t->th = shrink(g, side, top, w, h, dw, dh);
   surf_dirty(&P.s);
 }
 static bool eq(const char *a, const char *b) { return !strcmp(a ? a : "", b ? b : ""); }
