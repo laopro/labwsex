@@ -29,7 +29,7 @@ void battery_rows(void) {
     char t[96], sub[96] = "";
     snprintf(t, sizeof t, "%s%%", cap ? cap : "?");
     bool chg = st && !strcmp(st, "Charging");
-    int m = battery_minutes(chg), hh = m / 60, mm = m % 60;
+    int m = chg || (st && !strcmp(st, "Discharging")) ? battery_minutes(chg) : 0, hh = m / 60, mm = m % 60;
     if (st && !strcmp(st, "Full")) snprintf(sub, sizeof sub, "Fully charged");
     else if (chg && m > 0) {
       if (hh) snprintf(sub, sizeof sub, "Charging · %d h %d min until full", hh, mm);

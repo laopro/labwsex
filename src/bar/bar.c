@@ -156,6 +156,7 @@ void bar_task_key(int k) { /* Win+1..9: el k-esimo boton (desde 0), anclados inc
   Slot sl[64];
   if (k < 0 || k >= task_slots(sl, 64)) return;
   Win *w = sl[k].w;
+  if (w && S.task_group) w = group_active(w);
   if (!w) pin_launch(sl[k].pin);
   else if (w->active && !w->min) zwlr_foreign_toplevel_handle_v1_set_minimized(w->h);
   else win_activate(w);

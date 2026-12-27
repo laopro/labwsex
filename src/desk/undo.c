@@ -110,11 +110,24 @@ static int asked(sd_bus_message *m, void *u, sd_bus_error *e) {
   else { op_drop(i); busy = false; step(k.redo); } /* se perdio con Thunar: seguir con el anterior */
   return 0;
 }
+/* rehacer una copia: si ya hay algo en el destino es de otro; se olvida, para que Ctrl+Z no lo mande a la Papelera */
+static bool redo_free(Op *o) {
+  int k = 0;
+  for (int i = 0; i < o->n; i++) {
+    if (!there(o->b[i])) { o->a[k] = o->a[i]; o->b[k] = o->b[i]; o->cell[k++] = o->cell[i]; continue; }
+    char *msg = NULL, *name = strrchr(o->b[i], '/');
+    if (asprintf(&msg, "%s: there is already a file with that name\n", name ? name + 1 : o->b[i]) > 0) file_errors(msg, "Couldn't redo");
+    free(msg); free(o->a[i]); free(o->b[i]);
+  }
+  o->n = k;
+  return k > 0;
+}
 static void settle(void);
 static void step(bool redo) {
   settle();
   if (busy) { queued = redo ? 2 : 1; return; }
   Op *o = redo ? (pos < nops ? ops[pos] : NULL) : (pos ? ops[pos - 1] : NULL);
+  if (redo && o && !o->fm && o->kind == U_COPY && !redo_free(o)) { op_drop(pos); return; }
   if (o && !o->fm) { busy = true; moved_pos(o, redo); run_own(o, redo, redo ? redone : undone); return; }
   if (!G.user || (!o && nops)) return;
   /* sin historial (la barra se reinicio): puede que Thunar si tenga */

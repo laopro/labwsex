@@ -118,6 +118,11 @@ void surf_render(Surf *f) {
   wl_surface_commit(f->s);
   b->busy = true;
 }
+bool surf_alive(const Surf *f) {
+  Surf *k;
+  wl_list_for_each(k, &G.surfs, link) if (k == f) return true;
+  return false;
+}
 void surf_dirty(Surf *f) { f->dirty = true; f->dfull[0] = f->dfull[1] = true; }
 void surf_dirty_rect(Surf *f, int x, int y, int w, int h) {
   if (w <= 0 || h <= 0) return;
@@ -208,8 +213,8 @@ void surf_flyout(Surf *f, Surf *bar, int x, int w, int h) {
 }
 static int focus_lost_fire(sd_event_source *src, uint64_t t, void *u) {
   sd_event_source_unref(src);
-  Surf *f;
-  wl_list_for_each(f, &G.surfs, link) if (f == u) { if (f->closed) f->closed(f); break; } /* si no esta, ya se cerro */
+  Surf *f = u;
+  if (surf_alive(f) && f->closed) f->closed(f);
   return 0;
 }
 void surf_focus_lost(struct wl_surface *s) {

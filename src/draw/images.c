@@ -46,7 +46,7 @@ void image_tint(pixman_image_t *img) { /* los iconos simbolicos se pintan del co
     d[i] = a << 24 | v << 16 | v << 8 | v;
   }
 }
-static pixman_image_t *from_rgba(uint8_t *rgba, int w, int h, int px) {
+pixman_image_t *icon_from_rgba(uint8_t *rgba, int w, int h, int px) {
   uint32_t *d = (uint32_t *)rgba;
   for (int i = 0; i < w * h; i++) {
     uint8_t *p = rgba + i * 4;
@@ -77,7 +77,7 @@ static pixman_image_t *load_svg(const char *path, int px) {
     NSVGrasterizer *r = nsvgCreateRasterizer();
     nsvgRasterize(r, img, 0, 0, k, rgba, w, h, w * 4);
     nsvgDeleteRasterizer(r);
-    out = from_rgba(rgba, w, h, px);
+    out = icon_from_rgba(rgba, w, h, px);
     free(rgba);
   }
   nsvgDelete(img);
@@ -102,7 +102,7 @@ static uint8_t *load_png(const char *path, const void *buf, size_t len, int form
 static pixman_image_t *png_icon(const char *path, const void *buf, size_t len, int px) {
   int w, h;
   uint8_t *rgba = load_png(path, buf, len, PNG_FORMAT_RGBA, 9000000, &w, &h);
-  pixman_image_t *out = rgba ? from_rgba(rgba, w, h, px) : NULL;
+  pixman_image_t *out = rgba ? icon_from_rgba(rgba, w, h, px) : NULL;
   free(rgba);
   return out;
 }
@@ -116,17 +116,16 @@ pixman_image_t *icon_load_file(const char *path, int px) {
   }
   return png_icon(path, NULL, 0, px);
 }
-pixman_image_t *icon_from_argb(int w, int h, const uint8_t *data, bool be, int px) {
+pixman_image_t *icon_from_argb(int w, int h, const uint8_t *data, int px) {
   if (!data || w <= 0 || h <= 0 || (int64_t)w * h > 9000000) return NULL;
   uint8_t *rgba = malloc((size_t)w * h * 4);
   if (!rgba) return NULL;
   for (int i = 0; i < w * h; i++) {
     const uint8_t *s = data + i * 4;
     uint8_t *d = rgba + i * 4;
-    if (be) { d[0] = s[1]; d[1] = s[2]; d[2] = s[3]; d[3] = s[0]; }
-    else { d[0] = s[2]; d[1] = s[1]; d[2] = s[0]; d[3] = s[3]; }
+    d[0] = s[1]; d[1] = s[2]; d[2] = s[3]; d[3] = s[0];
   }
-  pixman_image_t *out = from_rgba(rgba, w, h, px);
+  pixman_image_t *out = icon_from_rgba(rgba, w, h, px);
   free(rgba);
   return out;
 }
@@ -193,14 +192,14 @@ static uint32_t *load_jpeg_lib(const char *path, const uint8_t *buf, size_t len,
   *pw = w; *ph = h;
   return px;
 }
-/* icono o miniatura JPEG: x8r8g8b8 -> los bytes RGBA que espera from_rgba */
+/* icono o miniatura JPEG: x8r8g8b8 -> los bytes RGBA que espera icon_from_rgba */
 pixman_image_t *jpeg_icon(const char *path, const uint8_t *buf, size_t len, int px) {
   int w, h;
   uint32_t *d = load_jpeg_src(path, buf, len, px, px, &w, &h);
   if (!d) return NULL;
   uint8_t *b = (uint8_t *)d;
   for (int i = 0; i < w * h; i++) { uint32_t v = d[i]; b[i * 4] = v >> 16; b[i * 4 + 1] = v >> 8; b[i * 4 + 2] = v; b[i * 4 + 3] = 255; }
-  pixman_image_t *out = from_rgba(b, w, h, px);
+  pixman_image_t *out = icon_from_rgba(b, w, h, px);
   free(d);
   return out;
 }

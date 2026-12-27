@@ -92,7 +92,7 @@ char *desktop_lookup(const char *app_id, const char *key) {
     if (!c->file) {
       char *low = strdup(app_id);
       for (char *q = low; *q; q++) *q = tolower((unsigned char)*q);
-      c->file = desktop_file(low);
+      if (strcmp(low, app_id)) c->file = desktop_file(low);
       free(low);
     }
     c->next = dcache; dcache = c;

@@ -14,6 +14,7 @@
   <keyboard>
     <keybind key="XF86Launch9"><action name="Unfocus"/></keybind> <!-- lo usa la barra: tocar el escritorio quita el foco a la ventana -->
     <keybind key="XF86Launch7"><action name="ToggleAlwaysOnTop"/></keybind> <!-- la barra: "siempre visible" -->
+    <keybind key="XF86Launch5"><action name="ToggleKeybinds"/></keybind> <!-- Settings > Shortcuts: apretar un atajo sin que haga lo suyo -->
     <keybind key="XF86Launch6"><action name="ForEach"><query focused="yes"/><then><action name="Close"/></then><none><action name="Execute" command="@CFG@/bin/labwc-msg shutdown"/></none></action></keybind> <!-- la barra: Alt+F4 sin nada suyo abierto -->
     <keybind key="XF86PowerOff"><action name="Execute" command="@CFG@/bin/labwc-msg powerkey"/></keybind> <!-- boton de encendido: lo que diga Settings > Power (la barra le quita a logind el apagar de golpe) -->
     <default/>

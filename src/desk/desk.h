@@ -82,6 +82,7 @@ void cell_of(Item *t, int *c, int *r);
 Item *item_find(const char *file);
 void rescan(void);
 int on_dir(sd_event_source *s, const struct inotify_event *e, void *u);
+int on_trash(sd_event_source *s, const struct inotify_event *e, void *u);
 
 /* desk/open.c */
 void item_open(Item *t);

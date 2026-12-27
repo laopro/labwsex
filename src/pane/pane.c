@@ -110,8 +110,9 @@ static int want_h(void) {
 }
 void pane_rebuild(void) {
   if (!P.open) return;
-  int hover = P.hover;
+  int hover = P.hover, k = P.drag < 0 ? 0 : P.r[P.drag].k, id = P.drag < 0 ? 0 : P.r[P.drag].id;
   build_rows();
+  if (P.drag >= P.n || (P.drag >= 0 && (P.r[P.drag].k != k || P.r[P.drag].id != id))) P.drag = -1; /* ahi ya hay otra fila */
   int h = want_h();
   if (h != P.h && P.surf.ls) { P.h = h; surf_resize(&P.surf, PW, h); } /* la lista crecio o se encogio */
   P.hover = hover < P.n ? hover : -1;

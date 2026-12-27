@@ -53,6 +53,11 @@ static int rescan_fire(sd_event_source *s, uint64_t t, void *u) {
   return 0;
 }
 int on_dir(sd_event_source *s, const struct inotify_event *e, void *u) {
-  if (!D.timer) D.timer = timer_after(150, rescan_fire, NULL); /* juntar varios cambios seguidos */
+  if (S.desk_icons && !D.timer) D.timer = timer_after(150, rescan_fire, NULL); /* juntar varios cambios seguidos */
   return 0;
+}
+int on_trash(sd_event_source *s, const struct inotify_event *e, void *u) { /* solo importa si pasa de vacia a llena o al reves */
+  bool full = D.trash_full;
+  if (S.desk_trash) trash_check();
+  return full == D.trash_full ? 0 : on_dir(s, e, u);
 }

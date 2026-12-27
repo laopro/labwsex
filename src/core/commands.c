@@ -22,6 +22,7 @@ static void c_start_menu(const char *a) { launcher_close(); bar_start_menu_key()
 static void c_settings(const char *a) { open_settings(NULL); }
 static void c_settings_page(const char *a) { open_settings(a); }
 static void c_shutdown(const char *a) { launcher_toggle(L_SHUTDOWN, false); }
+static void c_grab_keys(const char *a) { labwc_do(DO_KEYS); }
 static void c_clip(const char *a) { launcher_toggle(L_CLIP, false); }
 
 /* orden nueva = una linea aqui. args: lleva algo despues ("task 3") */
@@ -41,6 +42,7 @@ static const struct { const char *name; void (*fn)(const char *arg); bool args; 
     {"bt", bt_command, true},   /* de Settings: add; pair, connect, disconnect y forget con la ruta de BlueZ */
     {"up", c_up},               /* Win+Arriba */
     {"alttab", c_alttab},
+    {"grab-keys", c_grab_keys}, /* de Settings: la ventana con el foco recibe tambien los atajos, para elegir uno */
     {"showdesk", c_showdesk},   /* Win+D */
     {"osd", bar_osd, true},     /* teclas de volumen, microfono y brillo */
     {"volume", c_volume},       /* el volumen cambio fuera de la barra */

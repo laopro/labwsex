@@ -102,7 +102,7 @@ static int anim_x(const void *bar, const void *key, int target, int dragx) {
   int i = 0;
   while (i < nanim && !(anim[i].bar == bar && anim[i].key == key)) i++;
   if (i == nanim) { if (nanim == 64) return dragx >= 0 ? dragx : target; anim[nanim++] = (typeof(anim[0])){bar, key, target}; }
-  if (dragx >= 0) { anim[i].ax = dragx; anim_more = true; return dragx; }
+  if (dragx >= 0) { anim[i].ax = dragx; return dragx; }
   if (now_ms() > anim_until) anim[i].ax = target;
   int d = target - anim[i].ax;
   if (d) { anim[i].ax = abs(d) < 3 ? target : anim[i].ax + d * 2 / 5; anim_more = true; }
@@ -197,16 +197,6 @@ static void task_button(Ctx *c, BarData *b, Win *win, int i, int x, int w) {
   app_icon(c, win->icon, lab ? x + 8 : x + (w - is) / 2, (BAR_H - is) / 2, is);
   if (lab) text_draw(c, F_NORMAL, x + 36, 0, BAR_H - 2, w - 44 - (gn > 1 ? 10 : 0), C_FG, gn > 1 && cur->name ? cur->name : cur->title ? cur->title : "");
 }
-/* agrupar: queda el primer boton de cada app */
-static int group_slots(Slot *sl, int n) {
-  int m = 0;
-  for (int k = 0; k < n; k++) {
-    bool dup = false;
-    for (int j = 0; j < m && sl[k].w; j++) dup |= sl[j].w && win_same_app(sl[j].w, sl[k].w);
-    if (!dup) sl[m++] = sl[k];
-  }
-  return m;
-}
 /* es el boton que se esta arrastrando */
 static bool slot_dragged(const Slot *s) {
   if (s->w && task_drag.w && task_drag.moved && (s->w == task_drag.w || (S.task_group && win_same_app(s->w, task_drag.w)))) return true;
@@ -216,7 +206,6 @@ static bool slot_dragged(const Slot *s) {
 static void tasks_paint(Ctx *c, BarData *b, int x0, int r) {
   Slot sl[64];
   int ns = task_slots(sl, 64), nw = 0;
-  if (S.task_group) ns = group_slots(sl, ns);
   if (!ns) return;
   for (int k = 0; k < ns; k++) nw += sl[k].w != NULL;
   const int GAP = S.task_labels ? 2 : 0; /* solo iconos: botones pegados, como Windows */

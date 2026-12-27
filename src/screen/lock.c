@@ -489,7 +489,7 @@ static void lk_locked(void *d, struct ext_session_lock_v1 *l) {
   lock_locked();
 }
 static void lk_finished(void *d, struct ext_session_lock_v1 *l) {
-  teardown(false); /* labwc no quiso: ya hay otra pantalla de bloqueo */
+  teardown(K.locked); /* labwc no quiso: ya hay otra pantalla de bloqueo. Ya bloqueada, el protocolo exige unlock_and_destroy */
 }
 static const struct ext_session_lock_v1_listener LK_EV = {lk_locked, lk_finished};
 

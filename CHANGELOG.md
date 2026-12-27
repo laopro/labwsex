@@ -5,6 +5,12 @@
 This is the first numbered development build. Existing installations may show a date and commit instead.
 
 ### Desktop
+- Win+1 to 9 count the buttons you see when windows of the same app are combined.
+- The desktop no longer freezes with a pipe named like an app, nor when a file is deleted while you rename it. Undo never sends a file that was not yours to undo to the Recycle Bin.
+- Clipboard: after copying a password, the text copied just before it is never offered again; and what you copied stays even if the app closes at once.
+- Less work: notifications that never expire are limited, icon theme data is freed after closing Start, and fewer programs are run when copying or changing the volume.
+- Settings > Shortcuts is easier: click a shortcut and press the new keys, even if they are already in use (it says by what, and offers to replace it). Shortcuts are in groups, and a new one only asks for the keys and the command to run.
+- Window screenshots (Win+Shift+S) also find dialogs and small windows that open from another one, instead of taking the whole screen.
 - New touchpad option, off by default: Mac-style clicks. Press to click and press with two fingers to right click; taps and the right corner are off (Settings > Keyboard & mouse).
 - Screenshots of an area (Win+Shift+S) also work with two clicks, one for each corner, without holding the button.
 - The terminal and web browser chosen in Settings > Default apps are also the ones that Thunar and other apps open, even with XFCE or KDE installed.

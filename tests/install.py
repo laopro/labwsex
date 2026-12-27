@@ -84,7 +84,7 @@ ExecCondition=/bin/sh -c 'case "$XDG_CURRENT_DESKTOP" in labwc*) exit 1;; esac'
     text = text.replace('</keyboard>', '  <keybind key="W-period"><action name="Execute" command="/x/bin/labwc-msg emoji"/></keybind>\n'
                         '  <keybind key="W-semicolon"><action name="Execute" command="my-own-command"/></keybind>\n</keyboard>')  # the emoji panel is gone
     text = text.replace('labwc-msg up"', 'panel up"').replace("/bin/panel", "/panel").replace('key="XF86Launch8"', 'key="W-C-A-Up"')  # before the bar did it
-    text = "".join(line for line in text.splitlines(True) if "labwsex bar" not in line and "XF86Launch7" not in line)
+    text = "".join(line for line in text.splitlines(True) if "labwsex bar" not in line and "XF86Launch7" not in line and "XF86Launch5" not in line)
     text = "".join(line for line in text.splitlines(True) if "close-window" not in line).replace('key="XF86Launch6"', 'key="A-q" overrideInhibition="yes"')  # Alt+F4 moved by the user, from before the bar did it
     text = text.replace('</labwc_config>', '  <theme>personal-theme</theme>\n</labwc_config>')
     text = re.sub(r'(key="(?:A-S|W)-Tab"[^>]*>)<action name="Execute"[^>]*/>', r'\1', text)  # only Alt+Tab told the bar
@@ -107,7 +107,7 @@ ExecCondition=/bin/sh -c 'case "$XDG_CURRENT_DESKTOP" in labwc*) exit 1;; esac'
     assert updated_rc.count("labwc-msg alttab") == 4
     assert updated_rc.count('key="W-S-Tab"') == 1 and "mis-atajos" not in updated_rc  # it was in the block of an older version
     assert updated_rc.count("close-window") == 1 and updated_rc.count("labwc-msg shutdown") == 1
-    assert updated_rc.count("XF86Launch7") == 1 and updated_rc.count("XF86Launch8") == 1 and updated_rc.count("<!-- labwsex bar -->") == 1
+    assert updated_rc.count("XF86Launch5") == 1 and updated_rc.count("XF86Launch7") == 1 and updated_rc.count("XF86Launch8") == 1 and updated_rc.count("<!-- labwsex bar -->") == 1
     assert not (root/"rc.xml.labwc-new").exists()
     # An entry left by an older version, unknown to the record, must not keep calling a command that is gone.
     # Win+I written the old way becomes the new one, and a key the user already uses is left alone.

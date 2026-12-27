@@ -10,7 +10,7 @@ static void on_tz(GtkComboBox *c, gpointer box) {
 }
 void pg_datetime(GtkWidget *b) {
   GDateTime *now = g_date_time_new_now_local();
-  char *t = g_date_time_format(now, cfg_str("bar", "clock_24h", "false")[0] == 't' ? "%A, %B %-d, %Y   %H:%M" : "%A, %B %-d, %Y   %-I:%M %p");
+  char *t = g_date_time_format(now, cfg_bool("bar", "clock_24h", FALSE) ? "%A, %B %-d, %Y   %H:%M" : "%A, %B %-d, %Y   %-I:%M %p");
   ui_section(b, "Current date and time");
   ui_text_row(b, t);
   g_free(t); g_date_time_unref(now);

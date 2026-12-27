@@ -1,7 +1,8 @@
 # rc.xml y menu.xml de versiones anteriores: son de cada persona, asi que se corrigen por partes. Lo carga apply.
 rc_old() {
   # las teclas que usa la barra (labwc_do en system/labwc_actions.c)
-  for k in 'XF86Launch9"><action name="Unfocus"/>' 'XF86Launch7"><action name="ToggleAlwaysOnTop"/>' "XF86PowerOff\"><action name=\"Execute\" command=\"$d/bin/labwc-msg powerkey\"/>"; do
+  for k in 'XF86Launch9"><action name="Unfocus"/>' 'XF86Launch7"><action name="ToggleAlwaysOnTop"/>' 'XF86Launch5"><action name="ToggleKeybinds"/>' \
+    "XF86PowerOff\"><action name=\"Execute\" command=\"$d/bin/labwc-msg powerkey\"/>"; do
     grep -q "key=\"${k%%\"*}\"" "$d/rc.xml" || sed -i "s|^\( *\)<keyboard>|&\n    <keybind key=\"$k</keybind>|" "$d/rc.xml"
   done
   # ordenes que pasaban por scripts, y Alt+F4 y Alt+Tab, que ahora pasan por la barra

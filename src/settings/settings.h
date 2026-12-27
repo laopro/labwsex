@@ -196,7 +196,11 @@ const char *base_current(Base *b);
 void default_set(const char *defkey, const char *newkey);
 const char *key_user(const char *key, const void *skip, Base **bo, Short **so);
 void key_free(const char *key, const void *skip);
-char *capture_dialog(GtkWidget *parent, const char *title, const void *skip, char **command);
+const char *command_name(const char *command);
+char *capture_dialog(GtkWidget *parent, const char *title, const void *skip, const char *key, char **command);
+#define TASKBAR_KEYS "Taskbar"
+typedef struct { const char *group, *key, *name; } KeyName;
+extern const KeyName KEY_NAMES[];
 
 /* settings/keyboard_languages.c */
 void languages(GtkWidget *box, const char *layouts, const char *variants);

@@ -141,7 +141,7 @@ static void keys_save(void) {
   g_idle_add(keys_refill, NULL); /* la lista se rehace fuera de la senal del boton pulsado */
 }
 static void base_edit(GtkWidget *w, Base *b) {
-  char *k = capture_dialog(w, base_name(b->key) ? base_name(b->key) : b->key, b, NULL);
+  char *k = capture_dialog(w, base_name(b->key), b, NULL, NULL);
   if (!k) return;
   key_free(k, b);
   default_set(b->key, k);
@@ -150,25 +150,41 @@ static void base_edit(GtkWidget *w, Base *b) {
 }
 static void base_reset(GtkWidget *w, Base *b) {
   Base *other = NULL;
-  key_free(b->key, b);
-  key_user(b->key, b, &other, NULL);
-  if (other) default_set(other->key, NULL); /* si otro del sistema tenia esa tecla, tambien vuelve a la suya */
   default_set(b->key, NULL);
+  key_user(b->key, b, &other, NULL);
+  if (other) { default_set(other->key, NULL); key_free(other->key, other); } /* si otro del sistema tenia esa tecla, tambien vuelve a la suya */
+  key_free(b->key, b);
   keys_save();
 }
 static void custom_edit(GtkWidget *w, Short *s) {
-  char *k = capture_dialog(w, s->val, s, NULL);
-  if (!k) return;
-  key_free(k, s);
-  g_free(s->key);
-  s->key = k;
-  keys_save();
+  char *cmd = g_strdup(s->val), *k = capture_dialog(w, "Edit shortcut", s, s->key, &cmd);
+  if (k) {
+    key_free(k, s);
+    g_free(s->key); g_free(s->val);
+    s->key = k; s->val = g_steal_pointer(&cmd);
+    keys_save();
+  }
+  g_free(cmd);
 }
 static void custom_del(GtkWidget *w, Short *s) { g_ptr_array_remove(shortcuts, s); keys_save(); }
 static void custom_add(GtkWidget *w, gpointer u) {
-  char *cmd = NULL, *k = capture_dialog(w, "New shortcut", NULL, &cmd);
-  if (k && cmd && *cmd) { key_free(k, NULL); short_add('c', k, cmd); keys_save(); }
+  char *cmd = NULL, *k = capture_dialog(w, "New shortcut", NULL, NULL, &cmd);
+  if (k) { key_free(k, NULL); short_add('c', k, cmd); keys_save(); }
   g_free(k); g_free(cmd);
+}
+static void base_reset_all(GtkWidget *w, gpointer u) {
+  for (guint i = shortcuts->len; i--;) {
+    Short *s = shortcuts->pdata[i];
+    if (s->type != 'd') continue;
+    char *key = g_strdup(s->key);
+    g_ptr_array_remove_index(shortcuts, i);
+    for (guint c = shortcuts->len; c--;) { /* uno propio que estaba usando esa tecla */
+      Short *o = shortcuts->pdata[c];
+      if (o->type == 'c' && kb_same(o->key, key)) { g_ptr_array_remove_index(shortcuts, c); if (c < i) i--; }
+    }
+    g_free(key);
+  }
+  keys_save();
 }
 GtkWidget *ui_small_button(const char *label, const char *tip, GCallback cb, gpointer data) {
   GtkWidget *b = gtk_button_new_with_label(label);
@@ -176,44 +192,49 @@ GtkWidget *ui_small_button(const char *label, const char *tip, GCallback cb, gpo
   g_signal_connect(b, "clicked", cb, data);
   return b;
 }
-static void key_row(const char *title, const char *key, GCallback edit, GCallback second, const char *s_label, const char *s_tip, gpointer data) {
-  GtkWidget *h = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+static void key_row(const char *title, const char *sub, const char *key, GCallback edit, GCallback second, const char *s_label, const char *s_tip,
+                    gpointer data) {
   char *l = kb_label(key);
-  GtkWidget *b = ui_small_button(l, "Change", edit, data);
+  GtkWidget *b = ui_small_button(l, "Click to change it", edit, data), *x = ui_small_button(s_label, second ? s_tip : NULL, second ? second : edit, data);
   gtk_widget_set_size_request(b, 190, -1);
-  gtk_box_pack_start(GTK_BOX(h), b, FALSE, FALSE, 0);
-  if (second) {
-    GtkWidget *x = ui_small_button(s_label, s_tip, second, data);
-    gtk_widget_set_size_request(x, 40, -1);
-    gtk_box_pack_start(GTK_BOX(h), x, FALSE, FALSE, 0);
-  } else {
-    GtkWidget *x = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-    gtk_widget_set_size_request(x, 40, -1);
-    gtk_box_pack_start(GTK_BOX(h), x, FALSE, FALSE, 0);
-  }
-  ui_row(keys_box, title, NULL, h);
+  if (!second) { gtk_widget_set_opacity(x, 0); gtk_widget_set_sensitive(x, FALSE); } /* invisible: solo para que todo quede alineado */
+  ui_row(keys_box, title, sub, ui_hbox(b, x));
   g_free(l);
 }
 static void keys_fill(void) {
   GList *old = gtk_container_get_children(GTK_CONTAINER(keys_box));
-  for (GList *l = old; l; l = l->next) if (g_object_get_data(l->data, "title") == NULL) gtk_widget_destroy(l->data);
+  for (GList *l = old; l; l = l->next) gtk_widget_destroy(l->data);
   g_list_free(old);
+  gboolean changed = FALSE;
+  ui_text_row(keys_box, "Click a shortcut and press the new keys.");
   ui_section(keys_box, "My shortcuts");
   for (guint i = 0; i < shortcuts->len; i++) {
     Short *s = shortcuts->pdata[i];
-    if (s->type == 'c') key_row(s->val, s->key, G_CALLBACK(custom_edit), G_CALLBACK(custom_del), "✕", "Remove", s);
+    changed |= s->type == 'd';
+    if (s->type != 'c') continue;
+    const char *name = command_name(s->val);
+    key_row(name, strchr(s->val, ' ') ? s->val : NULL, s->key, G_CALLBACK(custom_edit), G_CALLBACK(custom_del), "✕", "Remove", s);
   }
   GtkWidget *add = ui_small_button("Add shortcut...", NULL, G_CALLBACK(custom_add), NULL);
   gtk_widget_set_halign(add, GTK_ALIGN_START);
   gtk_box_pack_start(GTK_BOX(keys_box), add, FALSE, FALSE, 2);
-  ui_section(keys_box, "System shortcuts (can be changed, not removed)");
-  for (guint i = 0; i < base_shortcuts->len; i++) {
-    Base *b = base_shortcuts->pdata[i];
-    const char *n = base_name(b->key);
-    if (!n) continue; /* teclas fisicas de volumen, brillo... */
-    gboolean mod = short_default(b->key) != NULL;
-    /* atajos del sistema: se pueden cambiar, no quitar */
-    key_row(n, base_current(b), G_CALLBACK(base_edit), mod ? G_CALLBACK(base_reset) : NULL, "↺", "Back to the original", b);
+  const char *group = NULL;
+  for (const KeyName *n = KEY_NAMES; n->key; n++) {
+    Base *b = base_find(n->key);
+    if (!b) continue; /* no esta en su rc.xml */
+    gboolean mod = short_default(b->key) != NULL, bar = !strcmp(n->group, TASKBAR_KEYS);
+    if (g_strcmp0(group, n->group)) {
+      ui_section(keys_box, group = n->group);
+      if (bar) ui_text_row(keys_box, "Super + 1 to 9 opens the app in that place of the taskbar.");
+    }
+    if (bar && !mod) continue; /* nueve renglones iguales: solo los que cambiaron */
+    key_row(n->name, NULL, base_current(b), G_CALLBACK(base_edit), mod ? G_CALLBACK(base_reset) : NULL, "↺", "Back to the original", b);
+  }
+  if (changed) {
+    ui_section(keys_box, "Reset");
+    GtkWidget *all = ui_small_button("Restore the original shortcuts", "Yours stay, unless they use the same keys", G_CALLBACK(base_reset_all), NULL);
+    gtk_widget_set_halign(all, GTK_ALIGN_START);
+    gtk_box_pack_start(GTK_BOX(keys_box), all, FALSE, FALSE, 2);
   }
   gtk_widget_show_all(keys_box);
 }

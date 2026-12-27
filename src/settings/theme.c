@@ -17,7 +17,7 @@ static const char *CSS = /* Configuracion de Windows 10 en modo oscuro: plano, s
     "scale trough{min-height:2px;background:#8a8a8a;border:none;border-radius:0}scale highlight{background:@accent;border:none;border-radius:0}"
     "scale slider{min-width:8px;min-height:22px;margin:-10px 0;background:@accent;border:none;border-radius:4px;box-shadow:none}"
     "scale slider:hover{background:#fff}"
-    "button.suggested-action{background:@accent;color:#fff}"
+    "button.suggested-action{background:@accent;color:#fff}button:disabled{background:#2b2b2b;color:#8a8a8a}"
     "check,radio{border-radius:0;border:2px solid #fff;background:transparent}radio{border-radius:10px}"
     "check:checked,radio:checked{background:@accent;border-color:@accent;color:#fff}"
     "progressbar progress,levelbar block.filled{background:@accent;border-radius:0}"
@@ -27,6 +27,7 @@ static const char *CSS = /* Configuracion de Windows 10 en modo oscuro: plano, s
     ".nav{background:#171717}.nav row{padding:10px 18px;color:#fff;border-radius:0;background:transparent}.nav row:hover{background:#2b2b2b}"
     ".nav row:selected{background:transparent;color:#fff;box-shadow:inset 4px 0 0 @accent}.nav row:selected:hover{background:#2b2b2b}"
     ".nav image{color:#fff}.nav list{background:transparent}.navhead{font-size:12px;font-weight:600;color:#a6a6a6;padding:14px 0 4px 0}"
+    ".keys{font-size:22px;padding:14px 0 6px 0}"
     ".onoff{color:#fff;margin-right:4px}";
 
 /* colores de acento tambien para las ventanas de GTK (selector de archivos, colores, lista de compartir pantalla) */

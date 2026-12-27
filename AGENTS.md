@@ -74,7 +74,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 ## Trampas ya conocidas
 
 - El teclado se pide solo cuando algo lo usa (`kb_acquire`/`kb_release`). `key_dispatch` (`core/keyboard.c`) decide a quien va cada tecla.
-- labwc no deja quitar el foco, maximizar, poner "siempre encima" ni cerrar la que tiene el foco desde fuera: `labwc_do` manda teclas XF86Launch6 a 9 atadas en `rc.xml`.
+- labwc no deja quitar el foco, maximizar, poner "siempre encima" ni cerrar la que tiene el foco desde fuera: `labwc_do` manda teclas XF86Launch5 a 9 atadas en `rc.xml`.
 - Los protocolos estandar salen del paquete `wayland-protocols`; en `src/protocol/` solo van los de wlroots. PNG con libpng y JPEG con libjpeg: no copiar librerias al repo. Excepcion: `src/vendor/`
   (nanosvg). El de Arch y Debian estable (dic 2026) no entiende `<style>` y deja negros iconos de apps como Cachy-Update; `wlr-protocols` no existe en Debian.
 - Un `surf_popup` retiene raton y teclado de todo el escritorio (ni rueda ni foco en las demas ventanas): solo para menus. Lo que se queda
@@ -227,7 +227,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `save.c`: leer y guardar settings.ini (cfg_*); corre "apply" si hace falta
 - `search.c`: buscador de Settings
 - `share_dialog.c`: ventana "que compartir" (OBS, videollamadas)
-- `shortcut_capture.c`: capturar una combinacion de teclas
+- `shortcut_capture.c`: nombres de los atajos, y las ventanas para elegir teclas y app
 - `shortcuts.c`: pagina de atajos: propios y de fabrica, escritos en rc.xml
 - `start_button.c`: texto e icono del boton de Inicio
 - `theme.c`: estilo (CSS) y color de acento de Settings

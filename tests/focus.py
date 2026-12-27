@@ -270,6 +270,14 @@ esac
                      for name, x, y in (('busy', 960, 530), ('shadow', 580, 300), ('behind', 60, 900))}
             assert sizes == {'busy': [(602, 432)]*4, 'shadow': [(800, 500)]*4, 'behind': [(1920, 1040)]*4}, sizes
             stop(busy)
+            # a dialog: labwc does not let it be captured apart from its window
+            settings = start(cfg/'bin/labwc-settings', 'Shortcuts')
+            time.sleep(1.5)
+            mouse(937, 503, 'click') # Add shortcut
+            time.sleep(.8)
+            size = [snip((937, 20, 'click'), (1040, y, 'move'), (1040, y, 'click')) for y in (640, 330)]
+            assert size[0][0] == 422 and 200 < size[0][1] < 400 and size[1] == (902, 652), size
+            stop(settings)
             mouse(530, 1060, 'move') # its button in the bar: the thumbnail, with its colors in the right order
             def thumbnail():
                 px = screen('430,890 200x140')[-200*140*3:]

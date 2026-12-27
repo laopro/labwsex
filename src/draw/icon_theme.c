@@ -235,8 +235,7 @@ static char *path_cached(const char *key) {
     if ((size_t)(e - p) > kl && p[kl] == '\t' && !strncmp(p, key, kl)) {
       char *f = strndup(p + kl + 1, e - p - kl - 1);
       if (!strcmp(f, "-") || !access(f, R_OK)) return f; /* "-": no existe en ningun tema */
-      free(f);
-      return NULL; /* el archivo ya no esta: buscar de nuevo */
+      free(f); /* ese archivo ya no esta: mas abajo puede estar donde quedo despues */
     }
     p = *e ? e + 1 : e;
   }
@@ -253,6 +252,13 @@ void icons_reset(void) { /* otro tema de iconos: olvidar lo cargado */
     if (c->img) pixman_image_unref(c->img);
     free(c->key);
     free(c);
+  }
+  while (nthemes) { /* cada tema son cientos de carpetas; casi siempre basta con la lista de rutas */
+    Theme *t = themes[--nthemes];
+    for (int i = 0; i < t->nbases; i++) free(t->bases[i]);
+    for (int i = 0; i < t->ndirs; i++) free(t->dirs[i].path);
+    for (int i = 0; i < t->ninherits; i++) free(t->inherits[i]);
+    free(t->bases); free(t->dirs); free(t->inherits); free(t->name); free(t);
   }
   free(user_theme_name);
   user_theme_name = NULL;

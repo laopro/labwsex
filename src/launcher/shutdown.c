@@ -72,7 +72,10 @@ static void choose(void) {
   launcher_close();
   power_do(POWER[id].act);
 }
-static void move(int d) { D.sel = CLAMP(D.sel + d, 0, D.n - 1); surf_dirty(&L.surf); }
+static void move(int d) {
+  int to = CLAMP(D.sel + d, 0, D.n - 1);
+  if (to != D.sel) { D.sel = to; surf_dirty(&L.surf); }
+}
 static void motion(Surf *f, int x, int y) {
   int h = hit(x, y);
   if (h != D.hover) { D.hover = h; surf_dirty(f); }

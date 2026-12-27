@@ -252,7 +252,7 @@ static void vol_sent(int st, void *u) {
   int id = (int)(intptr_t)u;
   vol_busy[id] = false;
   if (vol_want[id] >= 0) vol_send(id);
-  else bar_refresh_volume();
+  else if (id != 2) bar_refresh_volume(); /* 2: el microfono no sale en la barra */
 }
 static void vol_send(int id) {
   char pct[16];

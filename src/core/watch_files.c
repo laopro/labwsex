@@ -21,10 +21,10 @@ static const char *mime_get(const char *txt, const char *key, size_t kl, size_t 
   return NULL;
 }
 void mime_sync(const char *dir) {
-  char *a = path_join(dir, "mimeapps.list"), *b = path_join(dir, "labwc-mimeapps.list"), *t = path_join(dir, ".labwc-mimeapps.tmp");
+  char *a = path_join(dir, "mimeapps.list"), *b = path_join(dir, "labwc-mimeapps.list");
   char *now = read_file(a, NULL), *mine = mime_prev ? read_file(b, NULL) : NULL;
   if (now && mine) {
-    FILE *f = fopen(t, "we");
+    FILE *f = save_begin(b);
     bool changed = false, in = false;
     for (const char *p = mine; f && *p;) {
       size_t n = strcspn(p, "\n"), kl = strcspn(p, "=\n"), l1 = 0, l0 = 0;
@@ -35,12 +35,11 @@ void mime_sync(const char *dir) {
       else fprintf(f, "%.*s\n", (int)n, p);
       p += n + (p[n] == '\n');
     }
-    if (f) fclose(f);
-    if (changed) rename(t, b); else unlink(t);
+    save_end(f, b, changed); /* sin cambios se queda el que estaba */
   }
   free(mime_prev);
   mime_prev = now;
-  free(mine); free(a); free(b); free(t);
+  free(mine); free(a); free(b);
 }
 int on_dotconfig(sd_event_source *s, const struct inotify_event *e, void *u) {
   if (e->len && !strcmp(e->name, "mimeapps.list")) mime_sync(u);

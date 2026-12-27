@@ -88,7 +88,7 @@ static pixman_image_t *item_img(Item *it, int px) {
   if (!img && it->pix) {
     if (!it->img || it->img_px != px) {
       if (it->img) pixman_image_unref(it->img);
-      it->img = icon_from_argb(it->pw, it->ph, it->pix, true, px);
+      it->img = icon_from_argb(it->pw, it->ph, it->pix, px);
       it->img_px = px;
     }
     img = it->img;
@@ -247,7 +247,7 @@ static int name_changed(sd_bus_message *m, void *u, sd_bus_error *e) {
 
 /* ---------- clics y menus ---------- */
 typedef struct { char *bus, *menu; } MenuRef;
-static struct { Surf *bar; int x; sd_bus_slot *call; } pend;
+static struct { Surf *bar; int x; sd_bus_slot *call; MenuRef *ref; } pend; /* ref: de quien es el menu pedido */
 static void ref_free(void *p) {
   MenuRef *r = p;
   free(r->bus); free(r->menu); free(r);
@@ -299,7 +299,7 @@ static void parse_node(sd_bus_message *m, int depth, Vec *v) {
 static int got_layout(sd_bus_message *m, void *u, sd_bus_error *e) {
   MenuRef *r = u;
   pend.call = sd_bus_slot_unref(pend.call);
-  if (sd_bus_message_is_method_error(m, NULL) || !pend.bar) { ref_free(r); return 0; }
+  if (sd_bus_message_is_method_error(m, NULL) || !surf_alive(pend.bar)) { ref_free(r); return 0; } /* quitaron esa pantalla mientras contestaba */
   uint32_t rev;
   Vec v = {0};
   sd_bus_message_read(m, "u", &rev);
@@ -322,7 +322,8 @@ static void open_menu(Item *it) {
   MenuRef *r = calloc(1, sizeof *r);
   r->bus = strdup(it->bus); r->menu = strdup(it->menu);
   sd_bus_call_method_async(G.user, NULL, it->bus, it->menu, "com.canonical.dbusmenu", "AboutToShow", NULL, NULL, "i", 0);
-  pend.call = sd_bus_slot_unref(pend.call);
+  if (pend.call) { pend.call = sd_bus_slot_unref(pend.call); ref_free(pend.ref); }
+  pend.ref = r;
   sd_bus_message *call = NULL;
   if (sd_bus_message_new_method_call(G.user, &call, it->bus, it->menu, "com.canonical.dbusmenu", "GetLayout") >= 0) {
     sd_bus_message_append(call, "ii", 0, -1);

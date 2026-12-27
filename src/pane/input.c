@@ -108,7 +108,6 @@ void pane_release(Surf *f, int x, int y, uint32_t button) {
   Row *r = &P.r[P.drag];
   P.drag = -1;
   if (r->k == R_STEPS) { pane_act(r, 0); return; } /* el modo se cambia al soltar: un solo aviso a D-Bus */
-  if (P.kind == PANE_VOL) bar_refresh_volume();
   surf_dirty(f);
 }
 void pane_motion(Surf *f, int x, int y) {

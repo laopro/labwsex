@@ -34,9 +34,9 @@ pixman_image_t *note_icon(Note *n, int px) {
         for (int x = 0; x < n->rw; x++) {
           const uint8_t *s = n->raw + (size_t)y * n->rstride + (size_t)x * n->rch;
           uint8_t *d = rgba + ((size_t)y * n->rw + x) * 4;
-          d[0] = s[2]; d[1] = s[1]; d[2] = s[0]; d[3] = n->ralpha ? s[3] : 255;
+          d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = n->ralpha ? s[3] : 255;
         }
-      n->img = icon_from_argb(n->rw, n->rh, rgba, false, px);
+      n->img = icon_from_rgba(rgba, n->rw, n->rh, px);
       free(rgba);
       n->img_px = px;
     }
@@ -249,6 +249,10 @@ uint32_t popup_show(Note *n, uint32_t replaces, int timeout) {
   notes = n;
   if (timeout < 0) timeout = n->osd ? 1500 : S.notif_timeout * 1000;
   if (timeout > 0) n->timer = timer_after(timeout, note_expired, n);
+  int k = 0;
+  Note *last = NULL;
+  for (Note *o = notes; o; o = o->next) if (!o->osd) { k++; last = o; }
+  if (k > MAX_KEPT) note_close(last, 4); /* los que no caducan se quedaban para siempre, con su imagen */
   popups_relayout();
   return n->id;
 }

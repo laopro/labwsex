@@ -22,7 +22,7 @@ static int meter_read(int i, char *buf, size_t cap) {
   return 1;
 }
 /* temperatura del procesador: el sensor del paquete (coretemp, k10temp...); si no hay, el de ACPI */
-static int temp_fd = -1;
+static int temp_fd = -1; /* -2: no hay sensor, no volver a buscarlo */
 static void temp_open(void) {
   static const char *const want[] = {"coretemp", "k10temp", "zenpower", "cpu_thermal", "soc_thermal", "acpitz"};
   int best = 6;
@@ -59,7 +59,7 @@ static void freq_open(void) {
   free(max);
 }
 static void hw_close(void) {
-  if (!S.meter[3] && temp_fd >= 0) { close(temp_fd); temp_fd = -1; }
+  if (!S.meter[3]) { if (temp_fd >= 0) close(temp_fd); temp_fd = -1; }
   if (!S.meter[4] && freq_fd) { for (int i = 0; i < freq_n; i++) close(freq_fd[i]); free(freq_fd); freq_fd = NULL; freq_n = 0; }
 }
 static long read_long(int fd) {
@@ -86,7 +86,7 @@ static void meter_sample(void) {
   static unsigned turn;
   bool slow = turn++ % 2 == 0; /* temperatura y GHz cambian despacio: una de cada dos vueltas */
   if (S.meter[3] && (slow || !meter_val[3][0])) {
-    if (temp_fd < 0) temp_open();
+    if (temp_fd == -1) { temp_open(); if (temp_fd < 0) temp_fd = -2; }
     long mc = temp_fd >= 0 ? read_long(temp_fd) : -1;
     if (mc > 0) {
       int c = (int)((mc + 500) / 1000);
@@ -99,7 +99,7 @@ static void meter_sample(void) {
   if (S.meter[4] && (slow || !meter_val[4][0])) {
     if (!freq_fd) freq_open();
     long hi = 0;
-    for (int i = 0; i < freq_n; i++) hi = MAX(hi, read_long(freq_fd[i]));
+    for (int i = 0; i < freq_n; i++) { long f = read_long(freq_fd[i]); hi = MAX(hi, f); }
     if (hi > 0) {
       v[4] = freq_max > 0 ? CLAMP((int)(hi * 100 / freq_max), 0, 100) : 0;
       int d = (int)((hi + 50000) / 100000); /* decimas de GHz */

@@ -74,7 +74,7 @@ void item_fill(Item *t) {
   if (stat(p, &st) < 0) memset(&st, 0, sizeof st);
   size_t n = strlen(t->file);
   if (S_ISDIR(st.st_mode)) { t->dir = true; t->icon = strdup("folder"); }
-  else if (n > 8 && !strcmp(t->file + n - 8, ".desktop") && desktop_entry(t, p, &st)) {}
+  else if (S_ISREG(st.st_mode) && n > 8 && !strcmp(t->file + n - 8, ".desktop") && desktop_entry(t, p, &st)) {}
   else {
     free(t->icon); free(t->icon2); free(t->exec); free(t->url);
     t->icon = t->icon2 = t->exec = t->url = NULL;
@@ -152,7 +152,7 @@ static void item_paint(Surf *f, Ctx *c) {
 }
 void item_hide(Item *t) {
   item_thumb_clear(t);
-  if (t == rename_st.it) rename_st.it = NULL;
+  if (t == rename_st.it) rename_end(); /* lo borraron mientras se renombraba */
   if (t == D.drag) D.drag = NULL;
   if (t == D.last) D.last = NULL;
   if (t->surf.s) surf_destroy(&t->surf);

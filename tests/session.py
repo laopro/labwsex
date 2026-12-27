@@ -44,6 +44,18 @@ with tempfile.TemporaryDirectory() as tmp:
             send('pane cal')
             time.sleep(.25)
             send('close')
+        # the desktop: a pipe that looks like an app must not freeze it, nor a file deleted while its name is being written
+        desk = home/'Desktop'
+        os.mkfifo(desk/'pipe.desktop')
+        time.sleep(.4)
+        send('desk new-text')
+        wait((desk/'New Text Document.txt').exists, 'the desktop with a pipe in it')
+        time.sleep(.3)
+        (desk/'New Text Document.txt').unlink()
+        time.sleep(.5)
+        send('desk new-folder')
+        wait((desk/'New folder').exists, 'the desktop after losing the file being renamed')
+        assert child() == second
         send('lock')
         wait(lambda:(home/'labwc-locked').exists())
         send('reload-shell')

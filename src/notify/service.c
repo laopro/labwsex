@@ -7,7 +7,7 @@ static void read_hints(sd_bus_message *m, Note *n) {
                : !strcmp(k, "x-canonical-private-synchronous") ? &n->sync : NULL;
     if (s) {
       char *v = bus_str(m);
-      if (v && (*v || s != &n->icon)) { free(*s); *s = v; } else free(v);
+      if (v && strlen(v) <= 4096 && (*v || s != &n->icon)) { free(*s); *s = v; } else free(v);
     } else if (!strcmp(k, "value")) n->value = bus_int(m, "i", bus_int(m, "u", n->value));
     else if ((!strcmp(k, "image-data") || !strcmp(k, "image_data") || !strcmp(k, "icon_data")) && sd_bus_message_enter_container(m, 'v', "(iiibiiay)") > 0) {
       sd_bus_message_enter_container(m, 'r', "iiibiiay");

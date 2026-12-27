@@ -71,6 +71,29 @@ static float find_frame(const Grab *s, const Grab *win, int sc, int *bx, int *by
   return best > 0.2f ? best : 0;
 }
 
+/* las ventanas con marco completo a la vista, solo con la imagen de la pantalla. Hace falta para los cuadros de dialogo: labwc los mete en la
+ * captura de su ventana principal y la suya sale vacia. Devuelve cuantas puso en r */
+static int line_end(const Grab *s, int x, int y, int dx, int dy) { /* hasta donde sigue esa linea; el puntero congelado puede tapar un poco */
+  int last = 0;
+  for (int i = 1; i - last <= 32 && x + dx * i < s->w && y + dy * i < s->h; i++) if (edge(s, x + dx * i, y + dy * i)) last = i;
+  return last;
+}
+int snip_frames(const Grab *s, int sc, Found *r, int max) {
+  int n = 0, bar = (S.title_h + 1) * sc;
+  for (int y = 0; y < s->h && n < max; y++)
+    for (int x = 0; x < s->w && n < max; x++) {
+      if (!edge(s, x, y) || edge(s, x - 1, y) || edge(s, x, y - 1) || !edge(s, x + 1, y) || !edge(s, x, y + 1)) continue;
+      int w = line_end(s, x, y, 1, 0) + 1, h = line_end(s, x, y, 0, 1) + 1, iw = w - 2 * sc, ih = h - bar - sc;
+      if (iw < 32 || ih < 8 || abs(line_end(s, x + w - 1, y, 0, 1) + 1 - h) > 1 || abs(line_end(s, x, y + h - 1, 1, 0) + 1 - w) > 1) continue;
+      if (!has_titlebar(s, x + sc, y + bar, iw, sc)) continue;
+      Found f = {x + sc, y + bar, iw, ih, (iw + CELL - 1) / CELL, (ih + CELL - 1) / CELL, sc, bar, 1, NULL};
+      if (!(f.vis = malloc((size_t)f.vw * f.vh))) return n;
+      memset(f.vis, 1, (size_t)f.vw * f.vh);
+      r[n++] = f;
+    }
+  return n;
+}
+
 /* ---------- por su contenido: la que no tiene marco de labwc, o lo tiene casi todo tapado ----------
  * Se buscan "bordes" (pixeles distintos al de al lado: letras, iconos) que coincidan exacto; los fondos lisos no sirven para ubicarla */
 static float find_content(const Grab *s, const Grab *win, int *bx, int *by) {

@@ -22,12 +22,13 @@ void desk_command(const char *what) {
     p = path_join(D.dir, name);
     if (access(p, F_OK)) break;
   }
-  int ok = folder ? mkdir(p, 0755) : (close(open(p, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0644)), 0);
+  int fd = folder ? mkdir(p, 0755) : open(p, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0644);
+  if (fd < 0) { free(p); return; }
+  if (!folder) close(fd);
   UndoOp *u = undo_new(U_COPY);
   undo_pair(u, folder ? "/" : "", p);
   undo_done(u);
   free(p);
-  if (ok < 0) return;
   rescan();
   Item *t = item_find(name);
   if (t && t->surf.s) { select_only(t); rename_start(t); }
@@ -60,5 +61,5 @@ void desk_init(void) {
   D.db = read_in(G.cfg, "desktop-icons");
   uint32_t m = IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_CLOSE_WRITE | IN_ATTRIB;
   sd_event_add_inotify(G.ev, NULL, D.dir, m, on_dir, NULL);
-  sd_event_add_inotify(G.ev, NULL, D.trash, IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO, on_dir, NULL);
+  sd_event_add_inotify(G.ev, NULL, D.trash, IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO, on_trash, NULL);
 }

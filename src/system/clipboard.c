@@ -37,6 +37,9 @@ static int clip_restore_later(sd_event_source *s, uint64_t t, void *u) {
   if (!clip_offer) clip_restore(); /* sigue vacio: la app que copio se cerro */
   return 0;
 }
+static void restore_soon(void) { /* vacio: esperar; si una app pone algo enseguida, no se toca nada */
+  if (!clip_offer && !clip_restore_timer && *clip_last_id && !clip_own) clip_restore_timer = timer_after(1500, clip_restore_later, NULL);
+}
 /* despues de guardar: recordar que entrada es y de que tipo, desde cliphist mismo */
 static void got_head(const char *out, int st, void *u) {
   if ((uintptr_t)u != clip_store_seq) return; /* ya hubo otra copia despues */
@@ -50,8 +53,10 @@ static void got_head(const char *out, int st, void *u) {
     sscanf(bin, "[[ binary data %*s %*s %15s", fmt);
     snprintf(clip_last_type, sizeof clip_last_type, "image/%s", !strcmp(fmt, "jpg") ? "jpeg" : fmt);
   } else snprintf(clip_last_type, sizeof clip_last_type, "text");
+  restore_soon(); /* la app se pudo cerrar mientras se guardaba */
 }
 static void clip_stored(int status, void *u) {
+  if (status || (uintptr_t)u != clip_store_seq) return; /* no se guardo, o ya hubo otra copia */
   const char *v[] = {"/bin/sh", "-c", "cliphist list | head -n 1", NULL};
   capture(v, got_head, u);
 }
@@ -87,14 +92,11 @@ static void d_selection(void *d, struct ext_data_control_device_v1 *dv, struct e
   Offer *f = o ? ext_data_control_offer_v1_get_user_data(o) : NULL;
   offer_free(clip_offer);
   clip_offer = f;
-  if (!f) { /* vacio: esperar; si una app pone algo enseguida, no se toca nada */
-    if (!clip_restore_timer && *clip_last_id && !clip_own) clip_restore_timer = timer_after(1500, clip_restore_later, NULL);
-    return;
-  }
+  if (!f) { restore_soon(); return; }
   if (clip_restore_timer) { sd_event_source_disable_unref(clip_restore_timer); clip_restore_timer = NULL; }
   if (offer_has(f, MARK) || !cliphist) return; /* nuestra propia copia: ya esta en el historial */
   const char *mime = offer_pick(f);
-  if (!mime) { *clip_last_id = 0; return; } /* contrasena u otra cosa: no ofrecer nada viejo en su lugar */
+  if (!mime) { *clip_last_id = 0; clip_store_seq++; return; } /* contrasena u otra cosa: no ofrecer nada viejo en su lugar, ni lo que aun se guarda */
   int p[2];
   if (pipe2(p, O_CLOEXEC)) return;
   ext_data_control_offer_v1_receive(o, mime, p[1]);

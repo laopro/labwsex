@@ -95,8 +95,9 @@ void history_add(Note *n) {
   h->app = strdup(n->app); h->summary = strdup(n->summary); h->body = strdup(n->body);
   h->icon = strdup(n->icon); h->entry = strdup(n->entry ? n->entry : "");
   /* si reemplaza a otro con el mismo id, quitar el viejo */
-  for (Hist **p = &history; *p; p = &(*p)->next)
-    if ((*p)->id == h->id) { Hist *o = *p; *p = o->next; hist_free(o); break; }
+  int k = 0;
+  for (Hist **p = &history; *p; p = &(*p)->next, k++)
+    if ((*p)->id == h->id) { if (k < unread - 1) unread--; /* ya contaba */ Hist *o = *p; *p = o->next; hist_free(o); break; }
   h->next = history;
   history = h;
   history_trim();

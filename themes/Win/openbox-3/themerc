@@ -26,6 +26,8 @@ menu.items.active.text.color: #ffffff
 menu.separator.color: #5a5a5a
 menu.separator.padding.width: 10
 window.active.border.color: #454545
+# Settings > Shortcuts apaga los atajos en su ventana: sin raya roja
+window.active.indicator.toggled-keybind.color: #454545
 window.inactive.border.color: #333333
 window.active.title.bg: flat solid
 window.active.title.bg.color: #000000

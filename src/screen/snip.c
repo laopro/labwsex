@@ -32,7 +32,7 @@ static struct {
   Shot *at; /* donde se arrastra */
   int x0, y0, x1, y1;
   int hbtn;          /* boton de la barrita bajo el raton, -1 ninguno */
-  WRect *wr; int nwr, hwin; /* ventanas y la que esta bajo el raton */
+  WRect *wr; int nwr, hwin, miss; /* miss: las que labwc no dejo capturar; ventanas y la que esta bajo el raton */
   Toplevels all; sd_event_source *late;
 } P = {.hbtn = -1, .hwin = -1};
 
@@ -188,19 +188,37 @@ static void image_fit(Shot *s) { /* la imagen en pixeles reales -> el buffer de 
 /* ---------- ventana: cada una se captura aparte (core/capture.c) y se busca en la imagen congelada (snip_find.c) ----------
  * Todo antes de mostrar el recortador: al quitarles el teclado muchas se redibujan, y una terminal o un video cambian solos */
 static void show(void);
-static void win_listed(void) { for (int i = 0; i < P.all.n; i++) P.all.v[i]->slot = i; } /* todas */
+static void win_listed(void) { for (int i = 0; i < P.all.n; i++) P.all.v[i]->slot = i; P.miss = P.all.n; } /* todas */
+static void win_add(WRect r) {
+  P.wr = realloc(P.wr, (P.nwr + 1) * sizeof *P.wr);
+  P.wr[P.nwr++] = r;
+}
 static void win_got(int slot, const Grab *g) {
   if (!g) { show(); return; } /* ya no hay mas */
+  P.miss--;
   int w, h;
   uint32_t *px = grab_copy(g, WL_OUTPUT_TRANSFORM_NORMAL, &w, &h); /* como la imagen congelada, para comparar pixel con pixel */
   for (int i = 0; px && i < P.n; i++) {
     Shot *s = &P.s[i];
     WRect r = {.s = s};
     if (!s->px || !snip_find(&(Grab){s->px, s->w, s->h}, &(Grab){px, w, h}, MAX(1, s->o->scale), &r.f)) continue;
-    P.wr = realloc(P.wr, (P.nwr + 1) * sizeof *P.wr);
-    P.wr[P.nwr++] = r;
+    win_add(r);
   }
   free(px);
+}
+static void win_framed(void) { /* cuadros de dialogo y demas que labwc no dejo capturar */
+  for (int i = 0; P.miss > 0 && i < P.n; i++) {
+    Shot *s = &P.s[i];
+    Found f[32];
+    int n = s->px ? snip_frames(&(Grab){s->px, s->w, s->h}, MAX(1, s->o->scale), f, 32) : 0;
+    for (int k = 0; k < n; k++) {
+      bool known = false;
+      for (int j = 0; j < P.nwr; j++) known |= P.wr[j].s == s && abs(P.wr[j].f.x - f[k].x) < 3 && abs(P.wr[j].f.y - f[k].y) < 3;
+      if (known) free(f[k].vis);
+      else win_add((WRect){.s = s, .f = f[k]});
+    }
+  }
+  P.miss = 0;
 }
 static int seen_in(const Found *f, int x0, int y0, int x1, int y1, int *all) { /* celdas de f que se ven en esa zona, y cuantas hay */
   int n = 0;
@@ -283,7 +301,7 @@ static void motion(Surf *f, int x, int y) {
   if (!P.drag) {
     int b = tb_hit(f, x, y), w = mode == M_WIN && b == -1 ? win_at(f, x, y) : -1;
     if (b < 0) b = -1;
-    if (b != P.hbtn || w != P.hwin) { P.hbtn = b; P.hwin = w; dirty_all(); }
+    if (b != P.hbtn || w != P.hwin) { bool all = b != P.hbtn; P.hbtn = b; P.hwin = w; if (all) dirty_all(); else surf_dirty(f); }
     return;
   }
   if (P.at != f->data) return;
@@ -320,6 +338,7 @@ static void show(void) {
   int ok = 0;
   for (int i = 0; i < P.n; i++) ok += P.s[i].img != NULL;
   if (!ok) { snip_close(); notify_local("Screenshot", "dialog-error", "Screenshot failed", "Could not capture the screen"); return; }
+  win_framed();
   P.grabbing = false;
   P.open = true;
   for (int i = 0; i < P.n; i++) {

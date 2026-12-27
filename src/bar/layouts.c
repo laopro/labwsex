@@ -23,7 +23,7 @@ static void remember(void) {
 }
 void refresh_layout(void) {
   bool second = false;
-  for (int i = 0; i < nleds && !second; i++) {
+  for (int i = 0; nlayouts > 1 && i < nleds && !second; i++) {
     char *v = read_file(led_paths[i], NULL);
     second = v && atoi(v);
     free(v);

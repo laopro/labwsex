@@ -165,8 +165,8 @@ void clip_thumb(Clip *c, int w, int h) {
               "case $2 in foot|footclient|*onsole|*erminal*|kitty|Alacritty|*term|org.wezfurlong.wezterm) wtype -M ctrl -M shift -k v -m shift -m ctrl ;;\n" \
               "*) wtype -M ctrl -k v -m ctrl ;; esac"
 void clip_use(Clip *c) {
-  const char *how = !c->pin ? "printf '%s' \"$1\" | cliphist decode | wl-copy\n" PASTE
-                    : c->image ? "wl-copy -t image/png < \"$1\"\n" PASTE : "wl-copy < \"$1\"\n" PASTE;
+  const char *how = !c->pin ? "printf '%s' \"$1\" | cliphist decode | wl-copy || exit 1\n" PASTE
+                    : c->image ? "wl-copy -t image/png < \"$1\" || exit 1\n" PASTE : "wl-copy < \"$1\" || exit 1\n" PASTE;
   const char *v[] = {"sh", "-c", how, "sh", c->line, last_app(), S.clip_paste ? "1" : "0", NULL};
   spawn(v, -1);
 }

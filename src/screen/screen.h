@@ -9,3 +9,4 @@ typedef struct { int x, y, w, h, vw, vh, tx, ty; float q; uint8_t *vis; } Found;
 
 /* screen/snip_find.c */
 bool snip_find(const Grab *s, const Grab *win, int sc, Found *r); /* s: la pantalla, a escala sc. Los dos sin bgr y con alfa ff */
+int snip_frames(const Grab *s, int sc, Found *r, int max);

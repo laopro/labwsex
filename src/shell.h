@@ -240,7 +240,7 @@ enum { BT_PAIR = 1, BT_CONNECT, BT_DISCONNECT, BT_FORGET };
 enum { U_MOVE = 1, U_COPY, U_TRASH };
 typedef struct UndoOp UndoOp;
 #define TERM_SH "\"${XDG_CONFIG_HOME:-$HOME/.config}/labwc/terminal\" -e "
-enum { DO_UNFOCUS = 1, DO_MAXIMIZE, DO_ONTOP, DO_CLOSE }; /* XF86Launch9, 8, 7 y 6 en rc.xml; maximizar: el siguiente paso de Win+Arriba */
+enum { DO_UNFOCUS = 1, DO_MAXIMIZE, DO_ONTOP, DO_CLOSE, DO_KEYS }; /* XF86Launch9 a 5 en rc.xml; maximizar: el siguiente paso de Win+Arriba */
 
 /* ---------- funciones publicas, por archivo ---------- */
 
@@ -369,6 +369,7 @@ void surf_subpopup(Surf *f, Surf *parent, int ax, int ay, int aw, int ah, int w,
 void surf_resize(Surf *f, int w, int h);
 void surf_input(Surf *f, bool on); /* false: los clics la atraviesan. Vale desde el siguiente commit */
 void surf_destroy(Surf *f);
+bool surf_alive(const Surf *f); /* sigue abierta: para lo que contesta mas tarde */
 void surf_dirty(Surf *f);
 void surf_dirty_rect(Surf *f, int x, int y, int w, int h); /* solo ese pedazo cambio: se redibuja y se manda solo eso */
 void bar_dirty_all(void);
@@ -453,7 +454,8 @@ void icons_reset(void);
 pixman_image_t *icon_get(const char *name, int px, const char *theme_path);
 
 /* draw/images.c */
-pixman_image_t *icon_from_argb(int w, int h, const uint8_t *data, bool big_endian_argb, int px);
+pixman_image_t *icon_from_rgba(uint8_t *rgba, int w, int h, int px);
+pixman_image_t *icon_from_argb(int w, int h, const uint8_t *data, int px); /* bytes A R G B, como los da la bandeja */
 pixman_image_t *icon_load_file(const char *path, int px);
 pixman_image_t *logo_get(const char *name, int px, int maxw);
 bool image_cover(const char *path, pixman_image_t *dst);

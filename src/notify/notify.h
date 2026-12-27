@@ -12,6 +12,7 @@
 #define X_W 40    /* boton x */
 #define ACT_X -2  /* hover_act: sobre la x */
 #define MAX_SHOWN 5
+#define MAX_KEPT 40 /* los que esperan turno para verse */
 typedef struct Note {
   struct Note *next;
   uint32_t id;

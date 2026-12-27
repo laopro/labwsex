@@ -42,7 +42,17 @@ void taskbar_pin(const char *id, bool on) {
   pins_save();
   bar_dirty_all();
 }
-int task_slots(Slot *out, int max) {
+/* agrupar: queda el primer boton de cada app */
+static int group_slots(Slot *sl, int n) {
+  int m = 0;
+  for (int k = 0; k < n; k++) {
+    bool dup = false;
+    for (int j = 0; j < m && sl[k].w; j++) dup |= sl[j].w && win_same_app(sl[j].w, sl[k].w);
+    if (!dup) sl[m++] = sl[k];
+  }
+  return m;
+}
+int task_slots(Slot *out, int max) { /* los botones de la barra en su orden: lo mismo que se dibuja y que cuentan Win+1..9 */
   int n = 0, i;
   Win *w;
   for (int p = 0; p < npins && n < max; p++) {
@@ -56,7 +66,7 @@ int task_slots(Slot *out, int max) {
   }
   i = 0;
   wl_list_for_each(w, &wins, link) { if (n < max && (!npins || pin_of(w->desk) < 0)) out[n++] = (Slot){w, -1, i}; i++; }
-  return n;
+  return S.task_group ? group_slots(out, n) : n;
 }
 /* el anclado p pasa al lugar del anclado que esta bajo el raton; devuelve su nuevo numero */
 int pin_move(int p, int to) {
