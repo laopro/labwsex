@@ -262,8 +262,9 @@ bool bar_win_active(void) {
 }
 
 /* ---------- atajos ---------- */
-void win_up_key(void) { /* Win+Arriba: maximiza o acomoda la activa; si ya no queda ninguna, trae la recien minimizada */
-  Win *m = bar_win_active() ? NULL : last_min;
+void win_up_key(void) { /* Win+Arriba: trae la recien minimizada, aunque el foco haya pasado a otra; si no hay, maximiza o acomoda la activa.
+  * Windows 10 solo la trae si no se solto la tecla Win; aqui tambien soltandola */
+  Win *m = last_min;
   last_min = NULL;
   if (m && m->min) win_activate(m); else labwc_do(DO_MAXIMIZE);
 }

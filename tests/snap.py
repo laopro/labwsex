@@ -113,6 +113,21 @@ with tempfile.TemporaryDirectory() as tmp:
             time.sleep(.2)
             if sum(both()) != want:
                 problems.append(f'Win+{k}: {both()} to be seen, not {want}')
+        if not part:
+            # minimized with another window open: Win+Up brings that one back, with Win released in between or held
+            def held(*keys):
+                subprocess.run(['wtype', '-M', 'logo', *[a for k in keys for a in ('-k', k, '-s', '300')], '-m', 'logo'], env=env, check=True)
+                time.sleep(.3)
+            key('Down')   # the blue one: from the half to the quarter
+            for how, up in (('released', lambda: (key('Down'), time.sleep(.7), key('Up'))), ('held', lambda: held('Down', 'Up'))):
+                before = rect(BLUE)
+                up()
+                time.sleep(.2)
+                if rect(BLUE) != before or not rect(RED):
+                    problems.append(f'Win+Down, Win+Up ({how}): {before} came back as {rect(BLUE)}')
+            key('Down')
+            if rect(BLUE):
+                problems.append('Win+Down did not minimize the quarter')
         assert not problems, '\n'.join(problems)
         assert shell.poll() is None
         print('Win+arrows passed')
