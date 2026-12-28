@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     root.mkdir(parents=True)
     custom = root/"settings.ini"
     custom.write_text("[bar]\nwindow_thumbnails=false\nheight=29\ncompact=true\n[touchpad]\nmac_clicks=true\n[mouse]\nspeed=0.3\nnatural_scroll=true\n"
-        "[mouse:Remote & Mouse (Absolute)]\nown=true\nleft_handed=true\nscroll=1.5\n[mouse:Unused]\nown=false\nspeed=1\n")
+        "[mouse:Remote & Mouse (Absolute)]\nleft_handed=true\nscroll=1.5\n[mouse:Unused]\nspeed=\nscroll=\n")
     mime = root.parent/"labwc-mimeapps.list"
     mime.write_text("[Default Applications]\ninode/directory=custom.desktop;\n")
     original = root/"files"

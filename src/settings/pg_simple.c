@@ -8,15 +8,6 @@ void pg_keyboard_mouse(GtkWidget *b) {
   ui_combo(b, "Switch language with", NULL, "keyboard", "switch", "grp:win_space_toggle", TRUE, "grp:win_space_toggle", "Win + Space", "grp:alt_shift_toggle",
         "Alt + Shift", "grp:ctrl_shift_toggle", "Ctrl + Shift", "grp:caps_toggle", "Caps Lock", NULL);
   mouse_section(b);
-  ui_section(b, "Touchpad");
-  GtkWidget *mac = ui_switch(b, "Mac-style clicks", "Press to click, press with two fingers to right click. Taps and the right corner are off",
-                             "touchpad", "mac_clicks", FALSE, TRUE);
-  GtkWidget *tap = ui_switch(b, "Tap to click", NULL, "touchpad", "tap", TRUE, TRUE);
-  g_object_bind_property(mac, "active", tap, "sensitive", G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
-  ui_switch(b, "Natural scrolling", "Content moves with your fingers", "touchpad", "natural_scroll", TRUE, TRUE);
-  ui_switch(b, "Turn off touchpad while typing", "Leave off to move and type at the same time (games)", "touchpad", "disable_while_typing", FALSE, TRUE);
-  ui_slider(b, "Pointer speed", NULL, "touchpad", "speed", g_strdup("0"), -1, 1, 0.1);
-  ui_slider(b, "Scrolling speed", "How far two fingers move the page", "touchpad", "scroll", g_strdup("1.0"), 0.2, 2, 0.1);
 }
 
 void pg_start_menu(GtkWidget *b) {

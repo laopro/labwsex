@@ -9,7 +9,7 @@ This is the first numbered development build. Existing installations may show a 
 - A new look, with the sizes of Windows 10 at 100% scale: 40-pixel taskbar, 30-pixel title bars, 12-pixel text, compact icons next to the clock and tighter menus.
 - Colors, sizes and spacing of the taskbar, Start, search, right-click menus, calendar, clipboard history, Alt+Tab, tooltips, window previews, desktop icons, lock screen, shut down box, volume panel and indicator, screenshot bar and Settings now match a real Windows 10 (21H2, dark, without transparency), compared side by side.
 - Settings opens on a home page with one tile per category, and the side list shows only the pages of the open category, like Windows 10. Typing searches all of them.
-- Keyboard & mouse: choose a mouse from the list to give it its own speed, acceleration, scrolling and buttons, for example the one of a remote session (Moonlight, Sunshine). All mice also get scrolling speed, reverse scrolling and left-handed buttons.
+- Keyboard & mouse: choose the touchpad or a mouse from the list and only its settings show. Each mouse can have its own speed, acceleration, scrolling and buttons, for example the one of a remote session (Moonlight, Sunshine). All mice also get scrolling speed, reverse scrolling and left-handed buttons.
 - Less work while moving the pointer: sliders, the hidden icons box and the screenshot bar only redraw the part that changes.
 - Fixed: the arrow keys on a volume or brightness slider could move it 6% instead of 5%, tray icon click areas drifted into the next item, and two notifications could end up with the same number.
 - Win+V: choosing a picture while in a terminal now pastes it (Ctrl+V) instead of doing nothing.
