@@ -46,7 +46,7 @@
 #define BAR_H (S.bar_small ? 30 : 40)
 #define WIN_TITLE 30 /* barra de titulo de las ventanas (apply.d/windows.sh) */
 #define TEXT_PX 12
-#define MENU_W 314 /* Inicio: riel y lista de apps */
+#define MENU_W 320 /* Inicio: riel y lista de apps */
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define CLAMP(v, a, b) MIN(MAX(v, a), b)
@@ -60,6 +60,7 @@
 #define C_HOVER 0xff353535   /* renglon con el raton encima */
 #define C_BTN 0xff333333     /* botones, tarjetas, mosaicos y lo que esta activo o elegido */
 #define C_BTN_HOT 0xff474747 /* lo mismo con el raton encima */
+#define C_BAR_OPEN 0xff1c1c1c /* boton de la barra con su panel abierto */
 #define C_BORDER 0xff4c4c4c  /* marcos y separadores */
 #define C_LINE 0xff9a9a9a    /* contorno de controles, pistas de deslizadores, barra de desplazamiento */
 #define C_MENU 0xff2b2b2b    /* menus de clic derecho y miniaturas */
@@ -227,7 +228,7 @@ typedef struct { /* list: NULL si no hay nada en marcha */
 } Toplevels;
 typedef void (*CaptureFn)(const char *out, int status, void *data);
 typedef void (*BinaryFn)(const void *buf, size_t size, void *data);
-typedef enum { F_NORMAL, F_BOLD } FontKind; /* F_BOLD: seminegrita, como los titulos de Windows; se carga al usarla */
+typedef enum { F_NORMAL, F_BOLD, F_MID, F_MID_BOLD, F_BIG, F_BIG_BOLD, F_NKIND } FontKind; /* BOLD: seminegrita. MID (busqueda) y BIG (avisos): uno y dos puntos mas. Se cargan al usarlas */
 typedef struct { char *name, *generic, *exec, *icon, *keywords, *only, *not, *url; bool app, link, nodisplay, hidden, term; } DEntry;
 typedef struct MItem {
   char *label;
@@ -243,7 +244,7 @@ enum { PANE_BAT = 1, PANE_NET, PANE_BT, PANE_VOL, PANE_NOTIF, PANE_CAL, PANE_PRO
 enum { L_APPS = 1, L_SHUTDOWN, L_CLIP }; /* que muestra el lanzador */
 typedef struct { const char *label, *icon, *act; } PowerItem;
 enum { P_LOCK, P_SLEEP, P_HIBERNATE, P_SIGN_OUT, P_RESTART, P_SHUT_DOWN, P_N }; /* indices de POWER */
-typedef struct { uint32_t id; const char *app, *summary, *body, *icon, *entry; } NoteView;
+typedef struct { uint32_t id; const char *app, *summary, *body, *icon, *entry; time_t when; } NoteView;
 /* sink: recibe audio; audio: ya lo tiene conectado; headset: auricular o manos libres */
 typedef struct { char path[128], name[96], icon[48]; bool paired, connected, sink, headset, audio; int battery; } BtDev;
 struct Bt { int on, n; char adapter[128]; BtDev *dev; }; /* on -1: sin adaptador o sin BlueZ */
@@ -476,6 +477,7 @@ pixman_image_t *image_shrink(pixman_image_t *im, int w, int h); /* reducida a w 
 /* draw/rects.c */
 void fill(Ctx *c, int x, int y, int w, int h, uint32_t argb);
 void frame(Ctx *c, int x, int y, int w, int h, uint32_t argb);
+void cross(Ctx *c, int x, int y, int n, int w, uint32_t argb); /* una X de n renglones */
 void clip_set(Ctx *c, pixman_box32_t b);
 bool row_seen(Ctx *c, int y, int h); /* ¿toca lo que se esta redibujando? un renglon que no, ni se mide */
 pixman_box32_t clip_to(Ctx *c, int x, int y, int w, int h); /* dibujar solo ahi dentro; devuelve lo que habia, para clip_set */
@@ -511,6 +513,8 @@ int notify_unread(void);
 bool notify_has_history(void);
 void notify_seen(void);
 void notify_clear(void);
+void notify_remove(const uint32_t *ids, int n); /* solo esos del historial */
+bool notify_find(uint32_t id, NoteView *out);
 
 /* notify/local.c */
 void notify_local(const char *app, const char *icon, const char *summary, const char *body);
@@ -538,6 +542,7 @@ void layout_info(int i, const char **abbr, const char **name, const char **keybo
 
 /* pane/notifications.c */
 bool notif_dnd(void);
+void pane_notes_changed(void); /* llego un aviso: si el panel esta abierto, que salga */
 void notif_dnd_toggle(void);
 
 /* pane/pane.c */

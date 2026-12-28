@@ -49,7 +49,7 @@ static void shorts_load(const char *dir) {
     char **l = g_strsplit(t, "\n", -1);
     for (int i = 0; l[i]; i++) {
       char **f = g_strsplit(l[i], "\t", 3);
-      if (g_strv_length(f) == 3 && (f[0][0] == 'c' || (f[0][0] == 'd' && kb_valid(f[2]))) && kb_valid(f[1]))
+      if (g_strv_length(f) == 3 && (f[0][0] == 'c' || (f[0][0] == 'd' && (!*f[2] || kb_valid(f[2])))) && kb_valid(f[1]))
         short_add(f[0][0], f[1], f[2]);
       g_strfreev(f);
     }
@@ -135,6 +135,7 @@ static void keys_save(void) {
   g_file_set_contents(p, t->str, -1, NULL);
   g_free(p);
   g_string_free(t, TRUE);
+  cfg_reload(); /* cfg_changed escribe settings.ini: que no regrese a lo de antes lo que haya cambiado la barra */
   cfg_changed(TRUE);
   g_idle_add(keys_fill, NULL); /* la lista se rehace fuera de la senal del boton pulsado */
 }

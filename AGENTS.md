@@ -160,7 +160,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `undo.c`: deshacer y rehacer archivos: un solo historial para el Escritorio y Thunar
 
 **src/draw/**
-- `big_text.c`: letra de cualquier tamano (reloj de la pantalla de bloqueo)
+- `big_text.c`: letra de cualquier tamano (bloqueo, paneles, busqueda)
 - `desktop_entry.c`: leer archivos .desktop y buscar el de una app
 - `fonts.c`: elegir y cachear fuentes sin mantener fontconfig en memoria
 - `icon_theme.c`: buscar iconos en el tema (icon_get) y su cache
@@ -196,7 +196,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `calendar.c`: panel del reloj: hora, mes y dias
 - `input.c`: raton y teclado de todos los paneles
 - `language.c`: panel de idioma del teclado
-- `notifications.c`: panel de avisos y No molestar
+- `notifications.c`: Centro de actividades (avisos por app y cuadros de abajo) y No molestar
 - `paint.c`: dibujo de todos los paneles (cada tipo de fila R_*)
 - `pane.c`: base de los paneles: abrir, cerrar, filas (row_add) y tamano
 - `project.c`: panel Proyectar (Win+P)
@@ -229,7 +229,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `pg_personalization.c`: pagina Personalization
 - `pg_power.c`: pagina Power: pantalla, suspender, tapa, modo de energia y bateria
 - `pg_printers.c`: pagina Printers
-- `pg_simple.c`: paginas Keyboard & mouse, Shortcuts y Start menu
+- `pg_simple.c`: paginas Keyboard & mouse y Start menu
 - `pg_sound.c`: pagina Sound
 - `pg_startup.c`: pagina Startup apps y abrirlas al iniciar sesion
 - `pg_system.c`: pagina About: memoria, version, actualizar y restaurar

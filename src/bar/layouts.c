@@ -96,6 +96,7 @@ static void swap_field(char *list, int i, char *out, size_t n) { /* "a,b,c": el 
   char *f[4] = {0}, *t;
   int k = 0;
   while (k < 4 && (t = strsep(&list, ","))) f[k++] = t;
+  while (k <= i && k < 4) f[k++] = ""; /* variantes que no se escribieron: vacias */
   if (i < k) { char *t = f[0]; f[0] = f[i]; f[i] = t; }
   out[0] = 0;
   for (int j = 0; j < k; j++) { if (j) strncat(out, ",", n - strlen(out) - 1); strncat(out, f[j], n - strlen(out) - 1); }
@@ -126,7 +127,7 @@ void layout_pick(int i) {
       swap_field(eq + 1, i, v, sizeof v);
       setenv(line, v, 1);
       d += snprintf(d, n - (d - o), "%s=%s\n", line, v);
-    } else d += snprintf(d, n - (d - o), "%s\n", line);
+    } else { memcpy(d, l, e - l); d += e - l; if (d[-1] != '\n') *d++ = '\n'; *d = 0; }
   }
   save_cfg("environment", o);
   free(src); free(o);

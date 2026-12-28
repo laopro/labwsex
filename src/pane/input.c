@@ -4,7 +4,7 @@
 static void slider_set(int i, int v);
 
 static bool can_focus(Row *r) {
-  return !(r->k == R_TEXT || r->k == R_SEP || r->k == R_ENTRY || (r->k == R_TITLE && !r->sub[0]));
+  return !(r->k == R_TEXT || r->k == R_SEP || r->k == R_GROUP || r->k == R_ENTRY || (r->k == R_TITLE && !r->sub[0]));
 }
 /* teclado como Windows: flechas/Tab recorren, Enter o espacio activan, izquierda/derecha mueven deslizadores */
 static void pane_nav(uint32_t sym) {
@@ -18,7 +18,7 @@ static void pane_nav(uint32_t sym) {
     }
     P.hover = i;
     Row *r = &P.r[i];
-    P.hpart = r->k == R_BTNS || r->k == R_TITLE ? 1 : 0;
+    P.hpart = r->k == R_BTNS || r->k == R_TITLE || r->k == R_TILES ? 1 : 0;
     if (i < P.foot) { /* que se vea */
       int y = r->y - P.scroll;
       if (y < 0) P.scroll = r->y;
@@ -29,17 +29,20 @@ static void pane_nav(uint32_t sym) {
   }
   if (i < 0 || i >= n) return;
   Row *r = &P.r[i];
+  if (sym == XKB_KEY_Delete && r->k == R_CARD) { pane_act(r, 2); return; }
   if (sym == XKB_KEY_Left || sym == XKB_KEY_Right) {
     int d = sym == XKB_KEY_Right ? 1 : -1;
     if (r->k == R_CAL) cal_act(r, d < 0 ? 1 : 2);
     else if (r->k == R_STEPS) { int v = CLAMP(r->val + d, 0, 2); if (v != r->val) { r->val = v; pane_act(r, 0); } }
     else if (r->k == R_SLIDER) slider_set(i, r->val + d * 5);
     else if (r->k == R_BTNS && r->sub[0]) { P.hpart = d < 0 ? 2 : 1; surf_dirty(&P.surf); }
+    else if (r->k == R_TILES) { P.hpart = CLAMP(P.hpart + d, 1, 4); pane_row_dirty(i); }
+    else if (r->k == R_CARD) pane_act(r, 1); /* desplegar o plegar */
     return;
   }
   if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter || sym == XKB_KEY_space) {
     if (r->k == R_SLIDER) pane_act(r, 1); /* Enter en el volumen: silenciar */
-    else if (r->k != R_STEPS) pane_act(r, r->k == R_BTNS || r->k == R_TITLE ? MAX(P.hpart, 1) : 0);
+    else if (r->k != R_STEPS) pane_act(r, r->k == R_BTNS || r->k == R_TITLE || r->k == R_TILES ? MAX(P.hpart, 1) : 0);
   }
 }
 void pane_key(uint32_t sym, const char *utf8) {
@@ -52,13 +55,14 @@ void pane_key(uint32_t sym, const char *utf8) {
 
 /* ================= entrada ================= */
 /* que parte de la fila: 1 = boton principal / enlace / icono, 2 = boton secundario */
-static int part_at(Row *r, int x) {
+static int part_at(Row *r, int x, int y) { /* y: desde el principio de la fila */
   if (r->k == R_BTNS) {
     int bx = PW - PAD - btn_w(r->text);
     if (x >= bx) return x < PW - PAD;
     if (r->sub[0] && x < bx - 8 && x >= bx - 8 - btn_w(r->sub)) return 2;
     return 0;
   }
+  if (r->k == R_GROUP || r->k == R_CARD || r->k == R_TILES) return notif_part(r, x, y);
   if (r->k == R_TITLE) return r->sub[0] && x > PW - PAD - 90 ? 1 : 0;
   if (r->k == R_SLIDER) return r->icon[0] && x < slider_x0(r) - 8 ? 1 : 0;
   return 0;
@@ -88,7 +92,7 @@ void pane_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   int i = row_at(y);
   if (i < 0) return;
   Row *r = &P.r[i];
-  int part = part_at(r, x);
+  int part = part_at(r, x, y - row_y(i));
   switch (r->k) {
   case R_SLIDER:
     if (part) { pane_act(r, 1); return; } /* icono: silenciar */
@@ -103,7 +107,8 @@ void pane_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
     else if (x > PAD + ew) pane_act(r, 2);
     break;
   }
-  case R_BTNS: case R_TITLE: if (part) pane_act(r, part); break;
+  case R_CARD: pane_act(r, part); break;
+  case R_BTNS: case R_TITLE: case R_TILES: case R_GROUP: if (part) pane_act(r, part); break;
   case R_CAL: pane_act(r, cal_part(x, y - row_y(i))); break;
   case R_CHOICE: case R_TOGGLE: case R_BUTTON: case R_HEAD: case R_LINK: pane_act(r, 0); break;
   }
@@ -120,10 +125,10 @@ void pane_motion(Surf *f, int x, int y) {
   int i = row_at(y), part = 0;
   if (i >= 0) {
     Row *r = &P.r[i];
-    part = r->k == R_CAL ? cal_part(x, y - row_y(i)) : part_at(r, x);
+    part = r->k == R_CAL ? cal_part(x, y - row_y(i)) : part_at(r, x, y - row_y(i));
     int k = r->k;
     if (k == R_TEXT || k == R_SEP || k == R_ENTRY || k == R_STEPS) i = -1;
-    else if ((k == R_SLIDER || k == R_BTNS || k == R_TITLE || k == R_CAL) && !part) i = -1;
+    else if ((k == R_SLIDER || k == R_BTNS || k == R_TITLE || k == R_CAL || k == R_TILES) && !part) i = -1;
   }
   if (i != P.hover || part != P.hpart) { pane_row_dirty(P.hover); pane_row_dirty(i); P.hover = i; P.hpart = part; }
 }

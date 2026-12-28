@@ -50,11 +50,12 @@ static void spot_dirty(int z, int i) { /* solo la fila, el mosaico o el boton */
 }
 static void drag_edge(int x, int y) {
   if (L.resizing == 1) {
-    int n = CLAMP((x - MENU_W - PAD + TILE / 2) / (TILE + TGAP), 1, 8);
-    if (n == L.tcols) return;
-    tiles_columns(n);
+    int n = CLAMP((x - MENU_W - PAD + TILE / 2) / (TILE + TGAP), 0, 8);
+    if (n == (L.no_tiles ? 0 : L.tcols)) return;
+    L.no_tiles = !n; /* sin lugar para una columna: solo la lista, y los mosaicos se guardan como estaban */
+    if (n && n != L.tcols) tiles_columns(n);
   } else {
-    int n = CLAMP((L.surf.h - y - 2 * PAD + SROW / 2) / SROW, 8, 24); /* crece hacia arriba: la barra queda abajo */
+    int n = CLAMP((L.surf.h - y - START_H(0) + SROW / 2) / SROW, ROWS_MIN, ROWS_MAX); /* crece hacia arriba: la barra queda abajo */
     if (n == start_rows()) return;
     L.rows = n;
     scroll_to(L.top * SROW);
@@ -132,8 +133,9 @@ void start_scroll(Surf *f, int x, int y, int px) {
     L.acc += px;
     int d = L.acc / 60;
     L.acc -= d * 60;
+    int was = L.ttop;
     L.ttop = CLAMP(L.ttop + d, 0, MAX(0, rows - fit));
-    if (d) surf_dirty(f);
+    if (L.ttop != was) surf_dirty(f);
   } else scroll_to(L.top * SROW + L.off + px);
   start_motion(f, x, y);
 }
@@ -152,7 +154,7 @@ void start_key(uint32_t sym, const char *utf8) {
   if (pop_open()) { pop_key(sym); return; }
   switch (sym) {
   case XKB_KEY_Escape: if (L.grid) { L.grid = false; surf_dirty(&L.surf); } else launcher_close(); break;
-  case XKB_KEY_Return: case XKB_KEY_KP_Enter: if (L.sel < L.nent) launch(L.ent[L.sel].app); break;
+  case XKB_KEY_Return: case XKB_KEY_KP_Enter: if (!L.grid && L.sel < L.nent) launch(L.ent[L.sel].app); break;
   case XKB_KEY_Up: case XKB_KEY_KP_Up: case XKB_KEY_ISO_Left_Tab: move(-1); break;
   case XKB_KEY_Down: case XKB_KEY_KP_Down: case XKB_KEY_Tab: move(1); break;
   case XKB_KEY_Page_Up: for (int k = 0; k < start_rows(); k++) move(-1); break;

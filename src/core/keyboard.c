@@ -79,7 +79,7 @@ static void k_key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, u
 static void k_mods(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t dep, uint32_t lat, uint32_t lock, uint32_t group) {
   if (xkb_st) xkb_state_update_mask(xkb_st, dep, lat, lock, 0, 0, group);
 }
-static void k_repeat(void *d, struct wl_keyboard *k, int32_t rate, int32_t delay) { rep_rate = rate; rep_delay = delay; }
+static void k_repeat(void *d, struct wl_keyboard *k, int32_t rate, int32_t delay) { rep_rate = rate; rep_delay = delay; if (!rate) rep_stop(); }
 static const struct wl_keyboard_listener K_EV = {k_keymap, k_enter, k_leave, k_key, k_mods, k_repeat};
 bool want_kb, has_kb; /* has_kb: el asiento tiene teclado (en sesiones sin teclado pedirlo es un error) */
 void kb_bind(void) {

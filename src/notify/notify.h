@@ -28,7 +28,7 @@ typedef struct Note {
   sd_event_source *timer;
   int y, h; /* posicion dentro de la superficie */
 } Note;
-typedef struct Hist { struct Hist *next; uint32_t id; char *app, *summary, *body, *icon, *entry; } Hist;
+typedef struct Hist { struct Hist *next; uint32_t id; char *app, *summary, *body, *icon, *entry; time_t when; } Hist;
 /* como el de Windows 10: caja angosta arriba a la izquierda, barra vertical, numero y el icono (dibujado aqui,
  * con trazo blanco como los de Windows) abajo */
 #define OSD_W 65

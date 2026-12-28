@@ -1,4 +1,4 @@
-/* settings/pg_simple.c: paginas Keyboard & mouse, Shortcuts y Start menu */
+/* settings/pg_simple.c: paginas Keyboard & mouse y Start menu */
 #include "settings/settings.h"
 
 void pg_keyboard_mouse(GtkWidget *b) {

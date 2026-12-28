@@ -67,7 +67,6 @@ void battery_rows(void) {
     r->val = (int)((cur * 100 + P.bl_max / 2) / P.bl_max);
     snprintf(r->icon, sizeof r->icon, "display-brightness-symbolic");
   }
-  if (G.gamma_name) row_add(R_TOGGLE, 30, "Night light", NULL)->on = S.night; /* junto al brillo: colores calidos de noche */
   row_add(R_LINK, 20, "Power & sleep settings", NULL);
 }
 void set_brightness(int pct) {
@@ -83,6 +82,5 @@ void battery_act(Row *r, int part) {
   }
   else if (r->id == 20) { pane_close(); open_settings("Power"); return; }
   else if (r->id == 40) { battery_saver_set(!battery_saver()); return; }
-  else if (r->id == 30) settings_set("display", "night_light", S.night ? "false" : "true");
   pane_rebuild();
 }

@@ -10,8 +10,10 @@ static const char *const KEYS[] = {"speed", "acceleration", "scroll", "natural_s
 static gboolean bit(const char *line, int n) { /* "B: KEY=ff0000 0 0": palabras en hexadecimal, la mas alta primero */
   const char *eq = line ? strchr(line, '=') : NULL;
   if (!eq) return FALSE;
-  g_auto(GStrv) w = g_strsplit(g_strstrip(g_strdelimit(g_strdup(eq + 1), "\n", ' ')), " ", -1);
-  int i = (int)g_strv_length(w) - 1 - n / WORD;
+  g_auto(GStrv) w = g_strsplit(eq + 1, " ", -1);
+  int len = (int)g_strv_length(w);
+  if (len && !*w[len - 1]) len--; /* el kernel puede dejar un espacio al final */
+  int i = len - 1 - n / WORD;
   return i >= 0 && (g_ascii_strtoull(w[i], NULL, 16) >> (n % WORD)) & 1;
 }
 enum { OTHER, MOUSE, TOUCHPAD };
@@ -79,9 +81,10 @@ char *mice_apply(const char *dir, char *rc) { /* antes de </libinput>, que apply
   g_auto(GStrv) groups = g_key_file_get_groups(f, NULL);
   for (char **g = groups; *g; g++) {
     if (!custom(f, *g)) continue;
+    double sp = number(f, *g, "speed", number(f, "touchpad", "speed", 0)), sc = number(f, *g, "scroll", 1);
     char speed[G_ASCII_DTOSTR_BUF_SIZE], scroll[G_ASCII_DTOSTR_BUF_SIZE];
-    g_ascii_formatd(speed, sizeof speed, "%.2f", CLAMP(number(f, *g, "speed", number(f, "touchpad", "speed", 0)), -1, 1));
-    g_ascii_formatd(scroll, sizeof scroll, "%.2f", CLAMP(number(f, *g, "scroll", 1), 0.1, 10));
+    g_ascii_formatd(speed, sizeof speed, "%.2f", CLAMP(sp, -1, 1));
+    g_ascii_formatd(scroll, sizeof scroll, "%.2f", CLAMP(sc, 0.1, 10));
     g_autofree char *name = g_markup_escape_text(*g + strlen(OWN), -1);
     g_string_append_printf(add, "    <device category=\"%s\"><accelProfile>%s</accelProfile><pointerSpeed>%s</pointerSpeed><naturalScroll>%s</naturalScroll>"
                            "<leftHanded>%s</leftHanded><scrollFactor>%s</scrollFactor></device>\n", name, yes(f, *g, "acceleration") ? "adaptive" : "flat",

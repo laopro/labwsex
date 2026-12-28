@@ -2,7 +2,7 @@
 #include "draw/draw.h"
 #include <fontconfig/fontconfig.h>
 
-struct fcft_font *font_cache[2][4];
+struct fcft_font *font_cache[F_NKIND][4];
 /* Fontconfig guarda ~1.5 MB (sus reglas y un patron por cada fuente de respaldo del sistema) aunque se use una sola.
  * Aqui se consulta completo solo un momento y se queda una configuracion minima con las fuentes que hacen falta: Selawik
  * y, cuando un texto trae letras que no tiene (emoji, chino, arabe...), la que elegiria el sistema para ellas. */
@@ -202,7 +202,7 @@ static void fonts_load(const char *s) { /* busca en el sistema las letras de s q
   if (all) FcFontSetDestroy(all);
   FcPatternDestroy(q);
   FcConfigDestroy(full);
-  for (int k = 0; k < 2; k++) for (int i = 0; i < 4; i++) if (font_cache[k][i]) { fcft_destroy(font_cache[k][i]); font_cache[k][i] = NULL; }
+  for (int k = 0; k < F_MID; k++) for (int i = 0; i < 4; i++) if (font_cache[k][i]) { fcft_destroy(font_cache[k][i]); font_cache[k][i] = NULL; }
   text_px_reset();
   malloc_trim(0);
 }

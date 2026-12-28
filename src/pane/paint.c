@@ -17,7 +17,7 @@ int slider_w(Row *r) { return P.kind == PANE_VOL ? 232 : PW - PAD - VAL_W - 4 - 
 
 static void paint_title(Ctx *c, Row *r, int y, bool hot) {
   int h = r->h, w = PW - 2 * PAD;
-  if (P.kind == PANE_PROJ) { text_px(c, 23, true, 24, y, h, C_FG, r->text); return; }
+  if (P.kind == PANE_PROJ) { text_draw(c, F_BOLD, PAD, y, 32, w, C_FG, r->text); return; }
   int tx = PAD;
   if (P.kind == PANE_BAT && r->icon[0]) { /* porcentaje grande, como en Windows 10 */
     draw_icon(c, r->icon, PAD, y + 4, 40);
@@ -36,7 +36,13 @@ static void paint_title(Ctx *c, Row *r, int y, bool hot) {
 }
 /* texto gris o enlace */
 static void paint_text(Ctx *c, Row *r, int y, bool hot) {
-  int h = r->h, left = P.kind == PANE_CAL || P.kind == PANE_LANG || P.kind == PANE_PROJ ? 24 : PAD;
+  int h = r->h, left = P.kind == PANE_CAL || P.kind == PANE_LANG ? 24 : PAD;
+  if (P.kind == PANE_NOTIF) { /* enlaces a la derecha; "No new notifications", al centro */
+    int tw = text_width(c, F_NORMAL, r->text);
+    if (r->k == R_TEXT) text_draw(c, F_NORMAL, (PW - tw) / 2, y, h, 0, C_DIM, r->text);
+    else text_draw(c, F_NORMAL, PW - 16 - tw, y, r->id == 1 ? 28 : 38, 0, hot ? C_FG : C_LINK, r->text);
+    return;
+  }
   if (P.kind == PANE_CAL) { text_px(c, 14, false, left, y, h, hot ? C_FG : C_LINK, r->text); return; }
   text_draw(c, F_NORMAL, left, y, h, PW - 2 * left, r->k == R_TEXT ? C_DIM : hot ? C_FG : C_LINK, r->text);
 }
@@ -125,8 +131,8 @@ static void paint_wide_item(Ctx *c, Row *r, int y, bool hot) {
     return;
   }
   uint32_t col = r->off && !r->on ? C_DIM : C_FG;
-  proj_glyph(c, 24, y + r->h / 2 - 10, r->id - 1, col);
-  text_px(c, 15, false, 94, y, r->h, col, r->text);
+  proj_glyph(c, PAD + 4, y + r->h / 2 - 9, r->id - 1, col, r->on ? C_ACCENT : hot && !r->off ? C_HOVER : C_BG);
+  text_px(c, 15, false, 82, y, r->h, col, r->text);
 }
 static void paint_item(Ctx *c, Row *r, int y, bool hot) {
   if (P.kind == PANE_LANG || P.kind == PANE_PROJ) { paint_wide_item(c, r, y, hot); return; }
@@ -168,7 +174,7 @@ static void paint_entry(Ctx *c, Row *r, int y, bool hot) {
 static void (*const PAINT[])(Ctx *c, Row *r, int y, bool hot) = {
   [R_TITLE] = paint_title, [R_TEXT] = paint_text, [R_LINK] = paint_text, [R_HEAD] = paint_head, [R_BTNS] = paint_btns, [R_STEPS] = paint_steps,
   [R_CAL] = paint_cal, [R_SEP] = paint_sep, [R_TOGGLE] = paint_toggle, [R_SLIDER] = paint_slider, [R_CHOICE] = paint_choice, [R_ITEM] = paint_item,
-  [R_BUTTON] = paint_button, [R_ENTRY] = paint_entry,
+  [R_BUTTON] = paint_button, [R_ENTRY] = paint_entry, [R_GROUP] = paint_group, [R_CARD] = paint_card, [R_TILES] = paint_tiles,
 };
 void pane_paint(Surf *f, Ctx *c) {
   fill(c, 0, 0, f->w, f->h, C_BG);

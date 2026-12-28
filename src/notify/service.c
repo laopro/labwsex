@@ -3,7 +3,7 @@
 
 /* image-data: RGB(A) por filas con "rowstride". Se guarda chica: puede venir de 16 MB y esperar turno con otras 40 */
 static void image_keep(Note *n, const uint8_t *src, int w, int h, int stride, int ch, bool alpha) {
-  int f = MAX(1, MAX(w, h) / 192), rw = MAX(1, w / f), rh = MAX(1, h / f);
+  int f = MAX(1, (MAX(w, h) + 191) / 192), rw = MAX(1, w / f), rh = MAX(1, h / f);
   uint8_t *raw = malloc((size_t)rw * rh * 4), *d = raw;
   if (!raw) return;
   for (int y = 0; y < rh; y++)

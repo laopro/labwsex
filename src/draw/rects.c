@@ -37,6 +37,16 @@ void frame(Ctx *c, int x, int y, int w, int h, uint32_t argb) { /* marco de 1 px
   fill(c, x, y, w, 1, argb); fill(c, x, y + h - 1, w, 1, argb);
   fill(c, x, y, 1, h, argb); fill(c, x + w - 1, y, 1, h, argb);
 }
+/* una X de n renglones y trazo de w, con la orilla a medias para que no se vea dentada */
+void cross(Ctx *c, int x, int y, int n, int w, uint32_t argb) {
+  uint32_t soft = (argb & 0xffffff) | 0x70000000;
+  for (int k = 0; k < n; k++) {
+    int a = x + k, b = x + n - 1 - k;
+    if (k) { fill(c, a - 1, y + k, 1, 1, soft); fill(c, b + w, y + k, 1, 1, soft); }
+    if (k < n - 1) { fill(c, a + w, y + k, 1, 1, soft); fill(c, b - 1, y + k, 1, 1, soft); }
+  }
+  for (int k = 0; k < n; k++) { fill(c, x + k, y + k, w, 1, argb); fill(c, x + n - 1 - k, y + k, w, 1, argb); }
+}
 void fill_round(Ctx *c, int x, int y, int w, int h, int r, uint32_t argb) {
   int s = c->s, X = x * s, Y = y * s, W = w * s, H = h * s, R = r * s;
   for (int i = 0; i < R; i++) {

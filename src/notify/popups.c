@@ -77,7 +77,7 @@ static void paint_note(Ctx *c, Note *n, int y, int w, int idx) {
     int bx = w - X_W - 2, by = y + 4, bs = HEAD - 8;
     if (hover_act == ACT_X) fill(c, bx, by, X_W - 4, bs, C_HOVER);
     int cx = bx + (X_W - 4) / 2, cy = by + bs / 2;
-    for (int k = -4; k <= 4; k++) { fill(c, cx + k, cy + k, 1, 1, C_FG); fill(c, cx + k, cy - k, 1, 1, C_FG); }
+    cross(c, cx - 4, cy - 4, 9, 1, C_FG);
   }
   pixman_image_t *ic = note_icon(n, ICON * c->s);
   int tx = PAD, top = y + HEAD;
@@ -217,12 +217,6 @@ static void stack_press(Surf *f, int x, int y, uint32_t button, uint32_t serial)
   note_close(n, 2);
 }
 uint32_t popup_show(Note *n, uint32_t replaces, int timeout, bool urgent) {
-  if (!urgent && !n->osd && (notif_dnd() || app_muted(n->app))) {
-    uint32_t id = n->id = note_id(replaces);
-    history_add(n);
-    note_free(n);
-    return id;
-  }
   /* reemplazar: mismo id o misma etiqueta "sincrona" (osd) */
   Note **p = &notes;
   while (*p) {
@@ -236,6 +230,14 @@ uint32_t popup_show(Note *n, uint32_t replaces, int timeout, bool urgent) {
   if (old) {
     *p = old->next;
     note_free(old);
+  }
+  if (!urgent && !n->osd && (notif_dnd() || app_muted(n->app))) { /* callado: solo a la lista (y el que reemplaza se va) */
+    uint32_t id = n->id;
+    history_add(n);
+    note_free(n);
+    if (old) stack_relayout();
+    if (swap) osd_relayout();
+    return id;
   }
   n->next = notes;
   notes = n;

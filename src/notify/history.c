@@ -3,11 +3,15 @@
 
 static Hist *history;
 
+static NoteView view(const Hist *h) { return (NoteView){h->id, h->app, h->summary, h->body, h->icon, h->entry, h->when}; }
 int notify_history(NoteView *out, int max) {
   int n = 0;
-  for (Hist *h = history; h && n < max; h = h->next)
-    out[n++] = (NoteView){h->id, h->app, h->summary, h->body, h->icon, h->entry};
+  for (Hist *h = history; h && n < max; h = h->next) out[n++] = view(h);
   return n;
+}
+bool notify_find(uint32_t id, NoteView *out) {
+  for (Hist *h = history; h; h = h->next) if (h->id == id) { *out = view(h); return true; }
+  return false;
 }
 void note_free(Note *n) {
   if (n->timer) sd_event_source_disable_unref(n->timer);
@@ -42,7 +46,7 @@ static void history_write(void) {
   if (f) {
     fputc('[', f);
     for (Hist *h = history; h; h = h->next) {
-      fprintf(f, "%s{\"id\":%u,\"app_name\":", h == history ? "" : ",", h->id);
+      fprintf(f, "%s{\"id\":%u,\"time\":%lld,\"app_name\":", h == history ? "" : ",", h->id, (long long)h->when);
       json_str(f, h->app);
       fputs(",\"summary\":", f); json_str(f, h->summary);
       fputs(",\"body\":", f); json_str(f, h->body);
@@ -90,6 +94,7 @@ void history_add(Note *n) {
   bar_dirty_all();
   Hist *h = calloc(1, sizeof *h);
   h->id = n->id;
+  h->when = time(NULL);
   h->app = strdup(n->app); h->summary = strdup(n->summary); h->body = strdup(n->body);
   h->icon = strdup(n->icon); h->entry = strdup(n->entry ? n->entry : "");
   /* si reemplaza a otro con el mismo id, quitar el viejo */
@@ -99,6 +104,19 @@ void history_add(Note *n) {
   h->next = history;
   history = h;
   history_trim(S.notif_history);
+  pane_notes_changed();
+}
+void notify_remove(const uint32_t *ids, int n) {
+  for (Hist **p = &history; *p;) {
+    int i = 0;
+    while (i < n && ids[i] != (*p)->id) i++;
+    if (i == n) { p = &(*p)->next; continue; }
+    Hist *h = *p;
+    *p = h->next;
+    hist_free(h);
+  }
+  history_write();
+  bar_dirty_all();
 }
 void notify_clear(void) {
   history_trim(0);
@@ -143,6 +161,7 @@ void history_load(void) {
         if (dst) { free(*dst); *dst = v; } else free(v);
       } else {
         if (!strcmp(key, "id")) h->id = strtoul(p, NULL, 10);
+        else if (!strcmp(key, "time")) h->when = strtoll(p, NULL, 10);
         while (*p && *p != ',' && *p != '}') p++;
       }
       free(key);

@@ -1,13 +1,13 @@
-/* draw/big_text.c: letra de cualquier tamano (reloj de la pantalla de bloqueo) */
+/* draw/big_text.c: letra de cualquier tamano (bloqueo, paneles, busqueda) */
 #include "draw/draw.h"
 
-static struct { struct fcft_font *f; int px; bool light; } big_fonts[NBIG]; /* letra de cualquier tamano (pantalla de bloqueo) */
+static struct { struct fcft_font *f; int px; bool light; } big_fonts[NBIG];
 static int big_fonts_next;
-void text_px_reset(void) {
+void text_px_reset(void) { /* al cerrar lo que las uso: tambien la de la busqueda */
   for (int i = 0; i < NBIG; i++) if (big_fonts[i].f) { fcft_destroy(big_fonts[i].f); big_fonts[i].f = NULL; }
   big_fonts_next = 0;
+  for (int k = F_MID; k < F_NKIND; k++) for (int i = 0; i < 4; i++) if (font_cache[k][i]) { fcft_destroy(font_cache[k][i]); font_cache[k][i] = NULL; }
 }
-/* letra de cualquier tamano (reloj de la pantalla de bloqueo): pocas, y se sueltan al desbloquear */
 static struct fcft_font *font_px(int px, bool light) {
   for (int i = 0; i < NBIG; i++) if (big_fonts[i].f && big_fonts[i].px == px && big_fonts[i].light == light) return big_fonts[i].f;
   int i = big_fonts_next++ % NBIG; /* lleno: se suelta la mas vieja */

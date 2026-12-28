@@ -9,13 +9,15 @@ bool pane_open(void) { return P.kind != 0; }
 int pane_kind(void) { return P.kind; }
 
 /* ---------- filas ---------- */
-static int row_h(int k) {
-  switch (k) {
-  case R_TITLE: return P.kind == PANE_CAL ? 60 : P.kind == PANE_PROJ ? 68 : P.kind == PANE_BAT ? 48 : 32;
-  case R_TEXT: return 24;
-  case R_LINK: return P.kind == PANE_CAL ? 30 : 24;
+static int full_h(void) { return P.bar && P.bar->out ? MAX(0, P.bar->out->wall.h - BAR_H) : 0; } /* todo el alto de la pantalla */
+static int row_h(Row *r) {
+  bool notif = P.kind == PANE_NOTIF;
+  switch (r->k) {
+  case R_TITLE: return P.kind == PANE_CAL ? 60 : P.kind == PANE_PROJ ? 38 : P.kind == PANE_BAT ? 48 : 32;
+  case R_TEXT: return notif ? MAX(60, full_h() - 142) : P.kind == PANE_PROJ ? 36 : 24;
+  case R_LINK: return notif ? (r->id == 1 ? 48 : 44) : P.kind == PANE_CAL ? 30 : 24;
   case R_SLIDER: return P.kind == PANE_VOL ? 52 : 38;
-  case R_ITEM: return P.kind == PANE_PROJ ? 76 : P.kind == PANE_LANG ? 64 : 44;
+  case R_ITEM: return P.kind == PANE_PROJ ? 60 : P.kind == PANE_LANG ? 64 : 44;
   case R_HEAD: return 48;
   case R_CHOICE: return 44;
   case R_TOGGLE: return 38;
@@ -23,6 +25,9 @@ static int row_h(int k) {
   case R_ENTRY: return 44;
   case R_STEPS: return 50;
   case R_CAL: return CAL_HEAD + CAL_WD + 6 * CAL_CELL + 4;
+  case R_GROUP: return 44;
+  case R_CARD: return note_card_h(r) + 4;
+  case R_TILES: return 64;
   default: return 13;
   }
 }
@@ -30,15 +35,15 @@ static int row_h(int k) {
 static void row_place(void) {
   int y = PAD;
   P.foot = P.n;
-  while (P.foot > 0 && P.r[P.foot - 1].k == R_LINK) P.foot--;
+  while (P.foot > 0 && (P.r[P.foot - 1].k == R_LINK || P.r[P.foot - 1].k == R_TILES)) P.foot--;
   for (int i = 0; i < P.n; i++) {
     Row *r = &P.r[i];
     if (i == P.foot) { P.body_h = y; y = 6; }
-    r->y = y; r->h = row_h(r->k);
+    r->y = y; r->h = row_h(r);
     y += r->h;
   }
   if (P.foot == P.n) { P.body_h = y + PAD; P.foot_h = 0; }
-  else P.foot_h = y + PAD;
+  else P.foot_h = y + (P.kind == PANE_NOTIF ? 4 : PAD);
 }
 int body_view(void) { return P.h - P.foot_h; }
 int row_y(int i) { return P.r[i].y + (i < P.foot ? -P.scroll : body_view()); }
@@ -98,10 +103,8 @@ static void build_rows(void) {
 }
 static int want_h(void) {
   int h = P.body_h + P.foot_h;
-  if (P.kind == PANE_NOTIF) h = MAX(h, 160); /* del tamano de lo que hay, no de toda la pantalla */
   if (P.kind == PANE_NET || (P.kind == PANE_BT && bt_scanning())) h = MAX(h, 300); /* la lista llega despues */
-  if (P.kind == PANE_PROJ && P.bar && P.bar->out && P.bar->out->wall.h > BAR_H)
-    return P.bar->out->wall.h - BAR_H;
+  if ((P.kind == PANE_PROJ || P.kind == PANE_NOTIF) && full_h()) return full_h();
   int limit = MAXH;
   if (P.bar && P.bar->out && P.bar->out->wall.h > BAR_H + 16)
     limit = MIN(limit, P.bar->out->wall.h - BAR_H - 8);
@@ -124,6 +127,7 @@ void pane_close(void) {
   P.clock_timer = sd_event_source_disable_unref(P.clock_timer);
   if (P.kind == PANE_BT) bt_scan(false);
   text_px_reset(); /* letra grande del reloj, la bateria y el volumen */
+  if (P.kind == PANE_NOTIF) icons_reset(); /* las imagenes de los avisos */
   P.kind = 0;
   P.drag = P.hover = -1;
   P.asking[0] = 0;
@@ -153,6 +157,7 @@ void pane_toggle(int kind, Surf *bar) {
   P.status[0] = 0;
   P.expand = P.expand_in = false;
   P.sel[0] = 0;
+  P.note = 0;
   if (!(P.r = calloc(MAXROWS, sizeof *P.r))) return;
   P.kind = kind; /* los constructores pueden llamar rebuild */
   if (kind == PANE_VOL) audio_refresh();

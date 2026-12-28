@@ -7,11 +7,11 @@ static void hit_add(BarData *b, int x, int w, int kind, int idx) {
   if (b->n < 96) b->hit[b->n++] = (Hit){x, w, kind, idx};
 }
 static bool hot(BarData *b, int kind, int idx) { return b->hk == kind && b->hi == idx; }
-/* como Windows 10: gris al pasar, y marcado mientras su panel esta abierto */
+/* como Windows 10: gris al pasar, y apenas marcado mientras su panel esta abierto */
 static void button(Ctx *c, BarData *b, int kind, int x, int w) {
   int p = pane_kind();
   bool open = (p && p == bar_button_pane(kind)) || (kind == K_TRAYBOX && tray_box_open()) || (kind == K_START && launcher_start());
-  if (open || hot(b, kind, 0)) fill(c, x, 0, w, BAR_H, open ? C_BTN : C_BAR_HOT);
+  if (open || hot(b, kind, 0)) fill(c, x, 0, w, BAR_H, hot(b, kind, 0) ? C_BAR_HOT : C_BAR_OPEN);
   hit_add(b, x, w, kind, 0);
 }
 static int text_mod(Ctx *c, BarData *b, int right, int pad, const char *s, int kind) {
@@ -34,19 +34,30 @@ static int clock_mod(Ctx *c, BarData *b, int right) {
 }
 /* globo del Centro de actividades: vacio sin avisos, con rayas si hay avisos vistos, lleno si hay nuevos */
 static int notif_mod(Ctx *c, BarData *b, int right) {
-  int w = 40, x = right - w, bx = x + 12, by = (BAR_H - 14) / 2, unread = notify_unread();
+  int w = 40, x = right - 8 - w, bx = x + 12, by = (BAR_H - 16) / 2, unread = notify_unread();
   uint32_t col = C_FG;
   button(c, b, K_NOTIF, x, w);
   if (unread) { /* cuantos nuevos */
     char t[2] = {'0' + MIN(unread, 9), 0};
-    fill(c, bx, by, 16, 11, col);
-    text_draw(c, F_NORMAL, bx + 5, by - 3, 16, 10, C_INK, t);
+    fill(c, bx, by, 16, 13, col);
+    text_draw(c, F_NORMAL, bx + 5, by - 2, 16, 10, C_INK, t);
   } else {
-    frame(c, bx, by, 16, 11, col);
-    if (notify_has_history()) for (int i = 0; i < 3; i++) fill(c, bx + 4, by + 3 + i * 2, 8, 1, col);
+    frame(c, bx, by, 16, 13, col);
+    if (notify_has_history()) for (int i = 0; i < 3; i++) fill(c, bx + 3, by + 3 + i * 3, i < 2 ? 10 : 6, 1, col);
   }
-  for (int i = 0; i < 3; i++) fill(c, bx + 3, by + 11 + i, 3 - i, 1, col); /* colita */
-  return x - 4;
+  if (unread) for (int i = 0; i < 3; i++) fill(c, bx + 5 + i, by + 13 + i, 6 - 2 * i, 1, col); /* colita al centro */
+  else { /* hueca: se abre el borde de abajo y sigue en punta */
+    fill(c, bx + 5, by + 12, 6, 1, b->hk == K_NOTIF ? C_BAR_HOT : pane_kind() == PANE_NOTIF ? C_BAR_OPEN : C_BAR);
+    static const uint8_t A[4][3] = {{0xf0, 0x30, 0}, {0xa1, 0xf0, 0x30}, {0, 0xa1, 0xf0}, {0, 0, 0xa1}}; /* la mitad izquierda; la otra, en espejo */
+    for (int i = 0; i < 4; i++)
+      for (int k = 0; k < 3; k++) {
+        if (!A[i][k]) continue;
+        uint32_t a = (uint32_t)A[i][k] << 24 | (col & 0xffffff);
+        fill(c, bx + 5 + k, by + 12 + i, 1, 1, a);
+        fill(c, bx + 10 - k, by + 12 + i, 1, 1, a);
+      }
+  }
+  return x - 1;
 }
 static int meter_w(Ctx *c, int i) {
   int p = 5;
@@ -135,10 +146,10 @@ static int tray_mod(Ctx *c, BarData *b, int r) {
 static int right_side(Ctx *c, BarData *b, int r) {
   int pad = 7;
   if (S.show_desk) { /* "mostrar escritorio" de Windows 10: una franja angosta al final, sin icono */
-    r -= 6;
-    fill(c, r, 0, 1, BAR_H, C_BORDER);
-    if (hot(b, K_DESK, 0)) fill(c, r + 1, 0, 5, BAR_H, C_BAR_HOT);
-    hit_add(b, r, 6, K_DESK, 0);
+    r -= 5;
+    fill(c, r, 0, 1, BAR_H, 0xff707070);
+    if (hot(b, K_DESK, 0)) fill(c, r + 1, 0, 4, BAR_H, C_BAR_HOT);
+    hit_add(b, r, 5, K_DESK, 0);
   }
   r = notif_mod(c, b, r);
   if (S.show_power) r = text_mod(c, b, r, pad, "Power", K_POWER);

@@ -3,14 +3,14 @@
 #include "launcher/launcher.h"
 
 /* ---------- medidas ---------- */
-int start_rows(void) { /* 17 renglones: lo mismo que mide la busqueda */
-  int w = 0, h = 2 * PAD + (L.rows ? L.rows : 17) * SROW;
+int start_rows(void) { /* los que quepan en la pantalla */
+  int w = 0, h = START_H(L.rows ? L.rows : ROWS_STD);
   launcher_fit(&w, &h);
-  return (h - 2 * PAD) / SROW;
+  return (h - START_H(0)) / SROW;
 }
 static void start_size(int *w, int *h) {
-  *w = MENU_W + (L.npins ? 2 * PAD + L.tcols * (TILE + TGAP) - TGAP : 0);
-  *h = 2 * PAD + start_rows() * SROW;
+  *w = MENU_W + (L.npins && !L.no_tiles ? 2 * PAD + L.tcols * (TILE + TGAP) - TGAP : 0);
+  *h = START_H(start_rows());
 }
 void start_resize(void) {
   if (!L.open) return;
@@ -23,7 +23,7 @@ int rail_y(int i) { return L.surf.h - (R_N - i) * RAIL_W; }
 bool tile_rect(int t, int *x, int *y) { /* false: no se ve */
   *x = MENU_W + PAD + L.pins[t].c * (TILE + TGAP);
   *y = PAD + (L.pins[t].r - L.ttop) * (TILE + TGAP);
-  return *y >= 0 && *y + TILE <= L.surf.h - PAD;
+  return !L.no_tiles && *y >= 0 && *y + TILE <= L.surf.h - PAD;
 }
 
 /* ---------- mosaicos ---------- */
@@ -44,11 +44,14 @@ static void tile_add(int app, int c, int r) { /* c = -1: donde quepa */
 /* start-pins: "#size columnas renglones" y luego "columna renglon id.desktop" (o solo el id: se acomoda solo) */
 static void tiles_load(void) {
   L.npins = 0;
-  L.tcols = 3; L.rows = 0;
+  L.tcols = 3; L.rows = 0; L.no_tiles = false;
   char *s = read_in(G.cfg, "start-pins"), *rest = s, *l;
   while ((l = strsep(&rest, "\n"))) {
     int c = -1, r = -1, n = 0, app = 0;
-    if (sscanf(l, "#size %d %d", &c, &r) == 2) { L.tcols = CLAMP(c, 1, 8); L.rows = r ? CLAMP(r, 8, 24) : 0; continue; }
+    if (sscanf(l, "#size %d %d", &c, &r) == 2) { /* columnas en negativo: escondidas */
+      c = CLAMP(c, -8, 8); L.no_tiles = c < 0; L.tcols = MAX(1, abs(c)); L.rows = r ? CLAMP(r, ROWS_MIN, ROWS_MAX) : 0;
+      continue;
+    }
     if (sscanf(l, "%d %d %n", &c, &r, &n) < 2) n = 0;
     while (app < L.napps && strcmp(L.apps[app].id, l + n)) app++;
     if (app == L.napps) continue;
@@ -60,7 +63,7 @@ static void tiles_load(void) {
 void pins_save_start(void) {
   char *p = path_join(G.cfg, "start-pins");
   FILE *f = save_begin(p);
-  if (f) fprintf(f, "#size %d %d\n", L.tcols, L.rows);
+  if (f) fprintf(f, "#size %d %d\n", L.no_tiles ? -L.tcols : L.tcols, L.rows);
   for (int i = 0; f && i < L.npins; i++) fprintf(f, "%d %d %s\n", L.pins[i].c, L.pins[i].r, L.apps[L.pins[i].app].id);
   save_end(f, p, true);
   free(p);
@@ -68,7 +71,7 @@ void pins_save_start(void) {
 void tile_toggle(int app) { /* anclar o quitar */
   int t = tile_of(app);
   if (t >= 0) memmove(&L.pins[t], &L.pins[t + 1], (--L.npins - t) * sizeof *L.pins);
-  else tile_add(app, -1, 0);
+  else { tile_add(app, -1, 0); L.no_tiles = false; } /* que se vea donde quedo */
   L.ttop = 0;
   pins_save_start();
 }
@@ -128,7 +131,10 @@ static void list_build(void) {
 }
 
 /* ---------- abrir y cerrar ---------- */
-void start_show(void) { /* la lista y los mosaicos: al abrir y al vaciar la busqueda */
+void start_open(int *w, int *h) {
+  apps_load();
+  tiles_load();
+  list_build();
   L.grid = L.kbd = L.moving = false;
   L.resizing = L.ttop = L.top = L.off = L.sel = 0;
   L.drag = -1;
@@ -137,13 +143,6 @@ void start_show(void) { /* la lista y los mosaicos: al abrir y al vaciar la busq
   L.key = start_key;
   L.surf.paint = start_paint; L.surf.motion = start_motion; L.surf.leave = start_leave;
   L.surf.press = start_press; L.surf.release = start_release; L.surf.scroll_px = start_scroll;
-  start_resize();
-}
-void start_open(int *w, int *h) {
-  apps_load();
-  tiles_load();
-  list_build();
-  start_show();
   start_size(w, h);
 }
 void start_free(void) {

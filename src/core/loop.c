@@ -96,10 +96,7 @@ int on_tick(sd_event_source *s, uint64_t t, void *u) {
 void tick_now(void) {
   if (!clock_tick) return;
   if (screens_off()) { sd_event_source_set_enabled(clock_tick, SD_EVENT_OFF); return; }
-  lock_tick();
-  bar_tick();
-  sd_event_source_set_time(clock_tick, next_tick());
-  sd_event_source_set_enabled(clock_tick, SD_EVENT_ON);
+  on_tick(clock_tick, 0, NULL);
 }
 int on_quit(sd_event_source *s, const struct signalfd_siginfo *si, void *u) {
   sd_event_exit(G.ev, 0);

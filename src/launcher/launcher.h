@@ -32,6 +32,7 @@ struct LauncherState {
   struct { int app; char letter; } *ent; /* renglones de la lista; app = -1: encabezado */
   int nent;
   struct { int app, c, r; } *pins; /* mosaicos anclados: app y casilla (columna, fila) */
+  bool no_tiles;                   /* encogido hasta dejar solo la lista */
   int npins, ttop, tcols, rows;    /* desplazamiento, columnas de mosaicos y alto (renglones), a gusto */
   int drag, dx, dy, px, py;        /* mosaico que se arrastra (-1 ninguno), donde se agarro y donde va */
   bool moving;
@@ -42,6 +43,8 @@ struct LauncherState {
 #define PAD 10
 #define RAIL_W 48
 #define SROW 36
+#define START_H(rows) (2 * PAD + 8 + (rows) * SROW) /* 17 renglones: los 640 de Windows 10; 10, lo mas chico que deja */
+enum { ROWS_MIN = 10, ROWS_STD = 17, ROWS_MAX = 24 };
 #define TILE 100
 #define TGAP 4
 enum { Z_NONE, Z_LIST, Z_RAIL, Z_TILE, Z_GRID, Z_POP };
@@ -94,7 +97,6 @@ void shutdown_open(int *w, int *h);
 /* launcher/start.c */
 void start_open(int *w, int *h);
 void start_free(void);
-void start_show(void);
 void start_resize(void);
 int start_rows(void);
 int rail_y(int i);

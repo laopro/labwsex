@@ -17,7 +17,7 @@ void osd_paint(Surf *f, Ctx *c) {
     fill(c, x, top, bw, len, 0xff6a6a6a);
     fill(c, x, y, bw, top + len - y, C_ACCENT);
     fill(c, x, y, bw, bw, C_FG);
-    if (off) for (int k = 0; k < 11; k++) { fill(c, cx - 6 + k, 111 + k, 2, 1, C_FG); fill(c, cx + 4 - k, 111 + k, 2, 1, C_FG); } /* silenciado: una X */
+    if (off) cross(c, cx - 6, 110, 12, 2, C_FG); /* silenciado */
     else {
       char num[8];
       snprintf(num, sizeof num, "%d", v);

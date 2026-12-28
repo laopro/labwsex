@@ -3,8 +3,8 @@
 
 /* R_STEPS: deslizador con paradas (modo de energia);
  * R_HEAD: renglon que despliega una lista (dispositivo de sonido); R_LINK: texto azul; R_BTNS: botones a la derecha;
- * R_CAL: el mes del calendario */
-enum { R_TITLE, R_TEXT, R_SLIDER, R_CHOICE, R_SEP, R_TOGGLE, R_ITEM, R_BUTTON, R_ENTRY, R_STEPS, R_HEAD, R_LINK, R_BTNS, R_CAL };
+ * R_CAL: el mes del calendario; R_GROUP, R_CARD y R_TILES: app, aviso y cuadros del Centro de actividades */
+enum { R_TITLE, R_TEXT, R_SLIDER, R_CHOICE, R_SEP, R_TOGGLE, R_ITEM, R_BUTTON, R_ENTRY, R_STEPS, R_HEAD, R_LINK, R_BTNS, R_CAL, R_GROUP, R_CARD, R_TILES };
 typedef struct {
   int k, id, val;
   int y, h; /* lugar (y sin desplazar; en el pie, desde su inicio) */
@@ -29,9 +29,10 @@ struct PaneState {
   bool show_pw;
   sd_event_source *clock_timer;
   int selected_date;
+  uint32_t note; /* aviso desplegado */
   int cal; /* calendario: meses desde el actual */
 };
-#define PW 360
+#define PW (P.kind == PANE_NOTIF ? 396 : 360)
 #define PAD 12
 #define VAL_W 46
 #define CAL_HEAD 52
@@ -66,6 +67,11 @@ void battery_act(Row *r, int part);
 /* pane/notifications.c */
 void notif_rows(void);
 void notif_act(Row *r, int part);
+int note_card_h(Row *r);
+int notif_part(Row *r, int x, int y); /* aviso: 1 flecha, 2 X, 3 engrane; app: 2 X; cuadros: cual (1 a 4) */
+void paint_group(Ctx *c, Row *r, int y, bool hot);
+void paint_card(Ctx *c, Row *r, int y, bool hot);
+void paint_tiles(Ctx *c, Row *r, int y, bool hot);
 
 /* pane/calendar.c */
 void cal_clock(Ctx *c, int y);
@@ -75,7 +81,7 @@ int cal_part(int x, int y);
 void cal_act(Row *r, int part);
 
 /* pane/project.c */
-void proj_glyph(Ctx *c, int x, int y, int mode, uint32_t col);
+void proj_glyph(Ctx *c, int x, int y, int mode, uint32_t col, uint32_t bg);
 void proj_rows(void);
 void proj_query(void);
 void proj_act(Row *r, int part);

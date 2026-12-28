@@ -10,6 +10,12 @@ This is the first numbered development build. Existing installations may show a 
 - Colors, sizes and spacing of the taskbar, Start, search, right-click menus, calendar, clipboard history, Alt+Tab, tooltips, window previews, desktop icons, lock screen, shut down box, volume panel and indicator, screenshot bar and Settings now match a real Windows 10 (21H2, dark, without transparency), compared side by side.
 - Settings opens on a home page with one tile per category, and the side list shows only the pages of the open category, like Windows 10. Typing searches all of them.
 - Keyboard & mouse: choose the touchpad or a mouse from the list and only its settings show. Each mouse can have its own speed, acceleration, scrolling and buttons, for example the one of a remote session (Moonlight, Sunshine). All mice also get scrolling speed, reverse scrolling and left-handed buttons.
+- Win+P has the compact look of Windows 10, with clearer line drawings of which screens are used.
+- Search, the clock, the notification button and the muted volume pop-up have the sizes and positions of Windows 10.
+- Search opens a little away from the left edge, like Windows 10, and stays open with your most used apps when the text is erased; Esc closes it.
+- Start can shrink to just the app list, and Search is always as tall as Start.
+- The notification panel looks like the Action Center of Windows 10: full height, grouped by app, with Night light, Project, Screen snip and All settings below. Night light left the battery panel. Hovering a notification or an app shows an X to remove it.
+- Ctrl+A on the desktop no longer selects files that do not fit on the screen, so Delete cannot take them.
 - Less work while moving the pointer: sliders, the hidden icons box and the screenshot bar only redraw the part that changes.
 - Fixed: the arrow keys on a volume or brightness slider could move it 6% instead of 5%, tray icon click areas drifted into the next item, and two notifications could end up with the same number.
 - Win+V: choosing a picture while in a terminal now pastes it (Ctrl+V) instead of doing nothing.

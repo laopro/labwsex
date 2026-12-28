@@ -31,7 +31,7 @@ static const struct { const char *name, *page, *words; } PAGES[] = {
     {"Network", "Network", "wifi sign in red internet"},
     {"Updates and memory", "About", "actualizar version acerca de ram"},
 };
-enum { NPAGES = sizeof PAGES / sizeof *PAGES, MAX_FILES = 48 };
+enum { NPAGES = sizeof PAGES / sizeof *PAGES, MAX_FILES = 48, TOP_APPS = 8 };
 
 static bool has(const char *s) { return s && strcasestr(s, L.q); }
 static int score(const char *name, const char *generic, const char *words, const char *exec) {
@@ -65,11 +65,12 @@ void search_reset(void) {
   generation++;
   for (int i = 0; i < search.n; i++) free(search.items[i].path);
   free(search.items);
-  search = (struct SearchState){.tab = search.tab};
+  search = (struct SearchState){0};
 }
 static void found_files(const char *out, int status, void *token) {
   if ((uintptr_t)token != generation) return;
   search.pending = false;
+  int had = search.n;
   char *copy = strdup(out), *p = copy, *line;
   for (int i = 1; i <= MAX_FILES && (line = strsep(&p, "\n")); i++) {
     if (!*line || line[1] != '/') continue;
@@ -79,7 +80,7 @@ static void found_files(const char *out, int status, void *token) {
     add((Match){kind, -i, strrchr(path, '/') + 1, .path = path}); /* -i: en el orden en que llegan */
   }
   free(copy);
-  arrange();
+  if (search.n > had) arrange();
   surf_dirty(&L.surf);
 }
 static int find_files(sd_event_source *s, uint64_t t, void *data) {
@@ -99,9 +100,10 @@ void search_run(int tab) {
     App *a = &L.apps[i];
     add((Match){APPS, score(a->name, a->generic, a->keywords, a->exec), a->name, .app = a});
   }
-  for (int i = 0; (!tab || tab == SETTINGS) && i < NPAGES; i++)
+  for (int i = 0; (tab == SETTINGS || (!tab && *L.q)) && i < NPAGES; i++)
     add((Match){SETTINGS, score(PAGES[i].name, "Settings", PAGES[i].words, NULL), PAGES[i].name, .page = PAGES[i].page});
   arrange();
+  if (!tab && !*L.q) search.n = MIN(search.n, TOP_APPS); /* sin texto: las mas usadas, como Windows 10 */
   const char *second = L.q;
   if (*second) utf8_next(&second);
   if (tab != APPS && tab != SETTINGS && *second) { /* los archivos, al dejar de escribir */

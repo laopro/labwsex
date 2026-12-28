@@ -47,7 +47,7 @@ static void reset_all(GtkButton *b, gpointer win) {
   g_autofree char *prompt = g_strdup_printf("Reset %s to defaults?", group ? group : "all settings");
   if (ui_message(GTK_MESSAGE_QUESTION, GTK_BUTTONS_OK_CANCEL, prompt,
       "Wallpaper, default apps and clipboard history are not changed.") != GTK_RESPONSE_OK) return;
-  if (cfg_save_id) { g_source_remove(cfg_save_id); cfg_save_id = 0; }
+  if (cfg_save_id) { g_source_remove(cfg_save_id); cfg_save(NULL); } /* sin nada pendiente que regrese lo borrado */
   cfg_reload();
   if (group)
     g_key_file_remove_group(cfg_file, group, NULL);

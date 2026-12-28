@@ -22,8 +22,8 @@ struct fcft_font *font_open(int px, const char *weight) {
 }
 static struct fcft_font *font(FontKind k, int s) {
   s = CLAMP(s, 1, 4);
-  struct fcft_font **f = &font_cache[k == F_BOLD][s - 1];
-  if (!*f) *f = font_open(TEXT_PX * s, k == F_BOLD ? "semibold" : NULL);
+  struct fcft_font **f = &font_cache[k][s - 1];
+  if (!*f) *f = font_open((TEXT_PX + k / 2) * s, k % 2 ? "semibold" : NULL);
   return *f;
 }
 /* dibuja s desde x y devuelve donde termina; sin img solo mide */

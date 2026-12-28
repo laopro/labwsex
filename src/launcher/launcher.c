@@ -27,6 +27,7 @@ void launcher_close(void) {
   surf_destroy(&L.surf);
   if (L.mode == L_APPS) start_free();
   else if (L.mode == L_CLIP) clips_free();
+  text_px_reset(); /* y la letra de la busqueda */
   icons_reset(); /* los iconos de las apps no se quedan en memoria (la barra recarga los suyos) */
   bar_dirty_all();
   bar_set_layer();

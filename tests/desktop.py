@@ -1,6 +1,7 @@
 """The menu of a desktop icon: right click real files with a virtual mouse and check what each option does. DESK_SHOTS=folder keeps pictures of every menu."""
 import os
 from pathlib import Path
+from urllib.parse import quote
 import shutil
 import subprocess
 import sys
@@ -176,16 +177,20 @@ with tempfile.TemporaryDirectory() as tmp:
         wait((desk/'b.zip').exists, 'the ZIP file')
         assert len(zipfile.ZipFile(desk/'b.zip').namelist()) == 4
         # a list of files bigger than a pipe: the desktop pastes its own copy whole
-        long = 'a name long enough to fill the pipe with only some hundreds of files '
+        long = 'ñ ' * 75   # 675 letters once in the list: the files in sight fill the pipe
         for i in range(700):
             (desk/f'{long}{i}').write_text('x')
         time.sleep(1)
         everything()
         key('-M', 'ctrl', '-k', 'c', '-m', 'ctrl')
-        listed = subprocess.run(['wl-paste', '-n', '-t', 'text/uri-list'], env=env, capture_output=True, text=True, timeout=5, check=True).stdout
-        assert listed.count(long.replace(' ', '%20')) == 700, 'the list was cut'
+        paste = lambda: subprocess.run(['wl-paste', '-n', '-t', 'text/uri-list'], env=env, capture_output=True, text=True, timeout=5).stdout
+        wait(lambda: quote(long) in paste(), 'the copied list')   # 700 files take a while under asan
+        listed = paste()
+        seen = listed.count(quote(long))
+        assert 0 < seen < 700, 'Ctrl+A takes only the files in sight'
+        assert len(listed) > 65536 and listed.count('file://') == len(listed.split()), 'the list was cut'
         key('-M', 'ctrl', '-k', 'v', '-m', 'ctrl')
-        wait(lambda: len(list(desk.glob(long+'*'))) == 1400, 'every copy')
+        wait(lambda: len(list(desk.glob(long+'*'))) == 700 + seen, 'every copy')
         assert shell.poll() is None
         print('Desktop menu passed')
     finally:

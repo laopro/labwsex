@@ -26,8 +26,6 @@ void rescan(bool force) { /* force: cambio un ajuste, rehacerlos todos; si no, s
   D.scanned = true;
   for (int i = 0; i < D.n; i++) D.it[i]->keep = false;
   if (S.desk_icons) {
-    mime_globs = read_file("/usr/share/mime/globs2", NULL);
-    mime_generic = read_file("/usr/share/mime/generic-icons", NULL);
     if (S.desk_trash) { trash_check(); refill(NULL, force); }
     DIR *d = opendir(D.dir);
     struct dirent *e;

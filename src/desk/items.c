@@ -25,6 +25,10 @@ char *mime_of(const char *name) {
   return bm ? strndup(bm, bme - bm) : NULL;
 }
 static void file_icon(Item *t, struct stat *st) {
+  if (!mime_globs) { /* solo si hay un archivo nuevo que reconocer */
+    mime_globs = read_file("/usr/share/mime/globs2", NULL);
+    mime_generic = read_file("/usr/share/mime/generic-icons", NULL);
+  }
   char *m = mime_of(t->file);
   if (!m) { t->icon = strdup(st->st_mode & S_IXUSR ? "application-x-executable" : "text-x-generic"); return; }
   size_t ml = strlen(m);
@@ -153,6 +157,7 @@ void item_hide(Item *t) {
   if (t == rename_st.it) rename_end(); /* lo borraron mientras se renombraba */
   if (t == D.drag) D.drag = NULL;
   if (t == D.last) D.last = NULL;
+  t->sel = false; /* lo que no se ve no se borra ni se copia */
   if (t->surf.s) surf_destroy(&t->surf);
 }
 void item_place(Item *t, int x, int y) {

@@ -14,7 +14,7 @@ int width_px(struct fcft_font *f, const char *s, const char *end);
 int font_glyphs(pixman_image_t *img, struct fcft_font *f, int x, int base, const char *s, const char *end, pixman_image_t *src);
 
 /* draw/fonts.c */
-extern struct fcft_font *font_cache[2][4]; /* normal y seminegrita, por escala */
+extern struct fcft_font *font_cache[F_NKIND][4]; /* por tipo de letra y escala */
 extern char *font_name; /* familias + suavizado: lo que se le pide a fcft */
 void fonts_need(const char *s);
 
