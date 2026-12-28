@@ -7,7 +7,6 @@ static const char *const STATUS_NAME[] = {[K_NET] = "net", [K_BT] = "bt", [K_VOL
     [K_TEMP] = "temp", [K_FREQ] = "ghz", [K_NKIND] = NULL};
 bool is_meter(int k) { return k == K_SYS || k == K_TEMP || k == K_FREQ; }
 bool is_stat(int k) { return k >= 0 && k < K_NKIND && STATUS_NAME[k]; }
-bool status_drag_gap(int kind) { return status_drag.kind == kind && status_drag.moved; }
 void status_order_load(void) {
   if (status_order_read) return;
   status_order_read = true;

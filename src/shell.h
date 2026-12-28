@@ -308,10 +308,12 @@ void preview_reset(void);
 /* bar/context_menus.c */
 void open_settings(const char *page); /* NULL: la que estaba */
 
-/* bar/tray.c */
-void tray_init(void);
+/* bar/tray_box.c */
 bool tray_box_open(void);
 void tray_box_close(void);
+
+/* bar/tray.c */
+void tray_init(void);
 
 /* bar/volume.c */
 void bar_set_volume(int pct, bool muted);

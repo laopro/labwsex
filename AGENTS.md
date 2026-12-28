@@ -118,7 +118,8 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `preview.c`: globo con miniaturas en vivo de las ventanas (barra)
 - `status.c`: iconos de sistema (red, volumen, Bluetooth y bateria): su imagen, mandarlos a la cajita ^ y el icono que sigue al raton
 - `tooltip.c`: globos de la barra, como los de Windows: salen tras medio segundo sobre un icono, sin tomar el raton
-- `tray.c`: bandeja del sistema (StatusNotifierItem), sus menus y la cajita ^
+- `tray.c`: bandeja del sistema (StatusNotifierItem), sus menus, y cuales van en la barra y en que orden
+- `tray_box.c`: la cajita ^ de iconos ocultos, y arrastrar iconos entre ella y la barra como en Windows 10
 - `volume.c`: volumen: icono, teclas y el indicador en pantalla
 - `windows.c`: lista de ventanas abiertas (foreign-toplevel): eventos, activar, minimizar, menu del boton, mostrar escritorio, Win+Arriba, Alt+Tab
 

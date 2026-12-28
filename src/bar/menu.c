@@ -19,6 +19,7 @@ static struct {
   void *data;
   void (*free_data)(void *);
   sd_event_source *wait;
+  bool in_box, keep; /* in_box: de un icono de la cajita ^, que se va con el menu; keep: con Esc se queda */
 } M;
 
 #define TOP (M.item_h > 22 ? 9 : 4)
@@ -54,6 +55,8 @@ void menu_close(void) {
   if (M.free_data) M.free_data(M.data);
   M.all = NULL; M.data = NULL; M.free_data = NULL;
   bar_set_layer();
+  if (M.in_box && !M.keep) tray_box_close();
+  M.in_box = false;
   kb_release();
   malloc_trim(0); /* lo que se abrio y se cerro vuelve al sistema */
 }
@@ -161,7 +164,8 @@ void menu_key(uint32_t sym) {
   while (d && M.lv[d].hover < 0) d--;
   MList *l = &M.lv[d];
   bool enter = sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter || sym == XKB_KEY_space;
-  if (sym == XKB_KEY_Escape || (sym == XKB_KEY_Left && d)) { if (d) close_to(d); else menu_close(); return; }
+  if (d && (sym == XKB_KEY_Escape || sym == XKB_KEY_Left)) { close_to(d); return; }
+  if (sym == XKB_KEY_Escape) { M.keep = true; menu_close(); M.keep = false; return; }
   if (pickable(l, l->hover) && (enter || (sym == XKB_KEY_Right && item(l, l->hover)->submenu))) { run(l, l->hover); return; }
   int step = sym == XKB_KEY_Down || sym == XKB_KEY_Tab ? 1 : sym == XKB_KEY_Up || sym == XKB_KEY_ISO_Left_Tab ? -1 : 0;
   if (!step) return;
@@ -175,7 +179,7 @@ void menu_key(uint32_t sym) {
 
 /* ---------- abrir ---------- */
 static void open_at(Surf *parent, int ax, int ay, int aw, int ah, bool up, MItem *items, int n, MenuFn fn, void *data, void (*free_data)(void *)) {
-  if (launcher_owns(parent)) menu_close(); else popups_close(); /* nada de Inicio ni paneles debajo (salvo el menu propio de Win+V) */
+  if (launcher_owns(parent) || tray_box_owns(parent)) menu_close(); else popups_close(); /* nada debajo, salvo el menu propio de Win+V o de la cajita ^ */
   preview_close();
   M.all = items; M.nall = n; M.fn = fn; M.data = data; M.free_data = free_data;
   int rows = 0;
@@ -190,6 +194,7 @@ static void open_at(Surf *parent, int ax, int ay, int aw, int ah, bool up, MItem
     if (free_data) free_data(data);
     return;
   }
+  M.in_box = tray_box_owns(parent);
   bar_set_layer();
   surf_popup(&l->surf, parent, ax, ay, aw, ah, w, h, up);
   kb_acquire(); /* Esc y flechas */

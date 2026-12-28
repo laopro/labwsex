@@ -76,8 +76,9 @@ void bar_motion(Surf *f, int x, int y) {
   BarData *b = f->data;
   if (status_drag.kind != K_NONE) {
     if (!status_drag.moved && abs(x - status_drag.x0) < 8 && y >= -4 && y <= BAR_H + 4) return;
-    if (!status_drag.moved) { status_drag.moved = true; drag_icon(f, bar_stat_img(status_drag.kind, 18 * f->scale)); bar_dirty_all(); }
-    if (y < 0 || y > BAR_H) return; /* fuera de la barra: al soltar va a la cajita */
+    if (!status_drag.moved) { status_drag.moved = true; tray_drag_begin(f, f, NULL, status_drag.kind); }
+    if (status_drag.kind != K_LAYOUT && !is_meter(status_drag.kind)) tray_drag_over(x, y);
+    if (y < 0 || y >= BAR_H) return; /* fuera de la barra: al soltar va a la cajita */
     Hit *t = hit_at(b, x);
     int tk = t && is_stat(t->kind) ? t->kind : K_NONE;
     if (tk != K_NONE && tk != status_drag.kind && tk != status_drag.last) { status_order_move(status_drag.kind, tk); status_drag.last = tk; }
@@ -86,7 +87,8 @@ void bar_motion(Surf *f, int x, int y) {
   }
   if (tray_drag.idx >= 0 && tray_drag.button == BTN_LEFT) {
     if (!tray_drag.moved && abs(x - tray_drag.x0) < 8 && abs(y - tray_drag.y0) < 8) return;
-    if (!tray_drag.moved) { tray_drag.moved = true; drag_icon(f, tray_img(tray_drag.idx, 18 * f->scale)); tray_drag_slot(tray_drag.idx); }
+    if (!tray_drag.moved) { tray_drag.moved = true; tray_drag_begin(f, f, tray_at(tray_drag.idx, true), 0); }
+    tray_drag_over(x, y);
     return;
   }
   if (pin_drag.p >= 0) {
@@ -117,7 +119,7 @@ void bar_motion(Surf *f, int x, int y) {
   Hit *h = hit_at(b, x);
   int k = h ? h->kind : K_NONE, i = h ? h->idx : 0;
   group_hover_over(f, k == K_TASK ? win_at(i) : NULL, h ? h->x : 0, h ? h->w : 0); /* miniaturas, como Windows 10 */
-  if (k != b->hk || i != b->hi) { b->hk = k; b->hi = i; surf_dirty(f); tooltip_hover(f, k, i, h ? h->x + h->w / 2 : 0); }
+  if (k != b->hk || i != b->hi) { b->hk = k; b->hi = i; surf_dirty(f); tooltip_hover(f, k, i, h ? h->x + h->w / 2 : 0, 6); }
 }
 void bar_leave(Surf *f) {
   BarData *b = f->data;
@@ -136,7 +138,7 @@ void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   Hit *h = hit_at(b, x);
   tooltip_hide();
   if (menu_is_open()) { menu_close(); return; } /* como Windows: un clic en la barra cierra el menu abierto */
-  if (tray_box_open() && (!h || h->kind != K_TRAYBOX)) { tray_box_close(); return; } /* y la cajita */
+  if (tray_box_open() && (!h || h->kind != K_TRAYBOX)) tray_box_close(); /* la cajita tambien, pero el clic si cuenta */
   if (!h) { if (button == BTN_RIGHT) status_menu(f, K_NONE, 0, x, 1); return; }
   bool left = button == BTN_LEFT;
   switch (h->kind) {
@@ -183,15 +185,11 @@ void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   }
 }
 void bar_release(Surf *f, int x, int y, uint32_t button) {
-  if (button == BTN_LEFT && tray_box_drop()) return; /* icono de la cajita soltado en la barra: se queda en la barra */
   if (status_drag.kind != K_NONE) {
     int k = status_drag.kind;
     status_drag.kind = K_NONE;
     if (button != BTN_LEFT) return;
-    if (status_drag.moved) { drag_icon(NULL, NULL); bar_dirty_all(); }
-    /* soltado arriba: a la cajita ^ */
-    if (status_drag.moved && k != K_LAYOUT && !is_meter(k) && (S.bar_top ? y > BAR_H : y < 0)) { bar_stat_set(k, false); return; }
-    if (status_drag.moved) { status_order_save(); return; }
+    if (status_drag.moved) { tray_drag_end(); status_order_save(); return; }
     if (k == K_LAYOUT) layout_menu(f);
     else if (is_meter(k)) spawn_sh(TERM_SH "btop");
     else pane_toggle(bar_button_pane(k), f);
@@ -201,10 +199,10 @@ void bar_release(Surf *f, int x, int y, uint32_t button) {
     int i = tray_drag.idx;
     bool moved = tray_drag.moved;
     tray_drag.idx = -1;
-    if (moved) { drag_icon(NULL, NULL); tray_drag_slot(-1); }
-    bool up = S.bar_top ? y > BAR_H : y < 0; /* soltado fuera de la barra, hacia la cajita */
-    if (up && button == BTN_LEFT) tray_hide(i);
-    else if (!up && !moved) { Hit *h = hit_at(f->data, x); if (h && h->kind == K_TRAY && h->idx == i) tray_press(f, tray_drag.hx, i, tray_drag.button); }
+    if (moved) { tray_drag_end(); return; }
+    Hit *h = y >= 0 && y < BAR_H ? hit_at(f->data, x) : NULL;
+    TrayItem *it = tray_at(i, true);
+    if (it && h && h->kind == K_TRAY && h->idx == i) tray_click(it, f, tray_drag.hx, 26, tray_drag.button);
     return;
   }
   if (pin_drag.p >= 0) {

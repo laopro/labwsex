@@ -1,9 +1,9 @@
 #pragma once
 #include "shell.h"
 
-/* K_SYS: RAM, CPU y red juntas */
+/* K_SYS: RAM, CPU y red juntas; K_BOXED: icono de la cajita ^, para su globo */
 enum { K_NONE, K_START, K_TASK, K_PIN, K_TRAY, K_DRIVES, K_NET, K_BT, K_VOL, K_LAYOUT, K_BAT, K_CLOCK, K_POWER, K_NOTIF, K_DESK, K_TRAYBOX,
-    K_SYS, K_TEMP, K_FREQ, K_NKIND };
+    K_SYS, K_TEMP, K_FREQ, K_BOXED, K_NKIND };
 typedef struct { int x, w, kind, idx; } Hit;
 typedef struct { Hit hit[96]; int n, hk, hi; } BarData;
 /* ---------- ventanas ---------- */
@@ -111,18 +111,28 @@ void bar_stat_open(int kind, Surf *bar, int ax, int aw, uint32_t button);
 void drag_icon(Surf *from, pixman_image_t *img); /* icono que sigue al raton al arrastrar (NULL: quitarlo) */
 
 /* bar/tray.c */
-const char *tray_tip(int idx);
-pixman_image_t *tray_img(int idx, int px);
-void tray_drag_slot(int idx);                    /* hueco del que se esta arrastrando en la barra (-1: ninguno) */
-int tray_count(void);
+typedef struct TrayItem TrayItem;               /* el icono de una app; bar: los de la barra, si no los de la cajita ^ */
+TrayItem *tray_at(int idx, bool bar);
+bool tray_on_bar(TrayItem *it);
+const char *tray_tip(int idx, bool bar);
+pixman_image_t *tray_img(TrayItem *it, int px);
+int tray_count(bool bar);
 int tray_width(void);
-void tray_paint(Ctx *c, int x, int h);
-void tray_press(Surf *bar, int x, int idx, uint32_t button);
+void tray_paint(Ctx *c, int x, int h, int mark);
+void tray_click(TrayItem *it, Surf *from, int x, int w, uint32_t button);
 void tray_scroll(int idx, int dir);
-int tray_hidden(void);                           /* cuantos van en la cajita (la flechita ^) */
-void tray_box(Surf *bar, int x, int w);          /* abre o cierra la cajita */
-bool tray_box_drop(void);                        /* se solto sobre la barra un icono arrastrado desde la cajita */
-void tray_hide(int idx);                         /* el icono idx de la barra pasa a la cajita */
+void tray_move(TrayItem *it, bool bar, int pos);
+
+/* bar/tray_box.c */
+bool tray_box_arrow(void);                      /* hay que mostrar la flechita ^ */
+void tray_box(Surf *bar, int x, int w);         /* abre o cierra la cajita */
+void tray_box_place(const BarData *b, int cx);  /* cx: el centro de la flechita */
+bool tray_box_owns(const Surf *f);
+void tray_box_gone(const TrayItem *it);
+void tray_drag_begin(Surf *f, Surf *bar, TrayItem *it, int vk); /* f: donde se apreto; vk: icono de sistema, si no es de una app */
+void tray_drag_over(int x, int y);
+bool tray_drag_end(void);
+int tray_drag_mark(const BarData *b);
 
 /* bar/network.c */
 void bar_refresh_net(void);
@@ -159,14 +169,13 @@ void bar_paint(Surf *f, Ctx *c);
 /* bar/tooltip.c */
 void tooltip_hide(void);
 void tooltip_update(void);
-void tooltip_hover(Surf *bar, int kind, int idx, int x);
+void tooltip_hover(Surf *bar, int kind, int idx, int x, int up);
 void tooltip_output_gone(Output *o);
 
 /* bar/order.c */
 extern int status_order[NSTAT]; /* como Windows 10; los medidores a la izquierda */
 bool is_meter(int k);
 bool is_stat(int k);
-bool status_drag_gap(int kind); /* se esta arrastrando */
 void status_order_load(void);
 void status_order_save(void);
 void status_order_move(int kind, int to);

@@ -30,8 +30,10 @@ void bar_stat_open(int k, Surf *bar, int ax, int aw, uint32_t button) {
 /* el icono que sigue al raton: se pone como imagen del puntero (lo mueve el compositor, sin costo) */
 static struct { Surf s; pixman_image_t *img; } drag_icon_surf;
 static void drag_icon_paint(Surf *f, Ctx *c) {
-  fill_round(c, 0, 0, 30, 30, 4, 0x55000000 | (S.accent & 0xffffff));
-  if (drag_icon_surf.img) icon_draw(c, drag_icon_surf.img, 7, 7, 16);
+  static const pixman_color_t FADED = {.alpha = 0xb000}; /* deslavado, como en Windows */
+  pixman_image_t *m = pixman_image_create_solid_fill(&FADED);
+  pixman_image_composite32(PIXMAN_OP_OVER, drag_icon_surf.img, m, c->img, 0, 0, 0, 0, 0, 0, 16 * c->s, 16 * c->s);
+  pixman_image_unref(m);
 }
 void drag_icon(Surf *from, pixman_image_t *img) {
   if (drag_icon_surf.s.s) { pointer_surface(NULL, 0, 0); surf_destroy(&drag_icon_surf.s); }
@@ -41,6 +43,6 @@ void drag_icon(Surf *from, pixman_image_t *img) {
   surf_init(&drag_icon_surf.s);
   drag_icon_surf.s.out = from->out;
   drag_icon_surf.s.paint = drag_icon_paint;
-  surf_plain(&drag_icon_surf.s, 30, 30);
-  pointer_surface(drag_icon_surf.s.s, 15, 15);
+  surf_plain(&drag_icon_surf.s, 16, 16);
+  pointer_surface(drag_icon_surf.s.s, 8, 8);
 }

@@ -1,13 +1,14 @@
-/* bar/tray.c: bandeja del sistema (StatusNotifierItem), sus menus y la cajita ^ */
+/* bar/tray.c: bandeja del sistema (StatusNotifierItem), sus menus, y cuales van en la barra y en que orden */
 /* Bandeja del sistema (StatusNotifierItem): somos el "watcher" y el "host" a la vez.
  * Los menus de las apps (com.canonical.dbusmenu) se muestran con el mismo menu de la barra. */
 #include "bar/bar.h"
+#include <limits.h>
 
 #define SNI "org.kde.StatusNotifierItem"
 #define WATCHER "org.kde.StatusNotifierWatcher"
 
-typedef struct Item {
-  struct Item *next;
+typedef struct TrayItem {
+  struct TrayItem *next;
   char *bus, *path, *key, *id; /* id: el "Id" de la app (steam, discord...), para recordar si va en la barra o en la cajita */
   char *icon, *att_icon, *theme_path, *menu, *status, *title, *tip;
   bool is_menu;
@@ -30,8 +31,8 @@ static void item_free(Item *it) {
 }
 static bool has_icon(Item *it) { return (it->icon && *it->icon) || (it->att_icon && *it->att_icon) || it->pix; }
 /* ---------- en la barra o en la cajita: por defecto todos van en la barra; ~/.config/labwc/tray-hidden lista los que tu mandaste a la cajita ---------- */
-static char *hid_txt;
-static bool hid_read;
+static char *hid_txt, *ord_txt;
+static bool hid_read, ord_read;
 static const char *item_id(Item *it) { return it->id && *it->id ? it->id : it->icon && *it->icon ? it->icon : it->key; }
 static bool on_bar(Item *it) {
   if (S.tray_all) return true;
@@ -62,25 +63,72 @@ static void set_on_bar(Item *it, bool on) {
   save_cfg("tray-hidden", n);
   bar_dirty_all();
 }
-static Item *nth(int idx, bool bar) { /* el idx-esimo de la barra (bar) o de la cajita */
+TrayItem *tray_at(int idx, bool bar) { /* el idx-esimo de la barra (bar) o de la cajita */
   int i = 0;
   for (Item *it = items; it; it = it->next)
     if (has_icon(it) && on_bar(it) == bar && i++ == idx) return it;
   return NULL;
 }
-static Item *visible(int idx) { return nth(idx, true); }
-static int count(bool bar) {
+bool tray_on_bar(TrayItem *it) { return on_bar(it); }
+int tray_count(bool bar) {
   int n = 0;
   for (Item *it = items; it; it = it->next) n += has_icon(it) && on_bar(it) == bar;
   return n;
 }
-int tray_count(void) { return count(true); }
-/* los iconos de sistema que no estan en la barra van en la cajita, al final (como Windows 10) */
-static int vkind(int i) { int j = i - count(false); return j >= 0 ? bar_hidden_kind(j) : 0; }
-int tray_hidden(void) { return count(false) + bar_hidden_n(); }
 int tray_width(void) {
-  int n = tray_count();
+  int n = tray_count(true);
   return n ? 24 * n + 8 : 0;
+}
+/* ---------- orden: ~/.config/labwc/tray-order, un "Id" por linea; los que no estan van al final ---------- */
+static int rank(Item *it) {
+  if (!ord_read) { ord_txt = read_in(G.cfg, "tray-order"); ord_read = true; }
+  const char *id = item_id(it);
+  size_t l = strlen(id);
+  int n = 0;
+  for (const char *p = ord_txt; p && *p; n++) {
+    const char *e = p + strcspn(p, "\n");
+    if ((size_t)(e - p) == l && !strncmp(p, id, l)) return n;
+    p = *e ? e + 1 : e;
+  }
+  return INT_MAX;
+}
+static void put_before(Item *it, Item *before) { /* NULL: al final */
+  Item **p = &items;
+  while (*p && *p != it) p = &(*p)->next;
+  if (*p) *p = it->next;
+  for (p = &items; *p && *p != before;) p = &(*p)->next;
+  it->next = *p;
+  *p = it;
+}
+static void put_in_order(Item *it) {
+  int r = rank(it);
+  Item *o = items;
+  while (o && (o == it || rank(o) <= r)) o = o->next;
+  if (r < INT_MAX) put_before(it, o);
+}
+static void order_save(void) { /* los de apps cerradas conservan su lugar */
+  char *old = ord_txt, *rest = old, *l, *n = NULL;
+  size_t len;
+  FILE *f = open_memstream(&n, &len);
+  Item *it = items;
+  while ((l = strsep(&rest, "\n"))) {
+    if (!*l) continue;
+    bool here = false;
+    for (Item *o = items; o; o = o->next) here |= !strcmp(item_id(o), l);
+    if (!here) fprintf(f, "%s\n", l);
+    else if (it) { fprintf(f, "%s\n", item_id(it)); it = it->next; }
+  }
+  for (; it; it = it->next) fprintf(f, "%s\n", item_id(it));
+  fclose(f);
+  free(old);
+  ord_txt = n;
+  save_cfg("tray-order", n);
+}
+void tray_move(TrayItem *it, bool bar, int pos) { /* pos: delante del que ocupa ese lugar en la barra o en la cajita */
+  Item *before = tray_at(pos, bar);
+  if (before != it) { put_before(it, before); order_save(); }
+  set_on_bar(it, bar);
+  bar_dirty_all();
 }
 static pixman_image_t *item_img(Item *it, int px) {
   bool att = it->status && !strcmp(it->status, "NeedsAttention") && it->att_icon && *it->att_icon;
@@ -95,21 +143,14 @@ static pixman_image_t *item_img(Item *it, int px) {
   }
   return img ? img : app_icon_get(NULL, px);
 }
-static int drag_slot = -1;
-void tray_drag_slot(int idx) { if (idx != drag_slot) { drag_slot = idx; bar_dirty_all(); } }
-pixman_image_t *tray_img(int idx, int px) { Item *it = visible(idx); return it ? item_img(it, px) : NULL; }
-void tray_paint(Ctx *c, int x, int h) {
-  int i = 0;
-  for (Item *it = items; it; it = it->next) {
-    if (!has_icon(it) || !on_bar(it)) continue;
-    if (i == drag_slot) { i++; continue; } /* se esta arrastrando: queda el hueco */
-    icon_draw(c, item_img(it, 16 * c->s), x + 8 + i * 24, (h - 16) / 2, 16);
-    i++;
-  }
+pixman_image_t *tray_img(TrayItem *it, int px) { return item_img(it, px); }
+void tray_paint(Ctx *c, int x, int h, int mark) { /* mark: delante de cual caeria el que se arrastra (-1: ninguno) */
+  int n = tray_count(true);
+  for (int i = 0; i < n; i++) icon_draw(c, item_img(tray_at(i, true), 16 * c->s), x + 8 + i * 24, (h - 16) / 2, 16);
+  if (mark >= 0) fill(c, x + 4 + MIN(mark, n) * 24, 4, 1, h - 8, C_FG);
 }
-
-const char *tray_tip(int idx) { /* el globo que pide la app; si no, su nombre */
-  Item *it = visible(idx);
+const char *tray_tip(int idx, bool bar) { /* el globo que pide la app; si no, su nombre */
+  Item *it = tray_at(idx, bar);
   return !it ? NULL : it->tip && *it->tip ? it->tip : it->title && *it->title ? it->title : it->id;
 }
 
@@ -157,6 +198,7 @@ static int got_props(sd_bus_message *m, void *u, sd_bus_error *e) {
   it->get = sd_bus_slot_unref(it->get);
   if (sd_bus_message_is_method_error(m, NULL)) return 0;
   free(it->pix); it->pix = NULL;
+  bool first = !it->id;
   for (const char *k = NULL; bus_next(m, "sv", &k);) {
     char **s = !strcmp(k, "IconName") ? &it->icon : !strcmp(k, "Id") ? &it->id : !strcmp(k, "AttentionIconName") ? &it->att_icon
                : !strcmp(k, "IconThemePath") ? &it->theme_path : !strcmp(k, "Menu") ? &it->menu : !strcmp(k, "Status") ? &it->status
@@ -166,6 +208,7 @@ static int got_props(sd_bus_message *m, void *u, sd_bus_error *e) {
     else if (!strcmp(k, "IconPixmap")) read_pixmap(it, m);
     else if (!strcmp(k, "ToolTip")) read_tip(it, m);
   }
+  if (first) put_in_order(it);
   bar_dirty_all();
   return 0;
 }
@@ -237,6 +280,7 @@ static int name_changed(sd_bus_message *m, void *u, sd_bus_error *e) {
     Item *it = *p;
     if (!strcmp(it->bus, name)) {
       *p = it->next;
+      tray_box_gone(it);
       sd_bus_emit_signal(G.user, "/StatusNotifierWatcher", WATCHER, "StatusNotifierItemUnregistered", "s", it->key);
       item_free(it);
       bar_dirty_all();
@@ -247,7 +291,7 @@ static int name_changed(sd_bus_message *m, void *u, sd_bus_error *e) {
 
 /* ---------- clics y menus ---------- */
 typedef struct { char *bus, *menu; } MenuRef;
-static struct { Surf *bar; int x; sd_bus_slot *call; MenuRef *ref; } pend; /* ref: de quien es el menu pedido */
+static struct { Surf *from; int x, w; sd_bus_slot *call; MenuRef *ref; } pend; /* ref: de quien es el menu pedido */
 static void ref_free(void *p) {
   MenuRef *r = p;
   free(r->bus); free(r->menu); free(r);
@@ -299,7 +343,7 @@ static void parse_node(sd_bus_message *m, int depth, Vec *v) {
 static int got_layout(sd_bus_message *m, void *u, sd_bus_error *e) {
   MenuRef *r = u;
   pend.call = sd_bus_slot_unref(pend.call);
-  if (sd_bus_message_is_method_error(m, NULL) || !surf_alive(pend.bar)) { ref_free(r); return 0; } /* quitaron esa pantalla mientras contestaba */
+  if (sd_bus_message_is_method_error(m, NULL) || !surf_alive(pend.from)) { ref_free(r); return 0; } /* quitaron esa pantalla mientras contestaba */
   uint32_t rev;
   Vec v = {0};
   sd_bus_message_read(m, "u", &rev);
@@ -311,7 +355,7 @@ static int got_layout(sd_bus_message *m, void *u, sd_bus_error *e) {
     v.v[n++] = v.v[i];
   }
   while (n && v.v[n - 1].sep) free(v.v[--n].label);
-  menu_show(pend.bar, pend.x, 26, v.v, n, menu_clicked, r, ref_free);
+  menu_show(pend.from, pend.x, pend.w, v.v, n, menu_clicked, r, ref_free);
   return 0;
 }
 static void open_menu(Item *it) {
@@ -338,135 +382,16 @@ static int activated(sd_bus_message *m, void *u, sd_bus_error *e) {
   if (sd_bus_message_is_method_error(m, NULL)) open_menu(it); /* la app no sabe "activarse": mostrar su menu */
   return 0;
 }
-static void item_click(Item *it, Surf *bar, int x, uint32_t button) {
-  pend.bar = bar; pend.x = x;
+void tray_click(TrayItem *it, Surf *from, int x, int w, uint32_t button) { /* from: la barra o la cajita; x y w: donde esta el icono */
+  pend.from = from; pend.x = x; pend.w = w;
   if (button == BTN_RIGHT || (button == BTN_LEFT && it->is_menu)) open_menu(it);
   else if (button == BTN_LEFT) {
     it->act = sd_bus_slot_unref(it->act);
     sd_bus_call_method_async(G.user, &it->act, it->bus, it->path, SNI, "Activate", activated, it, "ii", 0, 0);
   } else if (button == BTN_MIDDLE) sd_bus_call_method_async(G.user, NULL, it->bus, it->path, SNI, "SecondaryActivate", NULL, NULL, "ii", 0, 0);
 }
-void tray_press(Surf *bar, int x, int idx, uint32_t button) {
-  Item *it = visible(idx);
-  if (it) item_click(it, bar, x, button);
-}
-void tray_hide(int idx) {
-  Item *it = visible(idx);
-  if (it && !S.tray_all) set_on_bar(it, false);
-}
-
-/* ---------- la cajita (flechita ^ de Windows 10): rejilla de iconos encima de la barra ---------- */
-#define CELL 40
-static struct { Surf surf, *bar; int ax, aw, hover, down, x0, y0; bool open, moved; } F = {.hover = -1, .down = -1};
-bool tray_box_open(void) { return F.open; }
-static int box_cols(int n) { int c = 1; while (c * c < n) c++; return MIN(c, 5); }
-void tray_box_close(void) {
-  if (!F.open) return;
-  F.open = false;
-  surf_destroy(&F.surf);
-  kb_release();
-  bar_dirty_all();
-}
-static int box_at(int x, int y) {
-  int n = tray_hidden(), cols = box_cols(n);
-  if (x < 0 || y < 0) return -1;
-  int i = y / CELL * cols + x / CELL;
-  return x / CELL < cols && i < n ? i : -1;
-}
-static void box_paint(Surf *f, Ctx *c) {
-  fill(c, 0, 0, f->w, f->h, C_MENU);
-  int n = tray_hidden(), cols = box_cols(n), px = 16 * c->s;
-  for (int i = 0; i < n; i++) {
-    Item *it = nth(i, false);
-    int x = i % cols * CELL, y = i / cols * CELL;
-    if (i == F.hover) fill(c, x, y, CELL, CELL, C_MENU_HOT);
-    if (F.moved && i == F.down) continue; /* se esta arrastrando */
-    pixman_image_t *img = it ? item_img(it, px) : vkind(i) ? bar_stat_img(vkind(i), px) : NULL;
-    if (img) icon_draw(c, img, x + (CELL - 16) / 2, y + (CELL - 16) / 2, 16);
-  }
-}
-static void box_size(int *w, int *h) {
-  int n = MAX(tray_hidden(), 1), cols = box_cols(n), rows = (n + cols - 1) / cols;
-  *w = cols * CELL; *h = rows * CELL;
-}
-static void box_cell_dirty(int i) {
-  int cols = box_cols(tray_hidden());
-  if (i >= 0) surf_dirty_rect(&F.surf, i % cols * CELL, i / cols * CELL, CELL, CELL);
-}
-static void box_motion(Surf *f, int x, int y) {
-  if (F.down >= 0 && !F.moved && (abs(x - F.x0) > 6 || abs(y - F.y0) > 6)) {
-    F.moved = true;
-    Item *it = nth(F.down, false);
-    int k = vkind(F.down);
-    drag_icon(f, it ? item_img(it, 16 * f->scale) : k ? bar_stat_img(k, 16 * f->scale) : NULL);
-    surf_dirty(f);
-  }
-  int i = F.down >= 0 ? F.down : box_at(x, y);
-  if (i != F.hover) { box_cell_dirty(F.hover); box_cell_dirty(i); F.hover = i; }
-}
-static void box_leave(Surf *f) {
-  /* arrastrar un icono fuera de la cajita (hacia la barra) lo deja en la barra; labwc no avisa al soltar fuera de ella */
-  if (F.down >= 0) { drag_icon(NULL, NULL); tray_box_drop(); return; }
-  box_cell_dirty(F.hover);
-  F.hover = -1;
-}
-static void box_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
-  F.down = box_at(x, y); F.x0 = x; F.y0 = y; F.moved = false;
-}
-static void box_release(Surf *f, int x, int y, uint32_t button) {
-  int i = F.down;
-  bool moved = F.moved;
-  F.down = -1;
-  if (moved) { drag_icon(NULL, NULL); surf_dirty(f); }
-  Item *it = i >= 0 ? nth(i, false) : NULL;
-  int vk = i >= 0 ? vkind(i) : 0;
-  if (!it && !vk) return;
-  bool out = S.bar_top ? y < 0 : y >= f->h; /* soltado sobre la barra: se queda en la barra */
-  if (vk) {
-    if (moved) { if (out && button == BTN_LEFT) { tray_box_close(); bar_stat_set(vk, true); } return; }
-    if (box_at(x, y) != i) return;
-    Surf *bar = F.bar; int ax = F.ax, aw = F.aw;
-    tray_box_close();
-    bar_stat_open(vk, bar, ax, aw, button);
-    return;
-  }
-  if (moved) { if (out && button == BTN_LEFT) { set_on_bar(it, true); tray_box_close(); } return; }
-  if (box_at(x, y) != i) return;
-  Surf *bar = F.bar;
-  int ax = F.ax;
-  tray_box_close(); /* como Windows: al usar un icono la cajita se cierra */
-  item_click(it, bar, ax, button);
-}
-bool tray_box_drop(void) {
-  if (F.down < 0) return false;
-  Item *it = nth(F.down, false);
-  int vk = vkind(F.down);
-  F.down = -1;
-  drag_icon(NULL, NULL);
-  if (it) set_on_bar(it, true);
-  tray_box_close();
-  if (vk) bar_stat_set(vk, true);
-  return true;
-}
-/* la cerro el compositor (clic en otra ventana): hay que destruirla igual. Antes solo se apuntaba como cerrada, y al abrirla
- * otra vez quedaba dos veces en la lista de superficies: la barra se trababa para siempre */
-static void box_closed(Surf *f) { if (F.down >= 0 && F.moved) drag_icon(NULL, NULL); F.down = -1; tray_box_close(); }
-void tray_box(Surf *bar, int x, int w) {
-  if (F.open) { tray_box_close(); return; }
-  if (!tray_hidden() || !bar->ls) return;
-  popups_close();
-  surf_init(&F.surf);
-  F.surf.opaque = true;
-  F.surf.paint = box_paint; F.surf.motion = box_motion; F.surf.leave = box_leave;
-  F.surf.press = box_press; F.surf.release = box_release; F.surf.closed = box_closed;
-  F.bar = bar; F.ax = x; F.aw = w; F.hover = F.down = -1; F.open = true;
-  int bw, bh;
-  box_size(&bw, &bh);
-  surf_flyout(&F.surf, bar, x, bw, bh);
-  bar_dirty_all();
-}
 void tray_scroll(int idx, int dir) {
-  Item *it = visible(idx);
+  Item *it = tray_at(idx, true);
   if (it) sd_bus_call_method_async(G.user, NULL, it->bus, it->path, SNI, "Scroll", NULL, NULL, "is", -dir * 120, "vertical");
 }
 

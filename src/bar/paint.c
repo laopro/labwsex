@@ -76,8 +76,7 @@ static int meters_mod(Ctx *c, BarData *b, int right, int kind) {
     if (!S.meter[i]) continue;
     int w = meter_w(c, i), h = BAR_H - 10, on = h * meter_v[i] / 100;
     hit_add(b, x, w, kind, i);
-    if (status_drag_gap(kind)) {}
-    else if (i >= M_TEMP) text_draw(c, F_NORMAL, x + p, 0, BAR_H, 0, i == M_TEMP && meter_v[i] >= 86 ? C_RED : C_FG, meter_val[i]); /* 86: 90 °C */
+    if (i >= M_TEMP) text_draw(c, F_NORMAL, x + p, 0, BAR_H, 0, i == M_TEMP && meter_v[i] >= 86 ? C_RED : C_FG, meter_val[i]); /* 86: 90 °C */
     else {
       fill(c, x + p, 5, 6, h, C_BTN);
       fill(c, x + p, 5 + h - on, 6, on, meter_v[i] >= 90 ? C_RED : C_ACCENT_LINE);
@@ -87,7 +86,7 @@ static int meters_mod(Ctx *c, BarData *b, int right, int kind) {
   }
   return x0;
 }
-/* Wi-Fi, Bluetooth, volumen y bateria: su icono y, si acaso, un texto. Al arrastrarlo queda el hueco, como en Windows */
+/* Wi-Fi, Bluetooth, volumen y bateria: su icono y, si acaso, un texto. Al arrastrarlo sigue en su lugar, como en Windows */
 static int status_mod(Ctx *c, BarData *b, int right, int kind, const char *text) {
   static const char *const NAME[K_NKIND] = {[K_NET] = "Net", [K_VOL] = "Vol", [K_BT] = "BT", [K_BAT] = "Bat"}; /* si el tema no tiene el icono */
   int size = 16, pad = 4, sep = 4; /* 24 px por icono, como Windows 10 */
@@ -95,10 +94,8 @@ static int status_mod(Ctx *c, BarData *b, int right, int kind, const char *text)
   if (!img) return text_mod(c, b, right, 9, text ? text : NAME[kind], kind);
   int w = size + 2 * pad + (text ? sep + text_width(c, F_NORMAL, text) : 0), x = right - w;
   button(c, b, kind, x, w);
-  if (!status_drag_gap(kind)) {
-    icon_draw(c, img, x + pad, (BAR_H - size) / 2, size);
-    if (text) text_draw(c, F_NORMAL, x + pad + size + sep, 0, BAR_H, 0, C_FG, text);
-  }
+  icon_draw(c, img, x + pad, (BAR_H - size) / 2, size);
+  if (text) text_draw(c, F_NORMAL, x + pad + size + sep, 0, BAR_H, 0, C_FG, text);
   return x;
 }
 /* botones de ventanas al arrastrar: el arrastrado sigue al raton y los demas se deslizan a su lugar.
@@ -127,16 +124,17 @@ static void anim_done(void) {
 }
 /* bandeja del sistema y la flechita ^; devuelve donde termina */
 static int tray_mod(Ctx *c, BarData *b, int r) {
-  int nt = tray_count();
+  int nt = tray_count(true);
   if (nt) {
     int w = tray_width(), x = r - w;
-    tray_paint(c, x, BAR_H);
+    tray_paint(c, x, BAR_H, tray_drag_mark(b));
     for (int i = 0; i < nt; i++) hit_add(b, x + 4 + i * 24, 24, K_TRAY, i);
     r = x - 4;
   }
-  if (tray_hidden()) { /* la flechita ^ de Windows 10: los demas iconos estan en la cajita */
+  if (tray_box_arrow()) { /* la flechita ^ de Windows 10: los demas iconos estan en la cajita */
     int w = 24, x = r - w;
     button(c, b, K_TRAYBOX, x, w);
+    tray_box_place(b, x + w / 2);
     draw_icon(c, S.bar_top ? "pan-down-symbolic" : "pan-up-symbolic", x + 4, (BAR_H - 16) / 2, 16);
     r = x - 2;
   }
