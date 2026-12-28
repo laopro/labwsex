@@ -33,6 +33,9 @@ static const struct { const char *name; void (*fn)(void); void (*args)(const cha
     {"alttab", win_alttab_key},
     {"grab-keys", c_grab_keys}, /* de Settings: la ventana con el foco recibe tambien los atajos, para elegir uno */
     {"showdesk", show_desktop},   /* Win+D */
+    {"minimize-all", win_minimize_all}, /* Win+M */
+    {"restore-all", win_restore_all},   /* Win+Shift+M */
+    {"only-active", win_only_active},   /* Win+Inicio */
     {"osd", .args = bar_osd},     /* teclas de volumen, microfono y brillo */
     {"volume", bar_refresh_volume},       /* el volumen cambio fuera de la barra */
     {"layout", bar_layout_changed},       /* Win+Espacio: cambio el idioma del teclado */

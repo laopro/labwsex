@@ -97,21 +97,36 @@ static void restore_hidden(Win *front) {
   marks_clear();
   if (front) win_activate(front);
 }
-void show_desktop(void) {
-  popups_close();
+static bool any_shown(Win *but) { Win *w; wl_list_for_each(w, &wins, link) if (!w->min && w != but) return true; return false; }
+static void hide_all(Win *but) { /* minimizar y recordar que estaba a la vista; la activa al final para no revolver el orden */
+  Win *w;
+  wl_list_for_each(w, &wins, link) w->hidden = w->min || w == but ? 0 : w->active ? 2 : 1;
+  for (int k = 1; k <= 2; k++) wl_list_for_each(w, &wins, link) if (w->hidden == k) zwlr_foreign_toplevel_handle_v1_set_minimized(w->h);
+}
+void win_restore_all(void) {
   Win *w, *front = NULL;
-  bool any = false;
+  wl_list_for_each(w, &wins, link) if (w->hidden == 2) front = w;
+  if (!front) { uint64_t t = 0; wl_list_for_each(w, &wins, link) if (w->hidden && w->act_ms >= t) { t = w->act_ms; front = w; } }
+  restore_hidden(front);
+}
+static void keys_start(void) {
+  popups_close();
   if (marks_dead_ms) marks_clear(); /* se abrio otra ventana despues: esto ya es otro "mostrar escritorio" */
-  wl_list_for_each(w, &wins, link) any |= !w->min;
-  if (any) { /* minimizar todo y recordar que estaba a la vista; la activa al final para no revolver el orden */
-    wl_list_for_each(w, &wins, link) w->hidden = w->min ? 0 : w->active ? 2 : 1;
-    wl_list_for_each(w, &wins, link) if (w->hidden == 1) zwlr_foreign_toplevel_handle_v1_set_minimized(w->h);
-    wl_list_for_each(w, &wins, link) if (w->hidden == 2) zwlr_foreign_toplevel_handle_v1_set_minimized(w->h);
-  } else { /* segunda pulsacion: devolverlas */
-    wl_list_for_each(w, &wins, link) if (w->hidden == 2) front = w;
-    if (!front) { uint64_t t = 0; wl_list_for_each(w, &wins, link) if (w->hidden && w->act_ms >= t) { t = w->act_ms; front = w; } }
-    restore_hidden(front);
-  }
+}
+void show_desktop(void) { /* la segunda vez las devuelve */
+  keys_start();
+  if (any_shown(NULL)) hide_all(NULL); else win_restore_all();
+}
+void win_minimize_all(void) {
+  keys_start();
+  if (any_shown(NULL)) hide_all(NULL);
+}
+void win_only_active(void) {
+  Win *w, *a = NULL;
+  keys_start();
+  wl_list_for_each(w, &wins, link) if (w->active) a = w;
+  if (!a) return;
+  if (any_shown(a)) hide_all(a); else restore_hidden(a);
 }
 
 /* ---------- eventos de ventanas ---------- */
@@ -247,8 +262,8 @@ bool bar_win_active(void) {
 }
 
 /* ---------- atajos ---------- */
-void win_up_key(void) { /* Win+Arriba: trae la ventana recien minimizada; si no hay, maximiza o acomoda la activa */
-  Win *m = last_min;
+void win_up_key(void) { /* Win+Arriba: maximiza o acomoda la activa; si ya no queda ninguna, trae la recien minimizada */
+  Win *m = bar_win_active() ? NULL : last_min;
   last_min = NULL;
   if (m && m->min) win_activate(m); else labwc_do(DO_MAXIMIZE);
 }

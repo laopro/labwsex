@@ -5,8 +5,10 @@
 const KeyName KEY_NAMES[] = {
     {"Windows", "A-F4", "Close window / power menu"}, {"Windows", "W-Tab", "Switch windows"}, {"Windows", "W-Up", "Maximize"},
     {"Windows", "W-Down", "Restore / minimize"}, {"Windows", "W-Left", "Left half of the screen"}, {"Windows", "W-Right", "Right half of the screen"},
+    {"Windows", "W-S-Up", "Full height"}, {"Windows", "W-S-Down", "Minimize"},
     {"Windows", "W-S-Left", "Move to the screen on the left"}, {"Windows", "W-S-Right", "Move to the screen on the right"},
     {"Windows", "W-C-t", "Always on top"}, {"Windows", "W-d", "Show desktop"}, {"Windows", "W-m", "Minimize everything"},
+    {"Windows", "W-S-m", "Bring everything back"}, {"Windows", "W-Home", "Minimize the other windows"},
     {"Apps and menus", "Super_L", "Start menu"}, {"Apps and menus", "W-s", "Search"}, {"Apps and menus", "W-e", "File manager"},
     {"Apps and menus", "C-A-t", "Terminal"}, {"Apps and menus", "C-S-Escape", "Task manager"}, {"Apps and menus", "W-i", "Settings"},
     {"Apps and menus", "W-v", "Clipboard history"}, {"Apps and menus", "W-x", "Start button menu"}, {"Apps and menus", "W-Pause", "About this computer"},

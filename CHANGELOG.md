@@ -16,6 +16,9 @@ This is the first numbered development build. Existing installations may show a 
 - Start can shrink to just the app list, and Search is always as tall as Start.
 - The notification panel looks like the Action Center of Windows 10: full height, grouped by app, with Night light, Project, Screen snip and All settings below. Night light left the battery panel. Hovering a notification or an app shows an X to remove it.
 - Ctrl+A on the desktop no longer selects files that do not fit on the screen, so Delete cannot take them.
+- Super+arrows do what Windows 10 does from every position, checked key by key against a real one: pressing the same side
+  again moves the window to the other half, quarters go across, and Super+Shift+Up makes it as tall as the screen
+- Super+M only minimizes, Super+Shift+M brings the windows back, and Super+Home minimizes the others
 - Less work while moving the pointer: sliders, the hidden icons box and the screenshot bar only redraw the part that changes.
 - Fixed: the arrow keys on a volume or brightness slider could move it 6% instead of 5%, tray icon click areas drifted into the next item, and two notifications could end up with the same number.
 - Win+V: choosing a picture while in a terminal now pastes it (Ctrl+V) instead of doing nothing.

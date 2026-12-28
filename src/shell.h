@@ -323,6 +323,9 @@ void win_up_key(void);
 void win_alttab_key(void);
 void win_close_key(void);
 void show_desktop(void);
+void win_minimize_all(void);
+void win_restore_all(void);
+void win_only_active(void); /* minimiza las demas, o las devuelve */
 bool bar_win_active(void);
 const char *last_app(void); /* app_id de la ultima ventana activa ("" si ninguna) */
 
