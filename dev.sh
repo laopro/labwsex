@@ -2,7 +2,7 @@
 # Trabajar en labwsex:
 #   ./dev.sh build        compila en dist/bin (solo lo que cambio)
 #   ./dev.sh test [NOMBRE...]   compila y corre las pruebas de tests/ a la vez, sin tocar tu escritorio
-#   ./dev.sh asan [NOMBRE...]   lo mismo con detectores de errores de memoria (menus y session)
+#   ./dev.sh asan [NOMBRE...]   lo mismo con detectores de errores de memoria (menus, session y desktop)
 #   ./dev.sh looks [BIN]   fotos de cada pagina, panel y estilo de barra, antes (lo instalado, o BIN) y ahora: dice cuales cambiaron
 #   ./dev.sh live         lo instala en tu escritorio como lo haria "labwsex update", conservando lo tuyo
 #   ./dev.sh map          rehace el mapa de archivos de AGENTS.md
@@ -15,7 +15,7 @@ run() { # run CARPETA_BIN CARPETA_BUILD PRUEBA...
   log=$(mktemp -d); trap 'rm -rf "$log"' EXIT
   for n in "$@"; do
     case $n in
-      menus|stuck) set -- dbus-run-session -- python3 "tests/$n.py" "$b" "$o" ;;
+      menus|stuck|desktop) set -- dbus-run-session -- python3 "tests/$n.py" "$b" "$o" ;;
       focus) set -- python3 tests/focus.py "$b" "$o" ;;
       session|lock|bluetooth|shortcuts) set -- dbus-run-session -- python3 "tests/$n.py" "$b" ;;
       files|startup|settings) set -- python3 "tests/$n.py" "$b/labwc-settings" ;;
@@ -29,13 +29,13 @@ run() { # run CARPETA_BIN CARPETA_BUILD PRUEBA...
 cmd=${1:-}; [ $# = 0 ] || shift
 case $cmd in
   build) build ;;
-  test) build; [ $# -gt 0 ] || set -- structure menus stuck focus session lock bluetooth settings shortcuts files startup packages update install; run "$OUT/bin" "$OUT/build" "$@" ;;
+  test) build; [ $# -gt 0 ] || set -- structure menus desktop stuck focus session lock bluetooth settings shortcuts files startup packages update install; run "$OUT/bin" "$OUT/build" "$@" ;;
   asan)
     make -s -j"$(nproc)" -C src asan ASAN_DIR="$OUT/asan"
     # exitcode=1 al primer error; lo que GTK y fontconfig no sueltan al salir no cuenta
     export ASAN_OPTIONS=detect_leaks=0:abort_on_error=0:exitcode=99:log_path="$OUT/asan/informe" UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1:log_path="$OUT/asan/informe"
     rm -f "$OUT"/asan/informe.*
-    [ $# -gt 0 ] || set -- menus session
+    [ $# -gt 0 ] || set -- menus session desktop
     r=0; run "$OUT/asan/bin" "$OUT/asan/build" "$@" || r=1
     for f in "$OUT"/asan/informe.*; do [ -e "$f" ] && { head -n 40 "$f"; r=1; }; done
     exit $r ;;

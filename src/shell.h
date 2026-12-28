@@ -440,7 +440,8 @@ int name_rank(const char *key); /* que "Name[...]" conviene mas en el idioma del
 bool dentry_read(const char *path, DEntry *e); /* .desktop -> campos (nombre traducido) */
 void dentry_free(DEntry *e);
 char *exec_line(const char *exec, bool term);      /* Exec= lista para sh (term: dentro de la terminal) */
-char *exec_file_line(const char *exec, bool term); /* igual, con el archivo en "$1" */
+char *exec_file_line(const char *exec, bool term); /* igual, con los archivos en "$1" o "$@" */
+int dentry_actions(const char *path, char **names, char **execs, int max);
 
 /* draw/fonts.c */
 void fonts_reset(void);

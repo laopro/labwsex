@@ -1,0 +1,76 @@
+#!/bin/sh
+# Extraer y comprimir desde el menu del escritorio: archive here|folder|zip ARCHIVO...
+# Trabaja en una carpeta oculta al lado y al final mueve lo hecho: nunca pisa nada ni deja cosas a medias.
+# Lo que se escriba aqui es un error, y la barra lo avisa.
+exec 2>&1 </dev/null
+what=$1; shift
+dir=${1%/*} tmp= note=
+quit() { [ -n "$note" ] && kill "$note" 2>/dev/null; [ -n "$tmp" ] && { chmod -R u+rwX "$tmp"; rm -rf "$tmp"; } 2>/dev/null; }
+trap quit EXIT
+trap 'exit 1' HUP INT TERM
+tell() { notify-send -a Files -i package-x-generic "$1" "$2" >/dev/null 2>&1; }
+begin() { # tarda mas de 3 segundos: se avisa que sigue, y luego que ya acabo
+  title=$1 name=$2; ( sleep 3; tell "$1…" "$2" ) >/dev/null 2>&1 & note=$!
+  tmp=$(mktemp -d "$dir/.labwsex-XXXXXX") && mkdir "$tmp/x"
+}
+finish() { kill -0 "$note" 2>/dev/null || tell "$title: done" "$name"; quit; tmp= note=; }
+split() { # nombre -> stem y ext
+  case $1 in ?*.tar.*) stem=${1%.tar.*} ;; ?*.*) stem=${1%.*} ;; *) stem=$1 ;; esac
+  ext=${1#"$stem"}
+}
+put() { # mover $1 a "$dir/$2$3", o "$2 (2)$3" si ya existe
+  n=$2$3 i=2
+  while [ -e "$dir/$n" ] || [ -L "$dir/$n" ]; do n="$2 ($i)$3" i=$((i + 1)); done
+  [ -d "$1" ] && [ ! -L "$1" ] && chmod u+rwx "$1"
+  mv -nT -- "$1" "$dir/$n"
+}
+unpack() { # de $1 a "$tmp/x"; el motivo del fallo queda en $why
+  why="no program installed can open it"
+  case $1 in *.tar | *.tar.* | *.tgz | *.tbz | *.tbz2 | *.txz | *.tzst) tools="tar bsdtar 7z 7zz" ;; *) tools="7z 7zz 7za bsdtar unzip unrar" ;; esac
+  for t in $tools; do
+    command -v $t >/dev/null || continue
+    chmod -R u+rwX "$tmp/x"; rm -rf "$tmp/x"; mkdir "$tmp/x" || return
+    # la contrasena "-" es para que no la pregunten: aqui nadie la puede escribir
+    case $t in
+      7z*) out=$($t x -y -bso0 -bsp0 -p- -o"$tmp/x" -- "$1" 2>&1); r=$?; [ $r = 1 ] && r=0 ;;   # 1: solo advertencias
+      unzip) out=$(unzip -q -P - "$1" -d "$tmp/x" 2>&1); r=$?; [ $r = 1 ] && r=0 ;;
+      unrar) out=$(unrar x -idq -p- -- "$1" "$tmp/x/" 2>&1); r=$? ;;
+      *) out=$($t -xf "$1" -C "$tmp/x" 2>&1); r=$? ;;
+    esac
+    [ $r = 0 ] && return 0
+    case $out in
+      *[Pp]assword* | *[Pp]assphrase* | *[Ee]ncrypted*) why="it has a password. Open it with your archive app to type it"; return 1 ;;
+      *"No space left"*) why="there is not enough space"; return 1 ;;
+    esac
+    why="it is damaged or not supported"
+  done
+  return 1
+}
+if [ "$what" = zip ]; then
+  first=${1##*/}
+  if [ -d "$1" ]; then stem=$first; else split "$first"; fi
+  name=$stem
+  for p; do shift; set -- "$@" "./${p##*/}"; done
+  begin Compressing "$name.zip" && cd "$dir" || exit 1
+  if command -v zip >/dev/null; then out=$(zip -qry "$tmp/a.zip" "$@" 2>&1)
+  elif z=$(command -v 7z || command -v 7zz); then out=$("$z" a -tzip -snl -bso0 -bsp0 "$tmp/a.zip" "$@" 2>&1)
+  elif command -v bsdtar >/dev/null; then out=$(bsdtar -a -cf "$tmp/a.zip" "$@" 2>&1)
+  else out="install zip or 7zip"; false; fi || { echo "$stem.zip: $(echo "$out" | sed '/^[[:space:]]*$/d' | tail -n 1)"; exit 1; }
+  put "$tmp/a.zip" "$stem" .zip
+  finish
+  exit
+fi
+for a; do
+  base=${a##*/}
+  begin Extracting "$base" || exit 1
+  if ! unpack "$a"; then echo "$base: $why"; quit; tmp= note=; continue; fi
+  if [ "$what" = folder ]; then split "$base"; [ -n "$ext" ] || stem="$stem files"; put "$tmp/x" "$stem" ""
+  else
+    for f in "$tmp"/x/* "$tmp"/x/.[!.]* "$tmp"/x/..?*; do
+      [ -e "$f" ] || [ -L "$f" ] || continue
+      if [ -d "$f" ]; then stem=${f##*/} ext=; else split "${f##*/}"; fi
+      put "$f" "$stem" "$ext"
+    done
+  fi
+  finish
+done

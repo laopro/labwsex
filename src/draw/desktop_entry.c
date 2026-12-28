@@ -103,7 +103,7 @@ char *desktop_lookup(const char *app_id, const char *key) {
   free(s);
   return v;
 }
-/* Exec= -> orden para sh: quita %f %u %k...; con file, %f y %u son "$1" (y si no los trae, va al final) */
+/* Exec= -> orden para sh: quita %f %u %k...; con file, %f y %u son "$1", %F y %U son "$@" (sin ninguno, "$1" va al final) */
 static char *exec_make(const char *exec, bool term, bool file) {
   char *cmd = malloc(strlen(exec) * 2 + 32 + sizeof TERM_SH), *d = cmd;
   bool put = !file;
@@ -111,10 +111,43 @@ static char *exec_make(const char *exec, bool term, bool file) {
   for (const char *o = exec; *o; o++) {
     if (*o != '%' || !o[1]) { *d++ = *o; continue; }
     if (*++o == '%') *d++ = '%';
-    else if (file && strchr("fFuU", *o)) { d += sprintf(d, "\"$1\""); put = true; }
+    else if (file && strchr("fFuU", *o)) { d += sprintf(d, *o < 'a' ? "\"$@\"" : "\"$1\""); put = true; }
   }
   strcpy(d, put ? "" : " \"$1\"");
   return cmd;
 }
 char *exec_line(const char *exec, bool term) { return exec_make(exec, term, false); }
 char *exec_file_line(const char *exec, bool term) { return exec_make(exec, term, true); }
+/* acciones del .desktop (Firefox: New Window...): Actions=a;b; y sus [Desktop Action a] con Name y Exec. Devuelve cuantas; se liberan fuera */
+int dentry_actions(const char *path, char **names, char **execs, int max) {
+  FILE *f = fopen(path, "re");
+  if (!f) return 0;
+  char line[1024], *list = NULL, *name = NULL, *exec = NULL;
+  int n = 0, best = 1, rank;
+  bool entry = false, act = false;
+  for (;;) {
+    bool eof = !fgets(line, sizeof line, f);
+    if (!eof) line[strcspn(line, "\r\n")] = 0;
+    if (eof || line[0] == '[') {
+      if (act && name && exec && n < max) { names[n] = name; execs[n++] = exec; name = exec = NULL; } /* cierra la accion anterior */
+      free(name); free(exec);
+      name = exec = NULL;
+      best = 1;
+      if (eof) break;
+      entry = !strcmp(line, "[Desktop Entry]");
+      char id[256] = "";
+      if (!strncmp(line, "[Desktop Action ", 16)) snprintf(id, sizeof id, ";%.*s;", (int)strcspn(line + 16, "]"), line + 16);
+      act = *id && list && strstr(list, id);
+      continue;
+    }
+    char *v = strchr(line, '=');
+    if (!v) continue;
+    *v++ = 0;
+    if (entry && !strcmp(line, "Actions")) { free(list); if (asprintf(&list, ";%s;", v) < 0) list = NULL; }
+    else if (act && (rank = name_rank(line)) >= best) { free(name); name = strdup(v); best = rank; }
+    else if (act && !strcmp(line, "Exec")) { free(exec); exec = strdup(v); }
+  }
+  free(list);
+  fclose(f);
+  return n;
+}

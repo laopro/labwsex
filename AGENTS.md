@@ -35,7 +35,7 @@ En Settings: `cfg_file`. Lo demas es `static` de su archivo.
 **Ajuste nuevo.** 1) Una linea en `core/settings.def` crea `S.campo` y lo lee; el ultimo dato (`FX_*`) dice que rehacer al cambiar.
 2) La fila en `settings/pg_*.c` con `ui_switch`, `ui_spin` o `ui_combo`, misma seccion, clave y valor de fabrica. El ultimo argumento en
 TRUE corre `apply`: solo si cambia algo de labwc, y entonces se lee con `val` en el archivo de su tema de `config/labwc/apply.d/`:
-`input.sh` teclado y raton, `windows.sh` Alt+Tab y barra de titulo, `bar.sh` espacio de la barra, `old.sh` arreglos a `rc.xml` viejos.
+`input.sh` teclado y raton, `windows.sh` Alt+Tab y barra de titulo, `bar.sh` espacio de la barra, `qt.sh` aspecto de las apps de Qt, `old.sh` arreglos a `rc.xml` viejos.
 
 **Orden o atajo.** Una linea en `COMMANDS` (`core/commands.c`); el atajo en `config/labwc/rc.xml` con `labwc-msg ORDEN`. Para quien ya tiene
 su `rc.xml`, `merge_rc` en `system/deploy.py` agrega lo nuevo y quita lo retirado.
@@ -47,6 +47,8 @@ otra en `PANES` de `bar/bar.c` (boton y nombre).
 mandar a la cajita ^, una linea en `HIDEABLE` de `bar/status.c`.
 
 **Menu.** Arreglo de `MItem` y `menu_show` (pegado a la barra) o `menu_show_at` (en un punto). Ejemplo: `status_menu` en `bar/status.c`.
+
+**Opcion en el menu de un icono.** Una linea en `ACTIONS` de `desk/actions.c` (clase de archivo, texto y orden de sh). Una clase nueva (`K_*`) se reconoce en `desk/kinds.c`.
 
 **Pagina de Settings.** `settings/pg_x.c`, prototipo en `settings/settings.h` y una linea en `PAGES` de `settings/window.c` (categoria, nombre, icono y palabras del buscador).
 
@@ -132,17 +134,19 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `watch_files.c`: vigilar settings.ini, el fondo y las apps predeterminadas (inotify)
 
 **src/desk/**
+- `actions.c`: lo que el menu de un icono ofrece segun el tipo de archivo (ACTIONS), y las acciones propias de Thunar (uca.xml)
 - `desk.c`: escritorio: arranque, vigilar la carpeta, crear carpeta o archivo y ordenes "desk ..."
 - `desk_menu.c`: menu de clic derecho del escritorio vacio (lee menu.xml)
 - `dnd.c`: arrastrar iconos a otras apps y soltar archivos en el escritorio
 - `files.c`: abrir, copiar y cortar los iconos seleccionados
 - `grid.c`: cuadricula: que celda ocupa cada icono
-- `item_menu.c`: menu de clic derecho de un icono
+- `item_menu.c`: menu de clic derecho de un icono. Que ofrece segun el archivo: actions.c, open_with.c y kinds.c
 - `items.c`: cada icono: nombre, imagen, miniatura, dibujo, mostrarlo y quitarlo
 - `keys.c`: teclado del escritorio: flechas, Enter, Supr, F2, Ctrl+C/X/V/Z/Y y escribir para buscar
+- `kinds.c`: que es cada archivo: su tipo MIME y sus clases (carpeta, comprimido, imagen, programa...) para el menu
 - `mouse.c`: raton del escritorio: clic, doble clic, arrastrar iconos y seleccionar con recuadro
 - `open.c`: doble clic: abrir carpeta, app, enlace, programa o archivo
-- `open_with.c`: "Open with": apps que sirven para un tipo de archivo
+- `open_with.c`: "Open with": las apps que abren todos los archivos elegidos, la predeterminada primero
 - `positions.c`: posiciones guardadas de los iconos (~/.config/labwc/desktop-icons)
 - `rename.c`: cambiar nombre (F2): caja de texto y guardar
 - `scan.c`: leer la carpeta Escritorio y crear o quitar iconos
@@ -207,6 +211,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `main.c`: arranque de labwc-settings y sus modos sin ventana (--find, --title-icons, --restore-trash...)
 - `monitor_arrange.c`: acomodar las pantallas arrastrandolas
 - `monitors.c`: leer y cambiar pantallas con wlr-randr
+- `open_with.c`: "open-with TIPO ARCHIVO...": elegir con que app abrir (menu del escritorio)
 - `pg_apps.c`: pagina Default apps (y la terminal)
 - `pg_bluetooth.c`: pagina Bluetooth: prenderlo y los aparatos emparejados. Las acciones las hace la barra (labwc-msg bt)
 - `pg_clipboard.c`: pagina Clipboard

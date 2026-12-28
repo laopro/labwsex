@@ -11,7 +11,7 @@ jobs:
     steps:
       - name: Install build and headless test dependencies
         run: |
-          pacman -Syu --noconfirm --needed base-devel git python gtk3 json-glib wayland fcft pixman systemd-libs libxkbcommon pam libjpeg-turbo libpng wayland-protocols labwc foot wlr-randr wtype cliphist grim dbus noto-fonts procps-ng
+          pacman -Syu --noconfirm --needed base-devel git python gtk3 json-glib wayland fcft pixman systemd-libs libxkbcommon pam libjpeg-turbo libpng wayland-protocols labwc foot wlr-randr wtype cliphist grim dbus noto-fonts procps-ng zip 7zip
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -26,5 +26,5 @@ jobs:
             # The packaged compositor requests CAP_SYS_NICE, unavailable in Docker.
             # A fresh unprivileged copy needs no file capabilities for headless tests.
             install -m 755 "$(command -v labwc)" dist/bin/labwc
-            ./dev.sh test session lock menus stuck focus settings shortcuts
+            ./dev.sh test session lock menus desktop stuck focus settings shortcuts
           '

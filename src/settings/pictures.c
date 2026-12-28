@@ -12,6 +12,20 @@ static gboolean to_jpeg(const char *src, const char *dst) {
   g_unlink(tmp);
   return ok;
 }
+/* pone una imagen de fondo. labwc-shell solo lee JPEG y PNG: de lo demas (WebP, GIF, BMP...) se guarda una copia */
+static gboolean picture_set(const char *file, const char *path) {
+  g_autofree char *cfg = g_build_filename(g_get_user_config_dir(), "labwc", file, NULL), *copy = g_strconcat(cfg, ".jpg", NULL);
+  GdkPixbufFormat *fmt = gdk_pixbuf_get_file_info(path, NULL, NULL);
+  g_autofree char *name = fmt ? gdk_pixbuf_format_get_name(fmt) : NULL;
+  gboolean direct = !g_strcmp0(name, "jpeg") || !g_strcmp0(name, "png");
+  return (direct || to_jpeg(path, copy)) && g_file_set_contents(cfg, direct ? path : copy, -1, NULL);
+}
+int wallpaper_file(const char *path) { /* "wallpaper ARCHIVO": menu del escritorio, sin ventana */
+  if (picture_set("wallpaper", path)) return 0;
+  g_autofree char *name = g_path_get_basename(path);
+  g_print("%s: this picture cannot be used\n", name);
+  return 1;
+}
 /* file: "wallpaper" o "lockscreen" (este ademas puede volver a usar el fondo del escritorio) */
 static void picture_dialog(const char *file) {
   gboolean lockscr = !strcmp(file, "lockscreen");
@@ -43,12 +57,7 @@ static void picture_dialog(const char *file) {
   }
   if (r == GTK_RESPONSE_ACCEPT) {
     char *path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(d));
-    GdkPixbufFormat *fmt = path ? gdk_pixbuf_get_file_info(path, NULL, NULL) : NULL;
-    char *name = fmt ? gdk_pixbuf_format_get_name(fmt) : NULL, *copy = g_strconcat(cfg, ".jpg", NULL);
-    /* labwc-shell solo lee JPEG y PNG: de lo demas (WebP, GIF, BMP...) se guarda una copia */
-    gboolean direct = !g_strcmp0(name, "jpeg") || !g_strcmp0(name, "png");
-    if (direct || (path && to_jpeg(path, copy))) g_file_set_contents(cfg, direct ? path : copy, -1, NULL);
-    g_free(name); g_free(copy);
+    if (path) picture_set(file, path);
     g_free(path);
   }
   g_free(cfg);

@@ -15,48 +15,14 @@ static void add(int act, const char *label) {
   pop.it[pop.n].act = act;
   pop.it[pop.n++].label = label;
 }
-/* acciones del .desktop (Firefox: New Window...): Actions=a;b; y sus [Desktop Action a] con Name y Exec */
-static void add_actions(App *a) {
-  FILE *f = fopen(a->path, "re");
-  if (!f) return;
-  char line[1024], *list = NULL, *name = NULL, *exec = NULL;
-  int best = 1, rank;
-  bool entry = false, act = false;
-  for (;;) {
-    bool eof = !fgets(line, sizeof line, f);
-    line[strcspn(line, "\r\n")] = 0;
-    if (eof || line[0] == '[') {
-      if (act && name && exec && pop.n < 8) { /* cierra la accion anterior */
-        add(DO_APP, name);
-        pop.it[pop.n - 1].name = name; pop.it[pop.n - 1].exec = exec;
-        name = exec = NULL;
-      }
-      free(name); free(exec);
-      name = exec = NULL;
-      best = 1;
-      if (eof) break;
-      entry = !strcmp(line, "[Desktop Entry]");
-      char id[256] = "";
-      if (!strncmp(line, "[Desktop Action ", 16)) snprintf(id, sizeof id, ";%.*s;", (int)strcspn(line + 16, "]"), line + 16);
-      act = *id && list && strstr(list, id);
-      continue;
-    }
-    char *v = strchr(line, '=');
-    if (!v) continue;
-    *v++ = 0;
-    if (entry && !strcmp(line, "Actions")) { free(list); if (asprintf(&list, ";%s;", v) < 0) list = NULL; }
-    else if (act && (rank = name_rank(line)) >= best) { free(name); name = strdup(v); best = rank; }
-    else if (act && !strcmp(line, "Exec")) { free(exec); exec = strdup(v); }
-  }
-  free(list);
-  fclose(f);
-}
 void pop_show(int x, int y, int app) {
   pop_close();
   pop.app = app;
   if (app >= 0) { /* primero lo de la app, como la lista de saltos de Windows */
     App *a = &L.apps[app];
-    add_actions(a);
+    char *name[8], *exec[8];
+    int n = dentry_actions(a->path, name, exec, 8);
+    for (int i = 0; i < n; i++) { add(DO_APP, name[i]); pop.it[pop.n - 1].name = name[i]; pop.it[pop.n - 1].exec = exec[i]; }
     add(DO_TILE, tile_of(app) >= 0 ? "Unpin from Start" : "Pin to Start");
     add(DO_TASKBAR, taskbar_pinned(a->id) ? "Unpin from taskbar" : "Pin to taskbar");
     if (strstr(a->exec, "flatpak run")) add(DO_UNINSTALL, "Uninstall"); /* Flatpak: se quita sin contrasena */

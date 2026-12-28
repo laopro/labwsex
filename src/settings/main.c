@@ -12,6 +12,7 @@ int main(int argc, char **argv) {
   if (argc >= 4 && !strcmp(mode, "--restore-trash")) return restore_files(argc, argv);
   if (argc > 2 && !strcmp(mode, "keys")) return keys_apply(argv[2]); /* lo llama apply */
   if (argc == 4 && !strcmp(mode, "--title-icons")) { g_setenv("GIO_USE_VFS", "local", TRUE); return title_icons(argv[2], argv[3]); }
+  if (argc == 3 && !strcmp(mode, "wallpaper")) return wallpaper_file(argv[2]);
   if (argc == 2 && !strcmp(mode, "--startup")) {
     if (cfg_open(NULL)) start_session_apps();
     return 0;
@@ -24,6 +25,7 @@ int main(int argc, char **argv) {
   g_autoptr(GError) error = NULL;
   gboolean ok = cfg_open(&error);
   if (!strcmp(mode, "share")) { dark_theme(); share_dialog(); return 0; } /* lo llama el portal de captura de pantalla */
+  if (argc > 3 && !strcmp(mode, "open-with")) { dark_theme(); return open_with(argv[2], argv + 3); }
   if (!strcmp(mode, "wallpaper")) { dark_theme(); wallpaper_dialog(); return 0; } /* solo el selector de fondo (menu del escritorio) */
   if (!ok && !g_error_matches(error, G_FILE_ERROR, G_FILE_ERROR_NOENT) && !cfg_repair(error->message)) return 1;
   dark_theme();

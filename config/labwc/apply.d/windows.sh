@@ -40,7 +40,7 @@ osd.window-switcher.style-thumbnail.padding: 14
 osd.window-switcher.style-thumbnail.item.width: 230
 osd.window-switcher.style-thumbnail.item.height: 170
 osd.window-switcher.style-thumbnail.item.padding: 10
-osd.window-switcher.style-thumbnail.item.icon.size: 30
+osd.window-switcher.style-thumbnail.item.icon.size: 31
 osd.window-switcher.style-thumbnail.item.active.bg.color: #3a3a3a
 osd.window-switcher.style-thumbnail.item.active.border.color: #$accent
 osd.window-switcher.style-thumbnail.item.active.border.width: 2

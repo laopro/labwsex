@@ -65,6 +65,7 @@ void ui_text_row(GtkWidget *box, const char *t);
 
 /* settings/pictures.c */
 void wallpaper_dialog(void);
+int wallpaper_file(const char *path);
 void wallpaper(GtkButton *b, gpointer u);
 void on_dim(GtkRange *r, gpointer u);
 void lock_bg(GtkButton *b, gpointer u);
@@ -106,7 +107,11 @@ void pg_notifications(GtkWidget *b);
 /* settings/pg_clipboard.c */
 void pg_clipboard(GtkWidget *b);
 
+/* settings/open_with.c */
+int open_with(const char *mime, char **files);
+
 /* settings/pg_apps.c */
+void app_default_set(GAppInfo *a, const char *const *types);
 void pg_default_apps(GtkWidget *b);
 
 /* settings/title_icons.c */

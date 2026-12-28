@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     shutil.rmtree(icons)
     # an old install: Alt+Tab look from before, the user's own line in it, and a script that is no longer shipped
     look = root/"themerc-override"
-    look.write_text(look.read_text().replace("item.icon.size: 30", "item.icon.size: 24") + "menu.border.width: 7\n")
+    look.write_text(look.read_text().replace("item.icon.size: 31", "item.icon.size: 24") + "menu.border.width: 7\n")
     (state/"installed.sha").write_text(f"{'0'*64}  {look}\n")
     shipped = subprocess.run(["git", "show", "7c2621b:config/labwc/panel"], capture_output=True).stdout
     (root/"panel").write_bytes(shipped)
@@ -68,10 +68,13 @@ ExecCondition=/bin/sh -c 'case "$XDG_CURRENT_DESKTOP" in labwc*) exit 1;; esac'
     run("install.sh", "--update")
     assert not any(block.exists() for block in blocks)
     assert "MINE=1" in (root/"environment").read_text() and not re.search("BRIDGE|A11Y", (root/"environment").read_text())
+    # KDE's Qt plugin only where it is installed
+    plugin = any(Path("/usr").glob("lib*/**/qt6/plugins/platformthemes/KDEPlasmaPlatformTheme6.so"))
+    assert ("QT_QPA_PLATFORMTHEME=" + ("kde" if plugin else "xdgdesktopportal")) in (root/"environment").read_text().splitlines()
     assert not theme.exists() and gtk.read_text() == '@import "colors.css";\n'
     assert (icons/"index.theme").is_file()
     assert "active.border.color: #0078d4\n" in look.read_text() # the accent color, in Alt+Tab
-    assert "item.icon.size: 30" in look.read_text() and "menu.border.width: 7" in look.read_text()
+    assert "item.icon.size: 31" in look.read_text() and "menu.border.width: 7" in look.read_text()
     assert not shipped or not (root/"panel").exists()
     assert (root/"osd").read_text() == "my own script\n"
     (state/"installed.sha").unlink()

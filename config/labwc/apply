@@ -15,16 +15,17 @@ case $accent in [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-
 icons=$(val appearance icon_theme Papirus-Dark)
 cursor=$(val appearance cursor_theme "$(cur XCURSOR_THEME)")
 csize=$(val appearance cursor_size "$(cur XCURSOR_SIZE)"); csize=${csize:-24}
-for f in input windows old bar; do . "$d/apply.d/$f.sh"; done
+for f in input windows old bar qt; do . "$d/apply.d/$f.sh"; done
 
 # modos parciales, para el instalador y autostart
 stage=
 case $1 in
   --stage) stage=1 ;;   # el instalador, en una carpeta temporal: solo la configuracion de labwc
-  --title-icons) title_icons && reload; exit 0 ;;   # el instalador, ya instalado, y al entrar: apps nuevas
+  --title-icons) env_qt; title_icons && reload; exit 0 ;;   # el instalador, ya instalado, y al entrar: apps nuevas
 esac
 
 env_input
+env_qt
 rc_input
 rc_old
 title_size

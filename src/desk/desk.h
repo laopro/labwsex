@@ -47,9 +47,21 @@ struct RenameState {
   struct wp_viewport *vp;
 };
 /* ---------- raton ---------- */
-/* "Open with ›": las apps que dicen abrir ese tipo de archivo (mimeapps.list + mimeinfo.cache), la predeterminada primero */
-typedef struct { char *name, *icon, *exec; bool term; } OApp;
-enum { DM_OPEN = 1, DM_DELETE, DM_RENAME, DM_EMPTY, DM_CUT, DM_COPY, DM_PROPS, DM_RESTORE, DM_BULK, DM_WITH = 100 };
+/* ---------- menu de un icono ---------- */
+enum { K_ANY = 1, K_DIR = 2, K_ARCHIVE = 4, K_IMAGE = 8, K_PROG = 16, K_LOCKED = 32, K_APP = 64, K_LAUNCHER = 128 }; /* LOCKED, LAUNCHER: sin permiso */
+enum { PROG_SCRIPT = 1, PROG_ELF };
+#define SEL_MIMES 12
+/* orden de sh con los archivos en "$@" y ~/.config/labwc en "$0". each: una vez por archivo; wait: su salida es un error; sub: en el submenu */
+typedef struct { char *sh, *icon; const char *what; bool each, wait, sub; } SelCmd;
+typedef struct {
+  Item *it; /* el del clic */
+  char **path, *mime[SEL_MIMES]; /* tipos distintos */
+  int n, nmime, ncmd, nm;
+  unsigned kinds; /* las clases que cumplen todos */
+  SelCmd *cmd;
+  MItem *m;
+} Sel;
+#define sel_cmd(s, label, sh, ...) sel_cmd_add(s, label, sh, (SelCmd){__VA_ARGS__})
 
 /* desk/desk.c */
 extern struct DeskState D;
@@ -98,15 +110,21 @@ void rename_end(void);
 void rename_commit(void);
 void rename_key(uint32_t sym, const char *u);
 
+/* desk/kinds.c */
+int prog_kind(const char *path);
+char *file_mime(const Item *t, const char *path);
+unsigned file_kinds(const Item *t, const char *path, const char *mime);
+
 /* desk/open_with.c */
-extern OApp openwith[16];
-extern int openwith_n;
-extern char *openwith_path;
-void openwith_clear(void);
-void openwith_find(const char *mime);
-void openwith_run(int i);
+void openwith_add(Sel *s);
+
+/* desk/actions.c */
+void actions_add(Sel *s, bool low);
+void thunar_actions_add(Sel *s);
 
 /* desk/item_menu.c */
+MItem *sel_item(Sel *s, const char *label, int id);
+void sel_cmd_add(Sel *s, const char *label, const char *sh, SelCmd c);
 void item_menu(Item *t, int x, int y);
 
 /* desk/mouse.c */

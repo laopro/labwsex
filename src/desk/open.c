@@ -2,20 +2,11 @@
 #include "desk/desk.h"
 
 /* Ejecutable con permiso (como Windows con un .exe/.bat): un script (#!) abre en una terminal que se queda
- * abierta solo si fallo; un programa (ELF, AppImage) se ejecuta directo. Se mira el contenido y no solo el
- * permiso: en discos NTFS/FAT todo tiene permiso de ejecucion */
+ * abierta solo si fallo; un programa (ELF, AppImage) se ejecuta directo */
 static bool run_exec(const char *p) {
-  struct stat st;
-  if (stat(p, &st) || !S_ISREG(st.st_mode) || access(p, X_OK)) return false;
-  unsigned char h[4] = {0};
-  int fd = open(p, O_RDONLY | O_CLOEXEC);
-  if (fd < 0) return false;
-  ssize_t n = read(fd, h, sizeof h);
-  close(fd);
-  bool script = n >= 2 && h[0] == '#' && h[1] == '!';
-  bool elf = n == 4 && !memcmp(h, "\x7f" "ELF", 4);
-  if (!script && !elf) return false;
-  if (script) {
+  int kind = access(p, X_OK) ? 0 : prog_kind(p);
+  if (!kind) return false;
+  if (kind == PROG_SCRIPT) {
     const char *v[] = {term_path, "-e", "sh", "-c",
       "cd \"$(dirname \"$1\")\" && \"$1\"; r=$?; [ $r = 0 ] || { printf '\\n[Finished with error %d. Press Enter to close]' $r; read x; }", "sh", p, NULL};
     spawn(v, -1);

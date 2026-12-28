@@ -5,6 +5,10 @@
 This is the first numbered development build. Existing installations may show a date and commit instead.
 
 ### Desktop
+- The right-click menu of a desktop icon now depends on the file: Extract here and Extract to a folder for archives, Set as desktop background for pictures, Open in terminal for folders, Run and Run in terminal for programs and scripts, and the app's own actions (such as New window) and Pin to taskbar for app shortcuts. Any file can also be compressed to ZIP or have its path copied, and your own custom actions from Thunar are there too.
+- Open with is always there: your default app goes first, it opens all the selected files, and "Choose another app…" lists every app and can remember your choice.
+- The icon in the title bar of a window is at the left edge, as in Windows 10, instead of in the middle of its button.
+- KDE apps such as KolourPaint no longer show black icons on a dark background, if KDE's Qt plugin (plasma-integration) is installed. It applies the next time you sign in.
 - Win+1 to 9 count the buttons you see when windows of the same app are combined.
 - The desktop no longer freezes with a pipe named like an app, nor when a file is deleted while you rename it. Undo never sends a file that was not yours to undo to the Recycle Bin.
 - Clipboard: after copying a password, the text copied just before it is never offered again; and what you copied stays even if the app closes at once.
