@@ -59,7 +59,12 @@ static void item_thumb_clear(Item *t) {
   t->thumbnail = NULL;
   t->thumb_px = t->thumb_pending = 0;
 }
-void item_fill(Item *t) {
+bool item_fill(Item *t, bool force) { /* false: sigue igual y no hay que redibujarlo */
+  char *p = t->file ? item_path(t) : NULL;
+  struct stat st;
+  if (p && stat(p, &st) < 0) memset(&st, 0, sizeof st);
+  if (p && !force && t->label && t->thumb_dev == st.st_dev && t->thumb_ino == st.st_ino && t->thumb_ctime.tv_sec == st.st_ctim.tv_sec &&
+      t->thumb_ctime.tv_nsec == st.st_ctim.tv_nsec) { free(p); return false; }
   free(t->label); free(t->icon); free(t->icon2); free(t->exec); free(t->url);
   t->label = t->icon = t->icon2 = t->exec = t->url = NULL;
   t->dir = t->app = t->term = t->thumb = false;
@@ -67,11 +72,8 @@ void item_fill(Item *t) {
     t->label = strdup("Recycle Bin");
     t->icon = strdup(D.trash_full ? "user-trash-full" : "user-trash");
     t->icon2 = strdup("user-trash");
-    return;
+    return true;
   }
-  char *p = item_path(t);
-  struct stat st;
-  if (stat(p, &st) < 0) memset(&st, 0, sizeof st);
   size_t n = strlen(t->file);
   if (S_ISDIR(st.st_mode)) { t->dir = true; t->icon = strdup("folder"); }
   else if (S_ISREG(st.st_mode) && n > 8 && !strcmp(t->file + n - 8, ".desktop") && desktop_entry(t, p, &st)) {}
@@ -90,6 +92,7 @@ void item_fill(Item *t) {
   t->thumb_ctime = st.st_ctim;
   if (!t->label) t->label = strdup(t->file);
   free(p);
+  return true;
 }
 
 /* ---------- dibujo ---------- */
@@ -179,7 +182,6 @@ void item_show(Item *t) {
     t->x = t->y = -1;
   }
   item_place(t, GX + t->col * CW, GY + t->row * CH);
-  surf_dirty(&t->surf);
 }
 void item_free(Item *t) {
   if (D.kitem == t && D.kfocus) { /* se borro el icono con el teclado (Supr): labwc activaria otra ventana */

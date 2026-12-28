@@ -32,6 +32,7 @@ int prepare_sleep(sd_bus_message *m, void *u, sd_bus_error *e) {
     sleep_timeout = sd_event_source_disable_unref(sleep_timeout);
     lock_resumed();
     idle_reload(); /* prende las pantallas y cuenta la inactividad desde cero */
+    lid_awake();
     take_inhibitor(); /* al final: espera la respuesta de logind */
     return 0;
   }

@@ -23,9 +23,8 @@ typedef struct Note {
   bool osd;
   pixman_image_t *img; /* imagen propia del aviso */
   int img_px;
-  uint8_t *raw;
-  int rw, rh, rstride, rch;
-  bool ralpha;
+  uint8_t *raw; /* RGBA, ya reducida */
+  int rw, rh;
   sd_event_source *timer;
   int y, h; /* posicion dentro de la superficie */
 } Note;

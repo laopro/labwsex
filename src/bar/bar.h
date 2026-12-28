@@ -42,7 +42,7 @@ enum { M_RAM, M_CPU, M_NET, M_TEMP, M_FREQ, NM }; /* los medidores: su lugar en 
 
 /* estado de los iconos de la derecha: lo pone cada modulo y lo leen el dibujo, los globos y los menus.
  * icon: el de panel del tema y, si no existe, el simbolico */
-extern struct BatState { bool have, plugged; int pct; char icon[2][48]; } bat;
+extern struct BatState { bool have, plugged, saver; int pct; char icon[2][48]; } bat;
 extern struct NetState { enum { NET_OFF, NET_WIRED, NET_WIFI } kind; int pct; char icon[2][48]; } net; /* pct: senal, -1 si no se sabe */
 extern struct VolState { int pct; bool muted; char icon[2][48]; } vol; /* pct -1: sin sonido */
 
@@ -126,10 +126,6 @@ int tray_hidden(void);                           /* cuantos van en la cajita (la
 void tray_box(Surf *bar, int x, int w);          /* abre o cierra la cajita */
 bool tray_box_drop(void);                        /* se solto sobre la barra un icono arrastrado desde la cajita */
 void tray_hide(int idx);                         /* el icono idx de la barra pasa a la cajita */
-
-/* bar/battery.c */
-int battery_minutes(bool charging);
-void bar_refresh_battery(void);
 
 /* bar/network.c */
 void bar_refresh_net(void);

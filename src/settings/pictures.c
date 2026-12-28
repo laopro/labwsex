@@ -3,10 +3,10 @@
 
 /* copia que la barra sabe leer (WebP, GIF...), de 3840 px como mucho */
 static gboolean to_jpeg(const char *src, const char *dst) {
-  g_autoptr(GdkPixbuf) p = gdk_pixbuf_new_from_file(src, NULL);
-  if (!p) return FALSE;
-  int w = gdk_pixbuf_get_width(p), h = gdk_pixbuf_get_height(p);
-  g_autoptr(GdkPixbuf) small = w > 3840 ? gdk_pixbuf_scale_simple(p, 3840, (int)((double)h * 3840 / w), GDK_INTERP_BILINEAR) : g_object_ref(p);
+  int w = 0, h = 0;
+  if (!gdk_pixbuf_get_file_info(src, &w, &h)) return FALSE;
+  /* reducida al leerla: una foto enorme no pasa entera por la memoria si su formato lo permite */
+  g_autoptr(GdkPixbuf) small = w > 3840 || h > 7680 ? gdk_pixbuf_new_from_file_at_scale(src, 3840, 7680, TRUE, NULL) : gdk_pixbuf_new_from_file(src, NULL);
   g_autofree char *tmp = g_strconcat(dst, ".tmp", NULL);
   gboolean ok = small && gdk_pixbuf_save(small, tmp, "jpeg", NULL, "quality", "92", NULL) && !g_rename(tmp, dst);
   g_unlink(tmp);

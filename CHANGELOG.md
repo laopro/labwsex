@@ -5,6 +5,18 @@
 This is the first numbered development build. Existing installations may show a date and commit instead.
 
 ### Desktop
+- Desktops with many files use less CPU: when a file changes, only its icon is read and drawn again.
+- Copying hundreds of files and pasting them pastes all of them.
+- Notifications with big pictures no longer fill the memory while they wait on the screen, and changing the volume doesn't redraw them.
+- Win+V releases the pictures you already scrolled past. The lock screen with a plain color no longer keeps a full picture in memory.
+- "Extract" and "Compress" say so if the result can't be saved.
+- Settings > Power is in order: screen, sleep, power button and lid, power mode and battery.
+- Power mode: one for battery and another for plugged in. Each is remembered and comes back by itself when you plug in or unplug.
+- Battery saver can be always on while on battery, or turned on and off in the battery panel. The battery icon shows it.
+- Choose what closing the lid does, on battery and plugged in, without a password.
+- Limit battery charging, on laptops that can do it, so the battery lasts more years.
+- The screen turns off one minute after you stop using it while locked (it can be turned off), and never while an app is playing a video.
+- Before turning off, the screen dims softly to half, 15 seconds before. If the taskbar restarts while it is dimmed, the brightness comes back.
 - The right-click menu of a desktop icon now depends on the file: Extract here and Extract to a folder for archives, Set as desktop background for pictures, Open in terminal for folders, Run and Run in terminal for programs and scripts, and the app's own actions (such as New window) and Pin to taskbar for app shortcuts. Any file can also be compressed to ZIP or have its path copied, and your own custom actions from Thunar are there too.
 - Open with is always there: your default app goes first, it opens all the selected files, and "Choose another app…" lists every app and can remember your choice.
 - The icon in the title bar of a window is at the left edge, as in Windows 10, instead of in the middle of its button.

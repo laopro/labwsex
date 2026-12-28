@@ -17,7 +17,8 @@ struct wl_buffer *one_shot(int w, int h, bool half, uint32_t **px);
 int name_reply(sd_bus_message *m, void *u, sd_bus_error *e);
 
 /* system/inhibit.c */
-bool media_playing(void);
+enum { MEDIA_SOUND = 1, MEDIA_VIDEO };
+int media_playing(int wait);
 void screensaver_init(void);
 
 /* system/logind.c */
@@ -26,6 +27,12 @@ int logind_inhibit(const char *what, const char *why, const char *mode);
 
 /* system/power.c */
 void take_power_key(void);
+
+/* system/lid.c */
+void lid_awake(void);
+
+/* system/screens.c */
+bool lid_shut(void);
 
 /* system/sleep.c */
 void take_inhibitor(void);

@@ -61,6 +61,12 @@ static void paint(Surf *f, Ctx *c) { /* titulo, "Clear all" y una tarjeta por el
   }
   for (int i = L.top + rows() + 1; i < MIN(L.nidx, L.top + rows() + 3); i++) /* las dos que siguen, para que al bajar ya esten */
     clip_thumb(&L.clips[L.idx[i]], (w - 52) * c->s, (CARD - 14) * c->s);
+  for (int i = 0; i < L.nidx; i++) { /* las que quedaron lejos se sueltan; al volver se leen otra vez */
+    Clip *k = &L.clips[L.idx[i]];
+    if (!k->thumb || (i >= L.top - 6 && i <= L.top + rows() + 6)) continue;
+    pixman_image_unref(k->thumb);
+    k->thumb = NULL; k->tried = false;
+  }
   clip_set(c, all);
   scrollbar(c, f->w - PAD + 3, HEAD, rows() * ROW, L.top * ROW + L.off, L.nidx * ROW);
 }

@@ -99,3 +99,22 @@ sd_event_source *timer_after(uint64_t ms, sd_event_time_handler_t fn, void *data
   sd_event_add_time(G.ev, &s, CLOCK_MONOTONIC, now + ms * 1000, 10000, fn, data);
   return s;
 }
+/* manda s por fd y lo cierra, sin trabar la barra si el otro lee despacio (o es ella misma pegando) */
+typedef struct { char *s; size_t n, at; } Send;
+static int send_more(sd_event_source *src, int fd, uint32_t ev, void *u) {
+  Send *o = u;
+  ssize_t w = 0;
+  while (o->at < o->n && (w = write(fd, o->s + o->at, o->n - o->at)) > 0) o->at += w;
+  if (o->at < o->n && w < 0 && (errno == EAGAIN || errno == EINTR)) return 0;
+  sd_event_source_disable_unref(src);
+  close(fd);
+  free(o->s); free(o);
+  return 0;
+}
+void fd_send(int fd, const char *s) {
+  Send *o = calloc(1, sizeof *o);
+  sd_event_source *src = NULL;
+  if (o) { o->s = strdup(s); o->n = o->s ? strlen(s) : 0; }
+  fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+  if (!o || sd_event_add_io(G.ev, &src, fd, EPOLLOUT, send_more, o) < 0) { close(fd); if (o) free(o->s); free(o); }
+}

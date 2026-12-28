@@ -1,6 +1,27 @@
 /* notify/service.c: servicio org.freedesktop.Notifications (D-Bus) */
 #include "notify/notify.h"
 
+/* image-data: RGB(A) por filas con "rowstride". Se guarda chica: puede venir de 16 MB y esperar turno con otras 40 */
+static void image_keep(Note *n, const uint8_t *src, int w, int h, int stride, int ch, bool alpha) {
+  int f = MAX(1, MAX(w, h) / 192), rw = MAX(1, w / f), rh = MAX(1, h / f);
+  uint8_t *raw = malloc((size_t)rw * rh * 4), *d = raw;
+  if (!raw) return;
+  for (int y = 0; y < rh; y++)
+    for (int x = 0; x < rw; x++, d += 4) { /* el promedio de cada cuadro de f x f */
+      uint32_t sum[3] = {0}, as = 0, k = 0;
+      for (int j = y * f; j < MIN(h, (y + 1) * f); j++)
+        for (int i = x * f; i < MIN(w, (x + 1) * f); i++, k++) {
+          const uint8_t *s = src + (size_t)j * stride + i * ch;
+          uint32_t a = alpha ? s[3] : 255;
+          for (int c = 0; c < 3; c++) sum[c] += s[c] * a;
+          as += a;
+        }
+      for (int c = 0; c < 3; c++) d[c] = as ? sum[c] / as : 0;
+      d[3] = as / k;
+    }
+  free(n->raw);
+  n->raw = raw; n->rw = rw; n->rh = rh;
+}
 static void read_hints(sd_bus_message *m, Note *n) {
   for (const char *k = NULL; bus_next(m, "sv", &k);) {
     char **s = !strcmp(k, "image-path") || !strcmp(k, "image_path") ? &n->icon : !strcmp(k, "desktop-entry") ? &n->entry
@@ -15,16 +36,10 @@ static void read_hints(sd_bus_message *m, Note *n) {
       int alpha;
       const void *p;
       size_t len;
-      uint8_t *raw;
       if (sd_bus_message_read(m, "iiibii", &w, &h, &stride, &alpha, &bits, &ch) > 0 &&
           sd_bus_message_read_array(m, 'y', &p, &len) > 0 && bits == 8 && (ch == 3 || ch == 4) &&
-          w > 0 && w <= 2048 && h > 0 && h <= 2048 && stride >= w * ch && len <= (16u << 20) &&
-          len >= (uint64_t)stride * (h - 1) + w * ch && (raw = malloc(len))) {
-        memcpy(raw, p, len);
-        free(n->raw);
-        n->raw = raw;
-        n->rw = w; n->rh = h; n->rstride = stride; n->rch = ch; n->ralpha = alpha && ch == 4;
-      }
+          w > 0 && w <= 2048 && h > 0 && h <= 2048 && stride >= w * ch && len <= (16u << 20) && len >= (uint64_t)stride * (h - 1) + w * ch)
+        image_keep(n, p, w, h, stride, ch, alpha && ch == 4);
       sd_bus_message_exit_container(m);
       sd_bus_message_exit_container(m);
     }

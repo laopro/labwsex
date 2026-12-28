@@ -23,15 +23,16 @@ int find_local(const char *term) {
     g_autoptr(GDir) d = g_dir_open(dir, 0, NULL);
     if (!d) continue;
     const char *name;
+    GStatBuf st;
     while (budget > 0 && count < 48 && bytes < 6000 && g_get_monotonic_time() < end && (name = g_dir_read_name(d))) {
       budget--;
       if (*name == '.' || !g_utf8_validate(name, -1, NULL)) continue;
       g_autofree char *path = g_build_filename(dir, name, NULL);
-      if (strlen(path) > 1024 || strpbrk(path, "\n\r\t") || g_file_test(path, G_FILE_TEST_IS_SYMLINK)) continue;
-      gboolean folder = g_file_test(path, G_FILE_TEST_IS_DIR);
+      if (strlen(path) > 1024 || strpbrk(path, "\n\r\t") || g_lstat(path, &st) || S_ISLNK(st.st_mode)) continue;
+      gboolean folder = S_ISDIR(st.st_mode);
       if (folder && queue.length < 1024 && strcmp(dir, home) && strcmp(name, "node_modules")) g_queue_push_tail(&queue, g_strdup(path));
       g_autofree char *fold = g_utf8_casefold(name, -1);
-      if (strstr(fold, needle) && (folder || g_file_test(path, G_FILE_TEST_IS_REGULAR))) {
+      if (strstr(fold, needle) && (folder || S_ISREG(st.st_mode))) {
         bytes += printf("%c%s\n", folder ? 'D' : 'F', path);
         count++;
       }

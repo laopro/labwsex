@@ -31,12 +31,11 @@ static bool archive(const char *m) {
   for (size_t i = 0; i < sizeof A / sizeof *A; i++) if (!strcmp(m + 12, A[i])) return true;
   return strstr(m, "compressed-tar") != NULL;
 }
-unsigned file_kinds(const Item *t, const char *path, const char *mime) {
+unsigned file_kinds(const Item *t, const char *path, const char *mime, bool one) { /* one: es el unico elegido; solo asi hace falta saber si es un programa */
   if (t->dir) return K_ANY | K_DIR;
   if (t->app) return K_ANY | K_APP;
   unsigned k = K_ANY | (archive(mime) ? K_ARCHIVE : 0) | (starts(mime, "image/") ? K_IMAGE : 0);
-  bool locked = access(path, X_OK) != 0;
   if (t->exec || t->url) return k | K_LAUNCHER; /* .desktop sin permiso: item_fill lo leyo, pero no es app */
-  if (strcmp(mime, "application/x-sharedlib") && prog_kind(path)) k |= K_PROG | (locked ? K_LOCKED : 0);
+  if (one && strcmp(mime, "application/x-sharedlib") && prog_kind(path)) k |= K_PROG | (access(path, X_OK) ? K_LOCKED : 0);
   return k;
 }

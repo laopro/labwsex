@@ -27,17 +27,7 @@ pixman_image_t *note_icon(Note *n, int px) {
   if (n->raw) {
     if (!n->img || n->img_px != px) {
       if (n->img) pixman_image_unref(n->img);
-      /* image-data: RGB(A) por filas con "rowstride" */
-      uint8_t *rgba = malloc((size_t)n->rw * n->rh * 4);
-      if (!rgba) { n->img = NULL; return NULL; }
-      for (int y = 0; y < n->rh; y++)
-        for (int x = 0; x < n->rw; x++) {
-          const uint8_t *s = n->raw + (size_t)y * n->rstride + (size_t)x * n->rch;
-          uint8_t *d = rgba + ((size_t)y * n->rw + x) * 4;
-          d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = n->ralpha ? s[3] : 255;
-        }
-      n->img = icon_from_rgba(rgba, n->rw, n->rh, px);
-      free(rgba);
+      n->img = icon_from_rgba(n->raw, n->rw, n->rh, px);
       n->img_px = px;
     }
     return n->img;
@@ -135,12 +125,11 @@ static void stack_paint(Surf *f, Ctx *c) {
     y += S.notif_top ? n->h + GAP : -GAP;
   }
 }
-void popups_relayout(void) {
+static void stack_relayout(void) {
   int h = 0, k = 0;
-  bool has_osd = false;
   Ctx t = {NULL, popup_stack.scale ? popup_stack.scale : 1};
   for (Note *n = notes; n; n = n->next) {
-    if (n->osd) { has_osd = true; continue; }
+    if (n->osd) continue;
     if (k++ >= MAX_SHOWN) continue;
     n->h = note_height(&t, n);
     h += n->h + (h ? GAP : 0);
@@ -159,6 +148,10 @@ void popups_relayout(void) {
     wl_surface_commit(popup_stack.s);
   } else if (!h && popup_stack.s) surf_destroy(&popup_stack);
   else if (h && popup_stack.s) { surf_resize(&popup_stack, W_NOTE, h); surf_dirty(&popup_stack); }
+}
+static void osd_relayout(void) { /* aparte: subir el volumen no redibuja los avisos */
+  bool has_osd = false, screen = !wl_list_empty(&G.outputs);
+  for (Note *n = notes; n; n = n->next) has_osd |= n->osd;
   if (has_osd && !osd.s && screen) {
     surf_init(&osd);
     osd.paint = osd_paint;
@@ -169,15 +162,18 @@ void popups_relayout(void) {
   } else if (!has_osd && osd.s) surf_destroy(&osd);
   else if (has_osd && osd.s) surf_dirty(&osd);
 }
+void popups_relayout(void) { stack_relayout(); osd_relayout(); }
 
 /* ---------- cerrar y acciones ---------- */
 void note_close(Note *n, uint32_t reason) {
   for (Note **p = &notes; *p; p = &(*p)->next)
     if (*p == n) { *p = n->next; break; }
   sd_bus_emit_signal(G.user, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "NotificationClosed", "uu", n->id, reason);
+  bool was_osd = n->osd;
   note_free(n);
+  if (was_osd) { osd_relayout(); return; }
   hover_note = hover_act = -1;
-  popups_relayout();
+  stack_relayout();
 }
 static int note_expired(sd_event_source *s, uint64_t t, void *u) {
   Note *n = u;
@@ -238,8 +234,9 @@ uint32_t popup_show(Note *n, uint32_t replaces, int timeout) {
   /* reemplazar: mismo id o misma etiqueta "sincrona" (osd) */
   Note *old = NULL;
   for (Note *o = notes; o && !old; o = o->next)
-    if ((replaces && o->id == replaces) || (n->sync && o->sync && !strcmp(o->sync, n->sync))) old = o;
+    if ((replaces && o->id == replaces) || (n->sync && o->sync && !strcmp(o->sync, n->sync)) || (n->osd && o->osd)) old = o; /* indicador solo se ve uno */
   n->id = old ? old->id : replaces ? replaces : next_id++;
+  bool swap = old && old->osd != n->osd;
   if (old) {
     for (Note **p = &notes; *p; p = &(*p)->next)
       if (*p == old) { *p = old->next; break; }
@@ -253,7 +250,8 @@ uint32_t popup_show(Note *n, uint32_t replaces, int timeout) {
   Note *last = NULL;
   for (Note *o = notes; o; o = o->next) if (!o->osd) { k++; last = o; }
   if (k > MAX_KEPT) note_close(last, 4); /* los que no caducan se quedaban para siempre, con su imagen */
-  popups_relayout();
+  if (!n->osd || swap) stack_relayout();
+  if (n->osd || swap) osd_relayout();
   return n->id;
 }
 /* labwc no avisa cuando desaparece la pantalla de un aviso: rehacerlos en una que exista */

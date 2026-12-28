@@ -44,6 +44,13 @@ def archives(d):
         assert sorted(zipfile.ZipFile(d/'inside.zip').namelist()) == ['-b.tar.gz', 'inside/', 'inside/a.txt']
         run('zip', d/'inside')
         assert (d/'inside (2).zip').exists()
+    fake = d/'fake'
+    fake.mkdir()
+    (fake/'mv').write_text('#!/bin/sh\nexit 1\n')
+    (fake/'mv').chmod(0o755)
+    env = os.environ | dict(PATH=f'{fake}:{os.environ["PATH"]}')
+    out = subprocess.run([archive, 'folder', d/'-b.tar.gz'], capture_output=True, text=True, check=False, env=env)
+    assert out.returncode and 'could not be saved' in out.stdout, 'a result that could not be moved must be reported'
     if shutil.which('7z'):
         subprocess.run(['7z', 'a', '-psecret', d/'locked.7z', d/'notes.txt'], check=True, **quiet)
         assert 'password' in run('here', d/'locked.7z')
@@ -168,6 +175,17 @@ with tempfile.TemporaryDirectory() as tmp:
         pick('b.txt', *['Down']*5, 'Return')
         wait((desk/'b.zip').exists, 'the ZIP file')
         assert len(zipfile.ZipFile(desk/'b.zip').namelist()) == 4
+        # a list of files bigger than a pipe: the desktop pastes its own copy whole
+        long = 'a name long enough to fill the pipe with only some hundreds of files '
+        for i in range(700):
+            (desk/f'{long}{i}').write_text('x')
+        time.sleep(1)
+        everything()
+        key('-M', 'ctrl', '-k', 'c', '-m', 'ctrl')
+        listed = subprocess.run(['wl-paste', '-n', '-t', 'text/uri-list'], env=env, capture_output=True, text=True, timeout=5, check=True).stdout
+        assert listed.count(long.replace(' ', '%20')) == 700, 'the list was cut'
+        key('-M', 'ctrl', '-k', 'v', '-m', 'ctrl')
+        wait(lambda: len(list(desk.glob(long+'*'))) == 1400, 'every copy')
         assert shell.poll() is None
         print('Desktop menu passed')
     finally:

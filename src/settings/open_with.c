@@ -28,9 +28,11 @@ int open_with(const char *mime, char **files) { /* mime vacio: archivos de vario
   gtk_widget_destroy(d);
   if (!a) return 0;
   GList *l = NULL;
-  for (int i = 0; files[i]; i++) l = g_list_append(l, g_file_new_for_path(files[i]));
+  for (int i = 0; files[i]; i++) l = g_list_prepend(l, g_file_new_for_path(files[i]));
+  l = g_list_reverse(l);
   g_autoptr(GError) e = NULL;
-  if (!g_app_info_launch(a, l, G_APP_LAUNCH_CONTEXT(gdk_display_get_app_launch_context(gdk_display_get_default())), &e)) ui_message(GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "The app could not be opened", e->message);
+  if (!g_app_info_launch(a, l, G_APP_LAUNCH_CONTEXT(gdk_display_get_app_launch_context(gdk_display_get_default())), &e))
+    ui_message(GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "The app could not be opened", e->message);
   g_list_free_full(l, g_object_unref);
   g_autoptr(GDBusConnection) bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL); /* las apps que se abren por D-Bus: que salga antes de cerrar */
   if (bus) g_dbus_connection_flush_sync(bus, NULL, NULL);

@@ -104,10 +104,16 @@ static void lid_read(void) {
   if (sd_bus_get_property_trivial(G.sys, "org.freedesktop.UPower", "/org/freedesktop/UPower", "org.freedesktop.UPower", "LidIsClosed", NULL, 'b', &v) >= 0)
     lid_closed = v;
 }
+bool lid_shut(void) { /* cerrada y sin otra pantalla donde seguir trabajando */
+  Output *o;
+  wl_list_for_each(o, &G.outputs, link) if (*o->conn && !internal(o->conn) && strncmp(o->conn, "HEADLESS", 8)) return false; /* una virtual no se ve */
+  lid_read();
+  return lid_closed;
+}
 static int upower_changed(sd_bus_message *m, void *u, sd_bus_error *e) {
   bool was = lid_closed;
   lid_read();
-  if (was != lid_closed) screens_changed();
+  if (was != lid_closed) { screens_changed(); if (lid_closed) lid_changed(); }
   return 0;
 }
 void screens_init(void) {

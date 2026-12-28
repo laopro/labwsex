@@ -118,7 +118,7 @@ static char *jstr(const char **pp) {
     if (c == '\\' && *p) {
       c = *p++;
       if (c == 'n') c = '\n';
-      else if (c == 'u') { unsigned v = 0; sscanf(p, "%4x", &v); p += strlen(p) >= 4 ? 4 : strlen(p); c = v < 128 ? (char)v : ' '; }
+      else if (c == 'u') { unsigned v = 0; sscanf(p, "%4x", &v); p += strnlen(p, 4); c = v < 128 ? (char)v : ' '; }
     }
     if (n + 2 > cap) r = realloc(r, cap *= 2);
     r[n++] = c;

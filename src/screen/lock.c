@@ -12,7 +12,8 @@
 
 enum { V_CLOCK, V_LOGIN };
 enum { H_NONE, H_POWER, H_GO, H_BOX, H_MENU, H_LANG, H_ROW0 = 10, H_LROW0 = 30 };
-typedef struct { Surf s; Output *o; pixman_image_t *bg; void *map; size_t mapn; } LS; /* map: bg viene del archivo preparado */
+/* map: bg viene del archivo preparado; col: sin foto, color solido */
+typedef struct { Surf s; Output *o; pixman_image_t *bg; void *map; size_t mapn; uint32_t col; } LS;
 static struct {
   struct ext_session_lock_manager_v1 *mgr;
   struct ext_session_lock_v1 *lk;
@@ -96,25 +97,24 @@ static void make_bg(LS *l, int W, int H) {
     snprintf(key, sizeof key, "1 %d %d %lld %lld.%ld %s", half, S.lock_dim, (long long)st.st_size, (long long)st.st_mtim.tv_sec, st.st_mtim.tv_nsec, bg);
     if (bg_map(l, W, H, key)) { free(bg); return; }
   }
+  l->col = bg && *bg == '#' ? 0xff000000 | (uint32_t)strtoul(bg + 1, NULL, 16) : 0xff1f2228;
+  if (!pic) { free(bg); return; }
   l->bg = pixman_image_create_bits(half ? PIXMAN_r5g6b5 : PIXMAN_x8r8g8b8, W, H, NULL, half ? (W * 2 + 3) & ~3 : W * 4);
   if (!l->bg) { free(bg); return; }
   if (half) pixman_image_set_dither(l->bg, PIXMAN_DITHER_ORDERED_BLUE_NOISE_64);
-  uint32_t col = 0xff1f2228;
-  bool img = false;
-  if (pic) img = image_cover(bg, l->bg);
-  else if (bg && *bg == '#') col = 0xff000000 | (uint32_t)strtoul(bg + 1, NULL, 16);
+  bool img = image_cover(bg, l->bg);
   free(bg);
+  if (!img) { bg_free(l); return; }
   Ctx c = {l->bg, 1};
-  if (!img) fill(&c, 0, 0, W, H, col);
-  else if (S.lock_dim > 0) fill(&c, 0, 0, W, H, (uint32_t)(S.lock_dim * 255 / 100) << 24);
-  if (img && cache && bg_save(l, W, H, key)) {
+  if (S.lock_dim > 0) fill(&c, 0, 0, W, H, (uint32_t)(S.lock_dim * 255 / 100) << 24);
+  if (cache && bg_save(l, W, H, key)) {
     pixman_image_t *mem = l->bg;
     l->bg = NULL;
     if (bg_map(l, W, H, key)) pixman_image_unref(mem); else l->bg = mem;
   }
 }
 void lock_trim(void) { /* quieta: el fondo se vuelve a mapear en el siguiente dibujo (el que no se pudo guardar se queda) */
-  for (int i = 0; i < K.n; i++) if (K.ls[i]->map) bg_free(K.ls[i]);
+  for (int i = 0; i < K.n; i++) if (K.ls[i]->map) { bg_free(K.ls[i]); K.ls[i]->col = 0; }
 }
 
 /* ---------- medidas (las usan dibujo y clics) ---------- */
@@ -277,9 +277,9 @@ static void paint_login(Surf *f, Ctx *c) {
 static void paint(Surf *f, Ctx *c) {
   LS *l = f->data;
   int W = f->w * c->s, H = f->h * c->s;
-  if (!l->bg || pixman_image_get_width(l->bg) != W || pixman_image_get_height(l->bg) != H) make_bg(l, W, H);
+  if (l->bg ? pixman_image_get_width(l->bg) != W || pixman_image_get_height(l->bg) != H : !l->col) make_bg(l, W, H);
   if (l->bg) pixman_image_composite32(PIXMAN_OP_SRC, l->bg, NULL, c->img, 0, 0, 0, 0, 0, 0, W, H);
-  else fill(c, 0, 0, f->w, f->h, 0xff1f2228);
+  else fill(c, 0, 0, f->w, f->h, l->col);
   if (K.view == V_CLOCK) paint_clock(f, c);
   else paint_login(f, c);
 }
@@ -298,6 +298,7 @@ static void teardown(bool unlock) {
   if (K.back_t) { sd_event_source_disable_unref(K.back_t); K.back_t = NULL; }
   pw_clear();
   K.active = K.locked = K.busy = K.menu = K.lang = K.wrong = false;
+  idle_lock_changed();
   char *m = marker();
   unlink(m);
   free(m);
@@ -486,6 +487,7 @@ void lock_tick(void) { /* la hora: solo la esquina de abajo a la izquierda */
 /* ---------- bloquear ---------- */
 static void lk_locked(void *d, struct ext_session_lock_v1 *l) {
   K.locked = true;
+  idle_lock_changed();
   lock_locked();
 }
 static void lk_finished(void *d, struct ext_session_lock_v1 *l) {

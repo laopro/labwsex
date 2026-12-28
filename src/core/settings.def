@@ -34,14 +34,19 @@ BOOL(desk_trash, "desktop", "show_recycle_bin", true, FX_DESK_LOAD)
 
 /* minutos; 0 = nunca. _bat: con bateria */
 NUM(lock_min, "power", "lock_minutes", 10, 0, 600, FX_IDLE)
-BOOL(dim_idle, "power", "dim_before_lock", true, FX_IDLE) /* oscurecer la pantalla 30 s antes de bloquear o suspender */
+BOOL(dim_idle, "power", "dim_before_lock", true, FX_IDLE) /* oscurecer la pantalla 15 s antes de bloquear o suspender */
 NUM(suspend_min, "power", "suspend_minutes", 30, 0, 600, FX_IDLE)
 NUM(suspend_min_bat, "power", "suspend_minutes_battery", 15, 0, 600, FX_IDLE)
 NUM(screen_min, "power", "screen_off_minutes", 10, 0, 600, FX_IDLE)
 NUM(screen_min_bat, "power", "screen_off_minutes_battery", 5, 0, 600, FX_IDLE)
+BOOL(screen_locked, "power", "screen_off_locked", true, FX_IDLE) /* bloqueada, la pantalla se apaga al minuto */
+TEXT(mode_bat, 16, "power", "mode_battery", "keep", FX_POWER) /* keep, power-saver, balanced, performance */
+TEXT(mode_plug, 16, "power", "mode_plugged", "keep", FX_POWER)
+TEXT(lid_bat, 16, "power", "lid_battery", "suspend", FX_LID) /* suspend, hibernate, poweroff, lock, nothing */
+TEXT(lid_plug, 16, "power", "lid_plugged", "suspend", FX_LID)
 TEXT(power_button, 16, "power", "button", "menu", 0) /* menu, suspend, hibernate, poweroff, lock, nothing */
 NUM(lock_dim, "lock", "dim", 40, 0, 90, 0) /* % que se oscurece el fondo de la pantalla de bloqueo */
-NUM(saver, "battery", "saver", 20, 0, 50, 0) /* % en el que entra el ahorro */
+NUM(saver, "battery", "saver", 20, 0, 100, FX_BATTERY) /* % en el que entra el ahorro; 100: siempre con bateria */
 NUM(bat_low, "battery", "low", 15, 0, 50, 0)
 NUM(bat_crit, "battery", "critical", 5, 0, 30, 0)
 TEXT(bat_action, 16, "battery", "critical_action", "suspend", 0) /* suspend, hibernate, poweroff, none */

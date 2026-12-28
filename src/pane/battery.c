@@ -53,11 +53,12 @@ void battery_rows(void) {
   int k = prof_index();
   if (k >= 0) {
     char t[96];
-    snprintf(t, sizeof t, "Power mode: %s", PROF[k][1]);
+    snprintf(t, sizeof t, on_battery() ? "Power mode (on battery): %s" : found ? "Power mode (plugged in): %s" : "Power mode: %s", PROF[k][1]);
     row_add(R_SEP, 0, NULL, NULL);
     row_add(R_TEXT, 0, t, NULL);
     row_add(R_STEPS, 10, NULL, NULL)->val = k;
   }
+  if (on_battery()) row_add(R_TOGGLE, 40, "Battery saver", NULL)->on = battery_saver(); /* hasta enchufarla */
   long cur = backlight_get(P.bl, sizeof P.bl, &P.bl_max);
   if (cur >= 0) {
     row_add(R_SEP, 0, NULL, NULL);
@@ -73,10 +74,15 @@ void set_brightness(int pct) {
   if (!P.bl[0] || P.bl_max <= 0) return;
   backlight_set(P.bl, MAX(1, P.bl_max * pct / 100));
 }
-static int profile_set(sd_bus_message *m, void *u, sd_bus_error *e) { if (P.open && P.kind == PANE_BAT) pane_rebuild(); return 0; }
+void pane_power_changed(void) { if (P.open && P.kind == PANE_BAT) pane_rebuild(); }
 void battery_act(Row *r, int part) {
-  if (r->id == 10) { bus_set(PP, PP_PATH, PP, "ActiveProfile", profile_set, "s", PROF[CLAMP(r->val, 0, 2)][0]); return; }
+  if (r->id == 10) {
+    int was = battery_saver() ? -1 : prof_index(); /* con el ahorro puesto, el modo que se lee es el suyo */
+    power_mode_choose(PROF[CLAMP(r->val, 0, 2)][0], was < 0 ? NULL : PROF[was][0]);
+    return;
+  }
   else if (r->id == 20) { pane_close(); open_settings("Power"); return; }
+  else if (r->id == 40) { battery_saver_set(!battery_saver()); return; }
   else if (r->id == 30) settings_set("display", "night_light", S.night ? "false" : "true");
   pane_rebuild();
 }

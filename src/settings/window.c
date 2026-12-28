@@ -12,7 +12,7 @@ static const struct { const char *group, *name, *icon; void (*build)(GtkWidget *
    "screen screenshot capture folder text size font monitor resolution scale refresh night brightness pantalla"},
   {"System", "Sound", "audio-volume-high-symbolic", pg_sound, "audio volume speakers headphones microphone output input sonido volumen audifonos microfono"},
   {"System", "Notifications", "preferences-system-notifications-symbolic", pg_notifications, "do not disturb alerts avisos"},
-  {"System", "Power", "system-shutdown-symbolic", pg_power, "sleep battery screen lock hibernate suspend energia"},
+  {"System", "Power", "system-shutdown-symbolic", pg_power, "sleep battery screen lock hibernate suspend lid saver mode charge limit dim energia"},
   {"System", "Clipboard", "edit-paste-symbolic", pg_clipboard, "copy paste history portapapeles"},
   {"System", "About", "help-about-symbolic", pg_about, "version memory system update"},
   {"Devices", "Bluetooth", "bluetooth-active-symbolic", pg_bluetooth, "devices pair headphones mouse audifonos emparejar dispositivos",

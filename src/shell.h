@@ -260,6 +260,9 @@ void bar_set_layer(void);
 bool on_battery(void); /* laptop desenchufada */
 int battery_minutes(bool charging);
 void bar_refresh_battery(void);
+bool battery_saver(void); /* esta activo */
+void battery_saver_set(bool on); /* a mano, hasta enchufarla */
+
 
 /* bar/input.c */
 void bar_dnd_motion(Surf *bar, int x, int y); /* arrastre de archivos sobre la barra */
@@ -392,6 +395,7 @@ char *cache_file(const char *name);               /* ~/.cache/labwc-shell/NAME; 
 uint64_t now_ms(void); /* reloj monotonico */
 sd_event_source *timer_after(uint64_t ms, sd_event_time_handler_t fn, void *data);
 extern char *term_path; /* ~/.config/labwc/terminal: la terminal elegida en Settings > Default apps */
+void fd_send(int fd, const char *s);
 
 /* desk/desk.c */
 void desk_init(void);
@@ -514,6 +518,9 @@ void notify_settings_changed(void);
 /* notify/popups.c */
 void notify_screens_changed(void);
 
+/* pane/battery.c */
+void pane_power_changed(void);
+
 /* pane/calendar.c */
 void pane_tick(void); /* el reloj cambio de minuto */
 
@@ -593,10 +600,15 @@ void clip_init(void);
 /* system/idle.c */
 void idle_init(void);
 void idle_reload(void);
+void idle_lock_changed(void);
 
 /* system/labwc_actions.c */
 bool unfocus_windows(void);
 bool labwc_do(int action);
+
+/* system/lid.c */
+void lid_reload(void);
+void lid_changed(void); /* se cerro, o cambio el cargador */
 
 /* system/logind.c */
 long backlight_get(char *dev, size_t n, long *max);
@@ -612,6 +624,10 @@ extern const PowerItem POWER[P_N];  /* bloquear, suspender... lo que se ofrece e
 void power_do(const char *act);     /* PowerItem.act */
 bool can_hibernate(void);
 void power_key(void);               /* lo que diga Settings > Power */
+
+/* system/power_mode.c */
+void power_mode_apply(void);
+void power_mode_choose(const char *mode, const char *was);
 
 /* system/screens.c */
 void screens_init(void);

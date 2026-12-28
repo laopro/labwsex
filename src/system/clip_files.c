@@ -6,12 +6,7 @@ static void fsrc_send(void *d, struct ext_data_control_source_v1 *src, const cha
   FileClip *c = d;
   const char *s = !strcmp(mime, "x-special/gnome-copied-files") ? c->gnome : !strcmp(mime, "text/uri-list") ? c->uris
                 : !strcmp(mime, "application/x-kde-cutselection") ? (c->cut ? "1" : "0") : !strcmp(mime, MARK) ? "" : c->text;
-  for (size_t n = strlen(s); n;) {
-    ssize_t w = write(fd, s, n);
-    if (w <= 0) break;
-    s += w; n -= w;
-  }
-  close(fd);
+  fd_send(fd, s);
 }
 static void fsrc_cancelled(void *d, struct ext_data_control_source_v1 *src) {
   FileClip *c = d;

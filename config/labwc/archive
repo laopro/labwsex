@@ -19,10 +19,14 @@ split() { # nombre -> stem y ext
   ext=${1#"$stem"}
 }
 put() { # mover $1 a "$dir/$2$3", o "$2 (2)$3" si ya existe
-  n=$2$3 i=2
-  while [ -e "$dir/$n" ] || [ -L "$dir/$n" ]; do n="$2 ($i)$3" i=$((i + 1)); done
   [ -d "$1" ] && [ ! -L "$1" ] && chmod u+rwx "$1"
-  mv -nT -- "$1" "$dir/$n"
+  n=$2$3 i=2
+  while :; do
+    while [ -e "$dir/$n" ] || [ -L "$dir/$n" ]; do n="$2 ($i)$3" i=$((i + 1)); done
+    mv -nT -- "$1" "$dir/$n"
+    [ -e "$1" ] || [ -L "$1" ] || return 0
+    [ -e "$dir/$n" ] || [ -L "$dir/$n" ] || { echo "$n: could not be saved"; exit 1; }   # si aparecio otro con ese nombre, se intenta el siguiente
+  done
 }
 unpack() { # de $1 a "$tmp/x"; el motivo del fallo queda en $why
   why="no program installed can open it"

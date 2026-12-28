@@ -3,8 +3,10 @@
 # La barra (labwc-shell) lee settings.ini por su cuenta en cuanto cambia.
 d=${0%/*} ini=${0%/*}/settings.ini env=${0%/*}/environment
 exec 9<"$0"; flock 9   # de uno en uno: dos a la vez se pisaban rc.xml y podia quedar el valor viejo
-get() { awk -v s="[$1]" -v k="$2" '$0==s{f=1;next} /^\[/{f=0} f{i=index($0,"="); if(i && substr($0,1,i-1)==k){print substr($0,i+1); exit}}' "$ini" 2>/dev/null; }
-val() { v=$(get "$1" "$2"); [ -n "$v" ] && echo "$v" || echo "$3"; }
+# todo settings.ini, leido una sola vez: "seccion|clave=valor"
+nl='
+' all=$nl$(awk '/^\[.*\]$/{s=substr($0,2,length($0)-2); next} /^\[/{s=""} /=/{print s "|" $0}' "$ini" 2>/dev/null)$nl
+val() { v=${all#*"$nl$1|$2="}; [ "$v" = "$all" ] && v=; v=${v%%"$nl"*}; [ -n "$v" ] && echo "$v" || echo "$3"; }
 yn() { [ "$1" = true ] && echo yes || echo no; }
 cur() { sed -n "s/^$1=//p" "$env" | head -n 1; }   # lo que no se ha tocado en Settings se queda como esta
 reload() { [ -n "${LABWC_PID:-}" ] && labwc --reconfigure 2>/dev/null; }

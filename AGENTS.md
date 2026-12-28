@@ -220,7 +220,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `pg_network.c`: pagina Network
 - `pg_notifications.c`: pagina Notifications
 - `pg_personalization.c`: pagina Personalization
-- `pg_power.c`: pagina Power (bateria e hibernar)
+- `pg_power.c`: pagina Power: pantalla, suspender, tapa, modo de energia y bateria
 - `pg_printers.c`: pagina Printers
 - `pg_simple.c`: paginas Keyboard & mouse, Shortcuts y Start menu
 - `pg_sound.c`: pagina Sound
@@ -248,11 +248,13 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `idle.c`: inactividad: oscurecer, apagar pantallas, bloquear y suspender
 - `inhibit.c`: no bloquear mientras algo se reproduce (ScreenSaver, portal, MPRIS)
 - `labwc_actions.c`: pedirle a labwc lo que solo hace desde un atajo (quitar foco, maximizar, siempre encima, cerrar)
+- `lid.c`: que hacer al cerrar la tapa, si se eligio algo distinto de suspender (de eso ya se encarga systemd-logind)
 - `logind.c`: pedirle cosas a systemd-logind: brillo e impedir que suspenda o apague
 - `mount.c`: montar memorias USB solo (UDisks2) y su menu
 - `night_light.c`: luz nocturna
 - `one_shot.c`: buffer de imagen que se usa una vez y se suelta
 - `power.c`: bloquear, suspender, hibernar, cerrar sesion, reiniciar y apagar (POWER, power_do), y el boton de encendido
+- `power_mode.c`: modo de energia (power-profiles-daemon): uno con bateria y otro enchufada, y se vuelve solo al de cada caso
 - `screens.c`: pantallas que se conectan y desconectan: aplicar su acomodo guardado
 - `screens_power.c`: apagar y prender las pantallas
 - `sleep.c`: bloquear antes de dormir y al pedirlo logind

@@ -3,15 +3,17 @@
 
 /* ¿Hay algo reproduciendose? Apps que piden no bloquear (org.freedesktop.ScreenSaver) o un reproductor
  * MPRIS en "Playing" (Firefox, Chrome, mpv, Spotify...). Solo se pregunta al cumplirse el tiempo. */
-typedef struct Hold { struct Hold *next; uint32_t cookie; char *owner; } Hold;
+typedef struct Hold { struct Hold *next; uint32_t cookie; char *owner; bool sound; } Hold; /* sound: solo suena, la pantalla se puede apagar */
 static Hold *holds;
 static uint32_t next_cookie = 1;
-bool media_playing(void) {
-  if (holds) return true;
-  if (!G.user) return false;
+/* wait: el nivel que importa; los reproductores solo cuentan como sonido y no se les pregunta si no hace falta */
+int media_playing(int wait) { /* MEDIA_VIDEO: que no se apague la pantalla; MEDIA_SOUND: solo suena algo */
+  int level = 0;
+  for (Hold *h = holds; h; h = h->next) level = MAX(level, h->sound ? MEDIA_SOUND : MEDIA_VIDEO);
+  if (level || wait == MEDIA_VIDEO || !G.user) return level;
   char **names = NULL;
   bool playing = false;
-  if (sd_bus_list_names(G.user, &names, NULL) < 0) return false;
+  if (sd_bus_list_names(G.user, &names, NULL) < 0) return 0;
   for (char **n = names; n && *n; n++) {
     if (!playing && !strncmp(*n, "org.mpris.MediaPlayer2.", 23) && strcmp(*n, "org.mpris.MediaPlayer2.playerctld")) {
       char *st = NULL;
@@ -22,10 +24,13 @@ bool media_playing(void) {
     free(*n);
   }
   free(names);
-  return playing;
+  return playing ? MEDIA_SOUND : 0;
 }
 static int m_inhibit(sd_bus_message *m, void *u, sd_bus_error *e) {
   Hold *h = calloc(1, sizeof *h);
+  const char *app = "", *why = "";
+  sd_bus_message_read(m, "ss", &app, &why);
+  h->sound = strcasestr(why, "audio") && !strcasestr(why, "video"); /* Firefox "audio-playing", Chrome "Playing audio" */
   h->cookie = next_cookie++;
   h->owner = strdup(sd_bus_message_get_sender(m) ? sd_bus_message_get_sender(m) : "");
   h->next = holds; holds = h;

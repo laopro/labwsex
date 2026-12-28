@@ -42,6 +42,7 @@ static GPtrArray *read_devices(int *on, GString *state) {
 
 /* la pagina se rehace sola cuando BlueZ avisa de algo que se ve aqui */
 static guint soon, watch;
+static gboolean stale;
 static char *shown;
 static gboolean look(gpointer box) {
   int on;
@@ -52,8 +53,11 @@ static gboolean look(gpointer box) {
   return G_SOURCE_REMOVE;
 }
 static void changed(GDBusConnection *c, const char *who, const char *path, const char *ifc, const char *sig, GVariant *v, gpointer box) {
-  if (!soon) soon = g_timeout_add(300, look, box);
+  if (!gtk_widget_get_mapped(box)) stale = TRUE; /* en otra pagina: se mira al volver */
+  else if (!soon) soon = g_timeout_add(300, look, box);
 }
+
+static void seen_again(GtkWidget *box, gpointer u) { if (stale && !soon) soon = g_timeout_add(0, look, box); stale = FALSE; }
 
 static gboolean give_up(gpointer b) { /* fallo: la barra ya dijo por que */
   gtk_button_set_label(b, g_object_get_data(b, "label"));
@@ -91,7 +95,10 @@ void pg_bluetooth(GtkWidget *b) {
   g_autoptr(GPtrArray) v = read_devices(&on, state);
   g_free(shown);
   shown = g_strdup(state->str);
-  if (!watch && sys_bus()) watch = g_dbus_connection_signal_subscribe(sys_bus(), "org.bluez", NULL, NULL, NULL, NULL, 0, changed, b, NULL);
+  if (!watch && sys_bus()) {
+    g_signal_connect(b, "map", G_CALLBACK(seen_again), NULL);
+    watch = g_dbus_connection_signal_subscribe(sys_bus(), "org.bluez", NULL, NULL, NULL, NULL, 0, changed, b, NULL);
+  }
   if (on < 0) { ui_text_row(b, "No Bluetooth adapter was found."); return; }
   ui_cmd_switch(b, "Bluetooth", NULL, on, BT_ON, BT_OFF, FALSE);
   if (!on) { ui_text_row(b, "Turn on Bluetooth to connect headphones, speakers, mice and other devices."); return; }

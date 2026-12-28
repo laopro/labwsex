@@ -88,9 +88,9 @@ __attribute__((constructor)) static void start(void) { g_timeout_add(50, when_as
             time.sleep(1.5)
             ini.write_text('[bar]\nheight=50\nshow_volume=false\n')
             go.touch()
-            wait(lambda: 'dim_before_lock=false' in ini.read_text(), 'the change made in Settings')
+            wait(lambda: 'screen_off_locked=false' in ini.read_text(), 'the change made in Settings')
             got = [line for line in ini.read_text().split('\n') if '=' in line]
-            assert got == ['height=50', 'show_volume=false', 'dim_before_lock=false'], f'only the switch had to change: {got}'
+            assert got == ['height=50', 'show_volume=false', 'screen_off_locked=false'], f'only the switch had to change: {got}'
         finally:
             win.terminate()
             win.wait(timeout=5)

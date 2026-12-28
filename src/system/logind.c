@@ -2,6 +2,8 @@
 #include "system/system.h"
 
 #define LOGIND "org.freedesktop.login1", "/org/freedesktop/login1"
+/* cambiar el brillo no espera respuesta: por un momento, leerlo daria el de antes */
+static struct { char dev[64]; long v; uint64_t at; } sent;
 /* primera pantalla con brillo ajustable: su nombre, su maximo y el valor actual (-1: no hay) */
 long backlight_get(char *dev, size_t n, long *max) {
   DIR *d = opendir("/sys/class/backlight");
@@ -17,9 +19,12 @@ long backlight_get(char *dev, size_t n, long *max) {
     free(c); free(m);
   }
   if (d) closedir(d);
-  return cur;
+  return cur >= 0 && sent.at && now_ms() - sent.at < 300 && !strcmp(sent.dev, dev) ? sent.v : cur;
 }
 void backlight_set(const char *dev, long v) {
+  snprintf(sent.dev, sizeof sent.dev, "%s", dev);
+  sent.v = v;
+  sent.at = now_ms();
   sd_bus_call_method_async(G.sys, NULL, LOGIND "/session/auto", "org.freedesktop.login1.Session", "SetBrightness", NULL, NULL, "ssu", "backlight",
       dev, (uint32_t)v);
 }

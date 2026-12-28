@@ -30,11 +30,13 @@ static Sel *sel_new(void) {
   s->path = calloc(D.n + 1, sizeof *s->path);
   s->kinds = ~0u;
   mime_globs = read_file("/usr/share/mime/globs2", NULL);
+  int total = 0;
+  for (int i = 0; i < D.n; i++) total += D.it[i]->sel && D.it[i]->file;
   for (int i = 0; i < D.n; i++) {
     Item *t = D.it[i];
     if (!t->sel || !t->file) continue;
     char *p = s->path[s->n++] = item_path(t), *mime = file_mime(t, p);
-    s->kinds &= file_kinds(t, p, mime);
+    s->kinds &= file_kinds(t, p, mime, total == 1);
     int k = 0;
     while (k < s->nmime && strcmp(s->mime[k], mime)) k++;
     if (k == s->nmime && k < SEL_MIMES) s->mime[s->nmime++] = mime; else free(mime);

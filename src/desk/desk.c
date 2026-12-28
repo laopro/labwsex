@@ -29,12 +29,12 @@ void desk_command(const char *what) {
   undo_pair(u, folder ? "/" : "", p);
   undo_done(u);
   free(p);
-  rescan();
+  rescan(false);
   Item *t = item_find(name);
   if (t && t->surf.s) { select_only(t); rename_start(t); }
 }
-void desk_screen(void) { if (D.dir) { if (D.scanned) grid_layout(); else rescan(); } }
-void desk_reload(void) { if (D.dir) rescan(); }
+void desk_screen(void) { if (D.dir) { if (D.scanned) { grid_layout(); desk_redraw(); } else rescan(true); } }
+void desk_reload(void) { if (D.dir) rescan(true); }
 void desk_redraw(void) { for (int i = 0; i < D.n; i++) if (D.it[i]->surf.s) surf_dirty(&D.it[i]->surf); }
 void desk_output_gone(Output *o) {
   if (D.out != o) return;

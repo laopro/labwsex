@@ -20,11 +20,13 @@ void bar_tick(void) {
 
 /* cambios de red (rtnetlink) y de bateria/cargador (uevent): se actualiza al momento */
 static sd_event_source *debounce;
+static bool net_due, bat_due;
 static int debounced(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_unref(debounce);
   debounce = NULL;
-  bar_refresh_net();
-  bar_refresh_battery();
+  if (net_due) bar_refresh_net();
+  if (bat_due) bar_refresh_battery();
+  net_due = bat_due = false;
   return 0;
 }
 static int on_netlink(sd_event_source *s, int fd, uint32_t ev, void *u) {
@@ -38,6 +40,7 @@ static int on_netlink(sd_event_source *s, int fd, uint32_t ev, void *u) {
     for (struct nlmsghdr *h = (struct nlmsghdr *)b; NLMSG_OK(h, len); h = NLMSG_NEXT(h, len))
       hit |= h->nlmsg_type != RTM_NEWLINK || ((struct ifinfomsg *)NLMSG_DATA(h))->ifi_change != 0;
   }
+  if (hit) *(u ? &bat_due : &net_due) = true;
   if (hit && !debounce) debounce = timer_after(700, debounced, NULL);
   return 0;
 }

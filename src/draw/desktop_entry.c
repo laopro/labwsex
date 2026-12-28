@@ -7,10 +7,13 @@ static char *desktop_file(const char *id) {
   const char *dirs[8] = {user};
   int n = 1;
   for (int i = 0; SYS[i]; i++) dirs[n++] = SYS[i];
-  for (int i = 0; i < n && !f; i++) {
-    snprintf(p, sizeof p, "%s/%s.desktop", dirs[i], id);
+  char *low = strdup(id);
+  for (char *q = low; *q; q++) *q = tolower((unsigned char)*q);
+  for (int i = 0; i < 2 * n && !f; i++) { /* tal cual y luego en minusculas */
+    snprintf(p, sizeof p, "%s/%s.desktop", dirs[i % n], i < n ? id : low);
     if (!access(p, R_OK)) f = strdup(p);
   }
+  free(low);
   for (int i = 0; i < n && !f; i++) { /* StartupWMClass=id */
     DIR *d = opendir(dirs[i]);
     struct dirent *e;
@@ -89,12 +92,6 @@ char *desktop_lookup(const char *app_id, const char *key) {
     c = calloc(1, sizeof *c);
     c->id = strdup(app_id);
     c->file = desktop_file(app_id);
-    if (!c->file) {
-      char *low = strdup(app_id);
-      for (char *q = low; *q; q++) *q = tolower((unsigned char)*q);
-      if (strcmp(low, app_id)) c->file = desktop_file(low);
-      free(low);
-    }
     c->next = dcache; dcache = c;
   }
   if (!c->file) return NULL;

@@ -38,7 +38,7 @@ static uint32_t lighten(uint32_t c, int part) { /* part/18 del camino hacia el b
 
 /* que rehacer cuando cambia un ajuste */
 enum { FX_PREVIEW = 1, FX_FONTS = 2, FX_ICONS = 4, FX_BARS = 8, FX_BAR_SYNC = 16, FX_DESK_LOAD = 32, FX_DESK_DRAW = 64, FX_IDLE = 128,
-       FX_NOTIFY = 256, FX_NIGHT = 512 };
+       FX_NOTIFY = 256, FX_NIGHT = 512, FX_POWER = 1024, FX_LID = 2048, FX_BATTERY = 4096 };
 typedef enum { T_BOOL, T_IS, T_NUM, T_TEXT } Type;
 static const struct {
   char section[14], key[27], text[10]; /* text: de fabrica (T_TEXT) o el valor buscado (T_IS). Sin punteros: memoria compartible */
@@ -127,6 +127,9 @@ void settings_load(void) {
   if (memcmp(old.meter, S.meter, sizeof S.meter)) bar_meters_changed();
   if (fx & FX_NOTIFY) notify_settings_changed();
   if (fx & FX_NIGHT) night_apply();
+  if (fx & FX_POWER) power_mode_apply();
+  if (fx & FX_LID) lid_reload();
+  if (fx & FX_BATTERY) bar_refresh_battery();
   bar_dirty_all();
 }
 

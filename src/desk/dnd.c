@@ -45,12 +45,7 @@ static void drag_end(void) {
 static void ds_target(void *d, struct wl_data_source *s, const char *mime) {}
 static void ds_send(void *d, struct wl_data_source *s, const char *mime, int fd) {
   const char *p = !strcmp(mime, "text/uri-list") ? drag_out.uris : drag_out.text;
-  for (size_t n = p ? strlen(p) : 0; n;) {
-    ssize_t w = write(fd, p, n);
-    if (w <= 0) break;
-    p += w; n -= w;
-  }
-  close(fd);
+  fd_send(fd, p ? p : "");
 }
 static void ds_cancelled(void *d, struct wl_data_source *s) { if (s == drag_out.src) { undo_drag_end(false); drag_end(); } else wl_data_source_destroy(s); }
 static void ds_performed(void *d, struct wl_data_source *s) {}

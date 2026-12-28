@@ -77,7 +77,7 @@ void db_save(void);
 /* desk/items.c */
 extern char *mime_globs, *mime_generic; /* /usr/share/mime: se leen al revisar la carpeta y se sueltan */
 char *mime_of(const char *name);
-void item_fill(Item *t);
+bool item_fill(Item *t, bool force);
 pixman_image_t *item_img(Item *t, int px);
 void item_hide(Item *t);
 void item_place(Item *t, int x, int y);
@@ -92,7 +92,7 @@ void cell_of(Item *t, int *c, int *r);
 
 /* desk/scan.c */
 Item *item_find(const char *file);
-void rescan(void);
+void rescan(bool force);
 int on_dir(sd_event_source *s, const struct inotify_event *e, void *u);
 int on_trash(sd_event_source *s, const struct inotify_event *e, void *u);
 
@@ -113,7 +113,7 @@ void rename_key(uint32_t sym, const char *u);
 /* desk/kinds.c */
 int prog_kind(const char *path);
 char *file_mime(const Item *t, const char *path);
-unsigned file_kinds(const Item *t, const char *path, const char *mime);
+unsigned file_kinds(const Item *t, const char *path, const char *mime, bool one);
 
 /* desk/open_with.c */
 void openwith_add(Sel *s);
