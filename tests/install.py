@@ -23,13 +23,18 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     root = home/".config/labwc"
     root.mkdir(parents=True)
     custom = root/"settings.ini"
-    custom.write_text("[bar]\nwindow_thumbnails=false\nheight=29\ncompact=true\n[touchpad]\nmac_clicks=true\n")
+    custom.write_text("[bar]\nwindow_thumbnails=false\nheight=29\ncompact=true\n[touchpad]\nmac_clicks=true\n[mouse]\nspeed=0.3\nnatural_scroll=true\n"
+        "[mouse:Remote & Mouse (Absolute)]\nown=true\nleft_handed=true\nscroll=1.5\n[mouse:Unused]\nown=false\nspeed=1\n")
     mime = root.parent/"labwc-mimeapps.list"
     mime.write_text("[Default Applications]\ninode/directory=custom.desktop;\n")
     original = root/"files"
     original.write_text("old\n")
     run()
     assert all(s in (root/"rc.xml").read_text() for s in ("<tap>no</tap>", "<clickMethod>clickfinger</clickMethod>"))
+    # one mouse with its own settings: the rest come from all mice
+    assert '<device category="Remote &amp; Mouse (Absolute)"><accelProfile>flat</accelProfile><pointerSpeed>0.30</pointerSpeed><naturalScroll>yes' \
+           '</naturalScroll><leftHanded>yes</leftHanded><scrollFactor>1.50</scrollFactor></device>\n  </libinput>' in (root/"rc.xml").read_text()
+    assert "Unused" not in (root/"rc.xml").read_text()
     # a taskbar of any height, from before: now only the two sizes of Windows 10
     assert custom.read_text().startswith("[bar]\nwindow_thumbnails=false\nsmall=true\n[touchpad]"), custom.read_text()
     assert 'bottom="30"' in (root/"rc.xml").read_text() and "<name>Selawik</name><size>9</size>" in (root/"rc.xml").read_text()

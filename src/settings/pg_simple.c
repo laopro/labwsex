@@ -7,9 +7,7 @@ void pg_keyboard_mouse(GtkWidget *b) {
   languages(b, el && *el ? el : "us", ev ? ev : "");
   ui_combo(b, "Switch language with", NULL, "keyboard", "switch", "grp:win_space_toggle", TRUE, "grp:win_space_toggle", "Win + Space", "grp:alt_shift_toggle",
         "Alt + Shift", "grp:ctrl_shift_toggle", "Ctrl + Shift", "grp:caps_toggle", "Caps Lock", NULL);
-  ui_section(b, "Mouse");
-  ui_slider(b, "Pointer speed", NULL, "mouse", "speed", cfg_str("touchpad", "speed", "0"), -1, 1, 0.1);
-  ui_switch(b, "Mouse acceleration", "Off is better for games: the pointer moves the same at any speed", "mouse", "acceleration", FALSE, TRUE);
+  mouse_section(b);
   ui_section(b, "Touchpad");
   GtkWidget *mac = ui_switch(b, "Mac-style clicks", "Press to click, press with two fingers to right click. Taps and the right corner are off",
                              "touchpad", "mac_clicks", FALSE, TRUE);

@@ -117,6 +117,7 @@ int keys_apply(const char *dir) {
     g_free(head); g_free(rc);
     rc = n;
   }
+  rc = mice_apply(dir, rc);
   int r = strcmp(rc, old) && !g_file_set_contents(path, rc, -1, NULL);
   g_string_free(none, TRUE); g_string_free(add, TRUE);
   g_free(rc); g_free(old); g_free(path);

@@ -19,11 +19,13 @@ rc_input() { # rc.xml: touchpad y raton
   [ "$(val touchpad mac_clicks false)" = true ] && tap=false click='<clickMethod>clickfinger</clickMethod>'   # como Mac: solo apretando
   tscroll=$(val touchpad scroll 1.0); mspeed=$(val mouse speed "$speed")   # el raton tenia la misma velocidad que el touchpad
   [ "$(val mouse acceleration false)" = true ] && accel=adaptive || accel=flat   # sin aceleracion: mejor para jugar
+  extra="<naturalScroll>$(yn "$(val mouse natural_scroll false)")</naturalScroll><leftHanded>$(yn "$(val mouse left_handed false)")</leftHanded>"
+  extra=$extra"<scrollFactor>$(val mouse scroll 1.0)</scrollFactor>"
   sed -i '/<libinput>/,/<\/libinput>/c\
   <libinput>\
     <device category="touchpad"><tap>'"$(yn "$tap")"'</tap><naturalScroll>'"$(yn "$nat")"'</naturalScroll><pointerSpeed>'"$speed"'</pointerSpeed><disableWhileTyping>'"$(yn "$dwt")"'</disableWhileTyping>'"$click"'<scrollFactor>'"$tscroll"'</scrollFactor></device>\
-    <device category="non-touch"><accelProfile>'"$accel"'</accelProfile><pointerSpeed>'"$mspeed"'</pointerSpeed></device>\
+    <device category="non-touch"><accelProfile>'"$accel"'</accelProfile><pointerSpeed>'"$mspeed"'</pointerSpeed>'"$extra"'</device>\
     <device category="default"><pointerSpeed>'"$mspeed"'</pointerSpeed><disableWhileTyping>'"$(yn "$dwt")"'</disableWhileTyping></device>\
   </libinput>' "$d/rc.xml"
-  "$d/bin/labwc-settings" keys "$d" 2>/dev/null   # atajos propios (Settings > Shortcuts, archivo "shortcuts")
+  "$d/bin/labwc-settings" keys "$d" 2>/dev/null   # atajos propios (archivo "shortcuts") y mouses con ajustes propios
 }

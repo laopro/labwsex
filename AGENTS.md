@@ -215,6 +215,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `icons.c`: iconos SVG de Settings con nanosvg
 - `keyboard_languages.c`: lista de idiomas del teclado en Settings
 - `main.c`: arranque de labwc-settings y sus modos sin ventana (--find, --title-icons, --restore-trash...)
+- `mice.c`: ajustes del mouse, para todos o para uno en especial (como XFCE: arriba se elige el aparato)
 - `monitor_arrange.c`: acomodar las pantallas arrastrandolas
 - `monitors.c`: leer y cambiar pantallas con wlr-randr
 - `open_with.c`: "open-with TIPO ARCHIVO...": elegir con que app abrir (menu del escritorio)

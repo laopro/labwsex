@@ -20,7 +20,7 @@ static const struct { const char *group, *name, *icon; void (*build)(GtkWidget *
   {"System", "About", "help-about-symbolic", pg_about, "version memory system update"},
   {"Devices", "Bluetooth", "bluetooth-active-symbolic", pg_bluetooth, "devices pair headphones mouse audifonos emparejar dispositivos",
    "Bluetooth & other devices"},
-  {"Devices", "Keyboard & mouse", "input-mouse-symbolic", pg_keyboard_mouse, "touchpad layout language speed scroll teclado raton"},
+  {"Devices", "Keyboard & mouse", "input-mouse-symbolic", pg_keyboard_mouse, "touchpad layout language speed scroll device left handed teclado raton zurdo"},
   {"Devices", "Shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic", pg_shortcuts, "keys hotkeys atajos"},
   {"Devices", "Printers", "printer-symbolic", pg_printers, "printer cups print queue impresora"},
   {"Network & Internet", "Network", "network-wireless-symbolic", pg_network, "wifi wi-fi internet wireless ethernet password red contrasena",

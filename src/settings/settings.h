@@ -167,6 +167,10 @@ void window_open(const char *page);
 gboolean page_send(const char *name);
 void welcome(void);
 
+/* settings/mice.c */
+char *mice_apply(const char *dir, char *rc);
+void mouse_section(GtkWidget *b);
+
 /* settings/home.c */
 extern GtkEntry *home_search;
 GtkWidget *home_build(void);
