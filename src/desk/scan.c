@@ -1,18 +1,16 @@
 /* desk/scan.c: leer la carpeta Escritorio y crear o quitar iconos */
 #include "desk/desk.h"
 
-static int cmp_item(const void *a, const void *b) {
-  const Item *x = *(Item *const *)a, *y = *(Item *const *)b;
-  if (!x->file != !y->file) return x->file ? 1 : -1; /* la Papelera primero */
-  if (x->dir != y->dir) return x->dir ? -1 : 1;
-  return strcasecmp(x->label, y->label);
+bool item_alive(Item *t) {
+  for (int i = 0; i < D.n; i++) if (D.it[i] == t) return true;
+  return false;
 }
 Item *item_find(const char *file) {
   for (int i = 0; i < D.n; i++)
     if (file ? D.it[i]->file && !strcmp(D.it[i]->file, file) : !D.it[i]->file) return D.it[i];
   return NULL;
 }
-static Item *positions_keep(const char *file) {
+static void refill(const char *file, bool force) {
   Item *t = item_find(file);
   if (!t) {
     t = calloc(1, sizeof *t);
@@ -22,19 +20,18 @@ static Item *positions_keep(const char *file) {
     D.it[D.n++] = t;
   }
   t->keep = true;
-  return t;
+  if (item_fill(t, force) && t->surf.s) surf_dirty(&t->surf);
 }
-static void refill(Item *t, bool force) { if (item_fill(t, force) && t->surf.s) surf_dirty(&t->surf); }
 void rescan(bool force) { /* force: cambio un ajuste, rehacerlos todos; si no, solo los archivos que cambiaron */
   D.scanned = true;
   for (int i = 0; i < D.n; i++) D.it[i]->keep = false;
   if (S.desk_icons) {
     mime_globs = read_file("/usr/share/mime/globs2", NULL);
     mime_generic = read_file("/usr/share/mime/generic-icons", NULL);
-    if (S.desk_trash) { trash_check(); refill(positions_keep(NULL), force); }
+    if (S.desk_trash) { trash_check(); refill(NULL, force); }
     DIR *d = opendir(D.dir);
     struct dirent *e;
-    while (d && (e = readdir(d))) if (e->d_name[0] != '.') refill(positions_keep(e->d_name), force);
+    while (d && (e = readdir(d))) if (e->d_name[0] != '.') refill(e->d_name, force);
     if (d) closedir(d);
     free(mime_globs); free(mime_generic);
     mime_globs = mime_generic = NULL;
@@ -42,7 +39,7 @@ void rescan(bool force) { /* force: cambio un ajuste, rehacerlos todos; si no, s
   int n = 0;
   for (int i = 0; i < D.n; i++) if (D.it[i]->keep) D.it[n++] = D.it[i]; else item_free(D.it[i]);
   D.n = n;
-  if (n) qsort(D.it, n, sizeof *D.it, cmp_item);
+  if (n) sort_items(D.it, 0);
   grid_layout();
   malloc_trim(0);
 }

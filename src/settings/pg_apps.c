@@ -84,7 +84,7 @@ static void term_row(GtkWidget *box) {
   g_signal_connect(c, "changed", G_CALLBACK(on_term), NULL);
   ui_row(box, "Terminal", NULL, c);
 }
-static void apps_page(GtkWidget *box) {
+void pg_default_apps(GtkWidget *box) {
   char *p = mime_path();
   GKeyFile *m = g_key_file_new();
   g_key_file_load_from_file(m, p, 0, NULL);
@@ -120,8 +120,4 @@ static void apps_page(GtkWidget *box) {
   }
   g_key_file_free(m);
   g_free(p);
-}
-
-void pg_default_apps(GtkWidget *b) {
-  apps_page(b);
 }

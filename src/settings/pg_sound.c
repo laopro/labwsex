@@ -1,16 +1,12 @@
 /* settings/pg_sound.c: pagina Sound */
 #include "settings/settings.h"
 
-static JsonArray *pa_list(const char *what, JsonParser **keep) {
-  char *c = g_strdup_printf("pactl -f json list %s", what), *out = sh_out(c);
-  g_free(c);
-  JsonParser *p = json_parser_new();
-  JsonArray *a = NULL;
-  if (*out && json_parser_load_from_data(p, out, -1, NULL) && json_parser_get_root(p) && JSON_NODE_HOLDS_ARRAY(json_parser_get_root(p)))
-    a = json_node_get_array(json_parser_get_root(p));
-  g_free(out);
-  *keep = p;
-  return a;
+static JsonArray *pa_list(const char *what) {
+  g_autofree char *c = g_strdup_printf("pactl -f json list %s", what), *out = sh_out(c);
+  g_autoptr(JsonParser) p = json_parser_new();
+  if (!*out || !json_parser_load_from_data(p, out, -1, NULL)) return NULL;
+  JsonNode *root = json_parser_get_root(p);
+  return root && JSON_NODE_HOLDS_ARRAY(root) ? json_node_dup_array(root) : NULL;
 }
 static int pa_vol(JsonObject *o) { /* % del primer canal */
   JsonObject *v = json_object_has_member(o, "volume") ? json_object_get_object_member(o, "volume") : NULL;
@@ -42,7 +38,7 @@ static gboolean pa_send(gpointer u) {
   return G_SOURCE_REMOVE;
 }
 static void pa_gone(GtkWidget *w, gpointer u) { if (pa_r == GTK_RANGE(w)) { if (pa_t) { g_source_remove(pa_t); pa_send(NULL); } pa_r = NULL; } }
-static void on_pa_scale(GtkRange *r, gpointer target) {
+static void on_pa_scale(GtkRange *r, gpointer u) {
   if (pa_t && pa_r != r) { g_source_remove(pa_t); pa_send(NULL); } /* otro control: mandar el anterior ya */
   pa_r = r;
   if (pa_t) g_source_remove(pa_t);
@@ -55,52 +51,47 @@ static GtkWidget *vol_scale(int val, const char *target) {
   gtk_scale_set_digits(GTK_SCALE(s), 0);
   gtk_widget_set_size_request(s, 220, -1);
   g_object_set_data_full(G_OBJECT(s), "t", g_strdup(target), g_free);
-  g_signal_connect(s, "value-changed", G_CALLBACK(on_pa_scale), g_object_get_data(G_OBJECT(s), "t"));
+  g_signal_connect(s, "value-changed", G_CALLBACK(on_pa_scale), NULL);
   g_signal_connect(s, "destroy", G_CALLBACK(pa_gone), NULL);
   return s;
 }
-static void pa_device(GtkWidget *b, const char *kind, const char *what, const char *title) {
-  JsonParser *p;
-  JsonArray *a = pa_list(kind, &p);
-  char *defcmd = g_strdup_printf("pactl get-default-%s", what), *def = g_strstrip(sh_out(defcmd));
-  GtkWidget *c = gtk_combo_box_text_new();
-  int vol = -1, n = 0, muted = -1;
+static void pa_device(GtkWidget *b, gboolean output) {
+  const char *what = output ? "sink" : "source";
+  g_autoptr(JsonArray) a = pa_list(output ? "sinks" : "sources");
+  g_autofree char *def = g_strstrip(sh_out(output ? "pactl get-default-sink" : "pactl get-default-source"));
+  GtkWidget *c = NULL;
+  int vol = -1, muted = -1;
   for (guint i = 0; a && i < json_array_get_length(a); i++) {
     JsonObject *o = json_array_get_object_element(a, i);
     const char *name = json_object_get_string_member(o, "name"), *desc = json_object_get_string_member(o, "description");
     if (!name || g_str_has_suffix(name, ".monitor")) continue;
+    if (!c) c = gtk_combo_box_text_new();
     gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c), name, desc ? desc : name);
     if (!strcmp(name, def)) {
       vol = pa_vol(o);
       if (json_object_has_member(o, "mute")) muted = json_object_get_boolean_member(o, "mute");
     }
-    n++;
   }
-  ui_section(b, title);
-  if (!n) { g_object_ref_sink(c); g_object_unref(c); ui_text_row(b, "No audio devices detected."); g_free(def); g_free(defcmd); g_object_unref(p); return; }
+  ui_section(b, output ? "Output" : "Input");
+  if (!c) { ui_text_row(b, "No audio devices detected."); return; }
   gtk_combo_box_set_active_id(GTK_COMBO_BOX(c), def);
   g_object_set_data(G_OBJECT(c), "box", b);
   g_signal_connect(c, "changed", G_CALLBACK(on_pa_combo), (gpointer)what);
-  ui_row(b, !strcmp(what, "sink") ? "Choose your output device" : "Choose your input device", NULL, c);
+  ui_row(b, output ? "Choose your output device" : "Choose your input device", NULL, c);
   if (vol >= 0) {
-    gboolean output = !strcmp(what, "sink");
     const char *target = output ? "@DEFAULT_SINK@" : "@DEFAULT_SOURCE@";
     g_autofree char *cmd = g_strdup_printf("pactl set-%s-mute %s toggle", what, target);
     if (muted >= 0) ui_row(b, output ? "Speakers" : "Microphone", NULL,
                     ui_cmd_button(muted ? "Unmute" : "Mute", cmd, "Updating…", b));
-    char *t = g_strdup_printf("set-%s-volume @DEFAULT_%s@", what, !strcmp(what, "sink") ? "SINK" : "SOURCE");
-    ui_row(b, !strcmp(what, "sink") ? "Volume" : "Input volume", NULL, vol_scale(vol, t));
-    g_free(t);
+    g_autofree char *t = g_strdup_printf("set-%s-volume %s", what, target);
+    ui_row(b, output ? "Volume" : "Input volume", NULL, vol_scale(vol, t));
   }
-  g_free(def); g_free(defcmd); g_object_unref(p);
 }
 void pg_sound(GtkWidget *b) {
-  pa_device(b, "sinks", "sink", "Output");
-  pa_device(b, "sources", "source", "Input");
-  JsonParser *p;
-  JsonArray *a = pa_list("sink-inputs", &p);
+  pa_device(b, TRUE);
+  pa_device(b, FALSE);
+  g_autoptr(JsonArray) a = pa_list("sink-inputs");
   ui_section(b, "App volume");
-  int n = 0;
   for (guint i = 0; a && i < json_array_get_length(a); i++) {
     JsonObject *o = json_array_get_object_element(a, i);
     JsonObject *pr = json_object_has_member(o, "properties") ? json_object_get_object_member(o, "properties") : NULL;
@@ -108,10 +99,8 @@ void pg_sound(GtkWidget *b) {
     char *t = g_strdup_printf("set-sink-input-volume %" G_GINT64_FORMAT, json_object_get_int_member(o, "index"));
     ui_row(b, app, NULL, vol_scale(pa_vol(o), t));
     g_free(t);
-    n++;
   }
-  if (!n) ui_text_row(b, "No apps are playing sound right now.");
-  g_object_unref(p);
+  if (!a || !json_array_get_length(a)) ui_text_row(b, "No apps are playing sound right now.");
   ui_section(b, "Related settings");
   g_autofree char *mixer = g_find_program_in_path("pavucontrol");
   if (mixer) ui_action(b, "More sound options", "Every device and app, profiles and ports", "Open", G_CALLBACK(run_sh), "pavucontrol");

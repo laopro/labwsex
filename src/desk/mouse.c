@@ -16,21 +16,23 @@ void items_drop(Item *t) {
     if (!on->file) { for (int i = 0; i < D.n; i++) D.it[i]->sel = D.it[i]->mv; trash_selected(); }
     else {
       UndoOp *u = undo_new(U_MOVE);
+      char *dd = item_path(on);
       for (int i = 0; i < D.n; i++) {
         Item *x = D.it[i];
         if (!x->mv || !x->file) continue;
-        char *src = item_path(x), *dd = item_path(on), *dst = path_join(dd, x->file);
+        char *src = item_path(x), *dst = path_join(dd, x->file);
         if (renameat2(AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE) < 0) notify_local("Files", "dialog-error", "Couldn't move", x->label);
         else undo_pair(u, src, dst);
-        free(src); free(dd); free(dst);
+        free(src); free(dst);
       }
+      free(dd);
       undo_done(u);
     }
     for (int i = 0; i < D.n; i++) if (D.it[i]->mv) { D.it[i]->mv = false; item_show(D.it[i]); } /* vuelven hasta que la carpeta avise */
     return;
   }
-  int sc[D.n], sr[D.n];
-  for (int i = 0; i < D.n; i++) { sc[i] = D.it[i]->col; sr[i] = D.it[i]->row; if (D.it[i]->mv) D.it[i]->col = -1; }
+  int sc[D.n];
+  for (int i = 0; i < D.n; i++) { sc[i] = D.it[i]->col; if (D.it[i]->mv) D.it[i]->col = -1; }
   nearest_free(t, c, r); /* el que se arrastro manda; los demas guardan su distancia */
   for (int i = 0; i < D.n; i++) {
     Item *x = D.it[i];
@@ -38,7 +40,7 @@ void items_drop(Item *t) {
     int xc, xr;
     cell_of(x, &xc, &xr);
     nearest_free(x, xc, xr);
-    if (x->col < 0) { x->col = sc[i]; x->row = sr[i]; } /* sin lugar: se queda donde estaba */
+    if (x->col < 0) x->col = sc[i]; /* sin lugar: se queda donde estaba */
   }
   for (int i = 0; i < D.n; i++) if (D.it[i]->mv) { D.it[i]->mv = false; D.it[i]->tmp = false; item_show(D.it[i]); }
   db_save();
@@ -71,7 +73,7 @@ void item_press(Surf *f, int x, int y, uint32_t b, uint32_t serial) {
   if (D.last == t && now - D.last_ms < 450) { D.last = NULL; select_only(t); item_open(t); return; }
   D.last = t; D.last_ms = now;
   if (!t->sel) select_only(t);
-  D.drag = t; D.ox = x; D.oy = y; D.gx0 = t->x + x; D.gy0 = t->y + y; D.moving = false; D.serial = serial;
+  D.drag = t; D.gx0 = t->x + x; D.gy0 = t->y + y; D.moving = false; D.serial = serial;
 }
 void item_motion(Surf *f, int x, int y) {
   Item *t = (Item *)f;

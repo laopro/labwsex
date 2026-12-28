@@ -1,5 +1,6 @@
 /* settings/icons.c: iconos SVG de Settings con nanosvg */
 #include "settings/settings.h"
+#include "icon_priority.h"
 #include "vendor/nanosvg.h"
 #include "vendor/nanosvgrast.h"
 
@@ -19,11 +20,11 @@ static gboolean sym_draw(GtkWidget *w, cairo_t *cr, gpointer u) {
     int st = cairo_image_surface_get_stride(m->mask);
     if (img && r && img->width > 0 && img->height > 0) nsvgRasterize(r, img, 0, 0, n / MAX(img->width, img->height), rgba, n, n, n * 4);
     for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) a[y * st + x] = rgba[(y * n + x) * 4 + 3];
-    cairo_surface_mark_dirty(m->mask);
-    cairo_surface_set_device_scale(m->mask, s, s);
     g_free(rgba);
     if (r) nsvgDeleteRasterizer(r);
     if (img) nsvgDelete(img);
+    cairo_surface_mark_dirty(m->mask);
+    cairo_surface_set_device_scale(m->mask, s, s);
   }
   GdkRGBA c;
   GtkStyleContext *sc = gtk_widget_get_style_context(w);
@@ -32,10 +33,22 @@ static gboolean sym_draw(GtkWidget *w, cairo_t *cr, gpointer u) {
   cairo_mask_surface(cr, m->mask, (gtk_widget_get_allocated_width(w) - m->px) / 2, (gtk_widget_get_allocated_height(w) - m->px) / 2);
   return TRUE;
 }
-static GtkWidget *icon_image(const char *icon, int px) {
-  g_autoptr(GtkIconInfo) info = g_str_has_suffix(icon, "-symbolic")
-    ? gtk_icon_theme_lookup_icon(gtk_icon_theme_get_default(), icon, px, GTK_ICON_LOOKUP_FORCE_SVG) : NULL;
-  const char *path = info ? gtk_icon_info_get_filename(info) : NULL;
+GtkWidget *icon_image(const char *icon, int px) {
+  static GtkIconTheme *theme;
+  static char *current;
+  g_autoptr(GtkIconInfo) info = NULL;
+  if (g_str_has_suffix(icon, "-symbolic") && !own_icon_first(icon)) {
+    g_autofree char *name = cfg_str("appearance", "icon_theme", "Papirus-Dark");
+    if (!theme) theme = gtk_icon_theme_new();
+    if (g_strcmp0(current, name)) {
+      gtk_icon_theme_set_custom_theme(theme, name);
+      g_free(current);
+      current = g_steal_pointer(&name);
+    }
+    info = gtk_icon_theme_lookup_icon(theme, icon, px, GTK_ICON_LOOKUP_FORCE_SVG);
+  }
+  g_autofree char *ours = info ? NULL : g_strdup_printf("%s/icons/%s.svg", cfg_dir, icon);
+  const char *path = info ? gtk_icon_info_get_filename(info) : ours;
   if (path && g_str_has_suffix(path, ".svg") && g_file_test(path, G_FILE_TEST_IS_REGULAR)) {
     Sym *m = g_new0(Sym, 1);
     m->path = g_strdup(path);

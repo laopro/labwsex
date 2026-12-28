@@ -6,7 +6,7 @@ static void cal_schedule(void);
 
 static int cal_tick(sd_event_source *src, uint64_t t, void *data) {
   P.clock_timer = sd_event_source_unref(src);
-  if (P.open && P.kind == PANE_CAL) {
+  if (P.kind == PANE_CAL) {
     if (time(NULL) % 60) pane_row_dirty(0); else surf_dirty(&P.surf); /* solo la hora; cada minuto todo, por si cambio el dia */
     cal_schedule();
   }
@@ -37,7 +37,6 @@ void cal_rows(void) {
   row_add(R_LINK, 1, date, NULL);
   row_add(R_SEP, 0, NULL, NULL);
   row_add(R_CAL, 2, NULL, NULL);
-  row_add(R_SEP, 0, NULL, NULL);
   row_add(R_LINK, 3, "Date and time settings", NULL);
   if (!P.clock_timer) cal_schedule();
 }
@@ -63,7 +62,7 @@ void cal_paint(Ctx *c, int y) {
   char s[64];
   strftime(s, sizeof s, "%B %Y", &tm);
   bool hot = P.hover >= 0 && P.r[P.hover].k == R_CAL;
-  text_draw(c, F_NORMAL, 24, y, CAL_HEAD, PW - 140, hot && P.hpart == 3 ? C_LINK : C_FG, s);
+  text_px(c, 15, false, 24, y, CAL_HEAD, hot && P.hpart == 3 ? C_LINK : C_FG, s);
   for (int b = 0; b < 2; b++) { /* flechas: mes anterior (arriba) y siguiente (abajo) */
     int bx = PW - PAD - 96 + b * 48;
     if (hot && P.hpart == b + 1) fill(c, bx, y + 4, 48, CAL_HEAD - 8, C_HOVER);
@@ -109,7 +108,7 @@ void cal_paint(Ctx *c, int y) {
     if (is_today) fill(c, cx + 4, cy + 4, cw - 8, CAL_CELL - 8, C_ACCENT);
     char n[4];
     snprintf(n, sizeof n, "%d", day < 1 ? pdays + day : day > days ? day - days : day);
-    text_draw(c, F_NORMAL, cx + (cw - text_width(c, F_NORMAL, n)) / 2, cy, CAL_CELL, 0, in ? C_FG : C_DIM, n);
+    text_px(c, 15, false, cx + (cw - text_px_width(c, 15, n)) / 2, cy, CAL_CELL, in ? C_FG : C_OFF, n);
   }
 }
 int cal_part(int x, int y) { /* 1 anterior, 2 siguiente, 3 el titulo (vuelve a hoy) */
@@ -138,4 +137,4 @@ void cal_act(Row *r, int part) {
   } else if (part) P.cal += part == 1 ? -1 : 1;
   surf_dirty(&P.surf);
 }
-void pane_tick(void) { if (P.open && P.kind == PANE_CAL) pane_rebuild(); }
+void pane_tick(void) { if (P.kind == PANE_CAL) pane_rebuild(); }

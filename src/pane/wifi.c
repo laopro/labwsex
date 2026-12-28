@@ -10,7 +10,7 @@ int wifi_nnets;
 uintptr_t wifi_epoch;
 static bool wifi_ready, wifi_available, wifi_rescan;
 
-static bool stale(void *token) { return (uintptr_t)token != wifi_epoch || !P.open || P.kind != PANE_NET; } /* respuesta tardia */
+static bool stale(void *token) { return (uintptr_t)token != wifi_epoch || P.kind != PANE_NET; } /* respuesta tardia */
 static void wifi_listed(const char *out, int status, void *token) {
   if (stale(token)) return;
   char *copy = strdup(out), *p = copy, *line;
@@ -75,7 +75,7 @@ static int wifi_state(sd_bus_message *m, void *token, sd_bus_error *e) {
   return 0;
 }
 void wifi_query(bool fresh) {
-  if (!P.open || P.kind != PANE_NET) return;
+  if (P.kind != PANE_NET) return;
   wifi_epoch++;
   wifi_rescan = fresh;
   wifi_ready = !G.sys || sd_bus_call_method_async(G.sys, NULL, NM, "/org/freedesktop/NetworkManager", "org.freedesktop.DBus.Properties", "Get",
@@ -121,7 +121,7 @@ void wifi_rows(void) {
   row_add(R_LINK, 900, "Network & Internet settings", NULL); /* como Windows 10: al final, la pagina de Configuracion */
 }
 static void wifi_after(int st, void *u) {
-  if (!P.open || P.kind != PANE_NET) return;
+  if (P.kind != PANE_NET) return;
   free(wifi_known); wifi_known = NULL; /* pudo cambiar (olvidar, conectar a una nueva) */
   wifi_query(false);
   pane_say(st ? "Something went wrong" : u);
@@ -147,7 +147,7 @@ static void wifi_ask(const char *ssid) {
   pane_rebuild();
 }
 static int wifi_set_done(sd_bus_message *m, void *u, sd_bus_error *e) {
-  if (P.open && P.kind == PANE_NET) { wifi_query(true); pane_rebuild(); }
+  if (P.kind == PANE_NET) { wifi_query(true); pane_rebuild(); }
   return 0;
 }
 void wifi_act(Row *r, int part) {

@@ -2,19 +2,16 @@
 #include "draw/draw.h"
 #include <fontconfig/fontconfig.h>
 
-struct fcft_font *font_cache[4]; /* una sola fuente por escala */
-void fonts_reset(void) {
-  for (int i = 0; i < 4; i++) if (font_cache[i]) { fcft_destroy(font_cache[i]); font_cache[i] = NULL; }
-}
+struct fcft_font *font_cache[2][4];
 /* Fontconfig guarda ~1.5 MB (sus reglas y un patron por cada fuente de respaldo del sistema) aunque se use una sola.
- * Aqui se consulta completo solo un momento y se queda una configuracion minima con las fuentes que hacen falta: Noto Sans
+ * Aqui se consulta completo solo un momento y se queda una configuracion minima con las fuentes que hacen falta: Selawik
  * y, cuando un texto trae letras que no tiene (emoji, chino, arabe...), la que elegiria el sistema para ellas. */
 #define NFACE 24
 static FcConfig *mini;
 static FcPattern *face[NFACE]; /* en el orden en que las prefiere el sistema */
 static int face_rank[NFACE], nface;
 char *font_name;        /* familias + suavizado: lo que se le pide a fcft */
-static FcCharSet *known;       /* letras fuera de Noto Sans ya resueltas: las que gana cada fuente cargada, y las que nadie tiene */
+static FcCharSet *known;       /* letras fuera de la principal ya resueltas: las que gana cada fuente cargada, y las que nadie tiene */
 static bool mini_off;          /* algo fallo: fontconfig normal */
 static bool cp_missing(uint32_t cp) {
   FcCharSet *cs;
@@ -95,15 +92,12 @@ static bool mini_apply(FcPattern *look, const char *saved) { /* mini nueva con l
 }
 /* Que fuente toco la ultima vez (~/.cache/labwc-shell/fonts): arrancar sin leer todas las del sistema. Vale mientras no
  * cambien las fuentes ni la configuracion de fontconfig. */
-static char *fonts_file(void) {
-  return cache_file("fonts");
-}
 static void fonts_key(char *out, size_t n) {
   static const char *const sys[] = {"/etc/fonts", "/etc/fonts/conf.d", "/etc/fonts/fonts.conf", "/etc/fonts/local.conf", "/var/cache/fontconfig",
       "/usr/share/fonts", "/usr/local/share/fonts"};
   static const char *const own[] = {".config/fontconfig", ".config/fontconfig/fonts.conf", ".config/fontconfig/conf.d", ".fonts", ".fonts.conf",
       ".local/share/fonts", ".cache/fontconfig"};
-  size_t k = snprintf(out, n, "2 %d", FcGetVersion());
+  size_t k = snprintf(out, n, "3 %d", FcGetVersion());
   for (int i = 0; i < 14; i++) {
     struct stat st;
     char *p = i < 7 ? strdup(sys[i]) : path_join(G.home, own[i - 7]);
@@ -113,13 +107,13 @@ static void fonts_key(char *out, size_t n) {
   }
 }
 static void fonts_save(void) { /* clave, nombre, y una linea "orden indice mtime archivo" por fuente */
-  char key[700], *p = fonts_file();
+  char key[700], *p = cache_file("fonts");
   fonts_key(key, sizeof key);
   FILE *f = getenv("FONTCONFIG_FILE") || getenv("FONTCONFIG_PATH") ? NULL : save_begin(p);
   if (f) {
     fprintf(f, "%s\n%s\n", key, font_name);
     bool ok = nface > 0;
-    for (int i = 0; i < nface && face_rank[i] <= 1; i++) {
+    for (int i = 0; i < nface && face_rank[i] <= 2; i++) {
       FcChar8 *file;
       int idx = 0;
       struct stat st;
@@ -133,7 +127,7 @@ static void fonts_save(void) { /* clave, nombre, y una linea "orden indice mtime
   free(p);
 }
 static bool fonts_restore(void) {
-  char key[700], *p = fonts_file(), *t = getenv("FONTCONFIG_FILE") || getenv("FONTCONFIG_PATH") ? NULL : read_file(p, NULL), *save = NULL;
+  char key[700], *p = cache_file("fonts"), *t = getenv("FONTCONFIG_FILE") || getenv("FONTCONFIG_PATH") ? NULL : read_file(p, NULL), *save = NULL;
   free(p);
   if (!t) return false;
   fonts_key(key, sizeof key);
@@ -157,27 +151,32 @@ static bool fonts_restore(void) {
   free(t);
   return ok;
 }
+static void face_weight(FcConfig *full, FcPattern *normal, const char *query, int rank) { /* la misma letra con otro grosor, si la hay */
+  FcResult r;
+  FcPattern *q = font_query(full, query), *m = FcFontMatch(full, q, &r);
+  FcChar8 *a, *b;
+  if (m && FcPatternGetString(m, FC_FILE, 0, &a) == FcResultMatch && FcPatternGetString(normal, FC_FILE, 0, &b) == FcResultMatch &&
+      strcmp((char *)a, (char *)b)) {
+    FcFontSet *sys = FcConfigGetFonts(full, FcSetSystem);
+    for (int i = 0; sys && i < sys->nfont; i++) /* el patron original: el de FcFontMatch ya viene mezclado con la busqueda */
+      if (FcPatternGetString(sys->fonts[i], FC_FILE, 0, &b) == FcResultMatch && !strcmp((char *)a, (char *)b)) { face_add(sys->fonts[i], rank); break; }
+  }
+  if (m) FcPatternDestroy(m);
+  FcPatternDestroy(q);
+}
 static void fonts_load(const char *s) { /* busca en el sistema las letras de s que falten */
   FcConfig *full = FcInitLoadConfigAndFonts();
   if (!full) { mini_off = !mini; return; }
   FcResult r;
-  FcPattern *q = font_query(full, "Noto Sans");
+  FcPattern *q = font_query(full, FONT);
   FcFontSet *all = FcFontSort(full, q, FcTrue, NULL, &r);
   if (!known) known = FcCharSetCreate();
   bool ok = known && all && all->nfont > 0;
   bool first = !nface;
   if (ok && first) {
     face_add(all->fonts[0], 0);
-    FcPattern *lq = font_query(full, "Noto Sans:weight=light"), *l = FcFontMatch(full, lq, &r); /* reloj del bloqueo */
-    FcChar8 *a, *b;
-    if (l && FcPatternGetString(l, FC_FILE, 0, &a) == FcResultMatch && FcPatternGetString(all->fonts[0], FC_FILE, 0, &b) == FcResultMatch &&
-        strcmp((char *)a, (char *)b)) {
-      FcFontSet *sys = FcConfigGetFonts(full, FcSetSystem);
-      for (int i = 0; sys && i < sys->nfont; i++) /* el patron original: el de FcFontMatch ya viene mezclado con la busqueda */
-        if (FcPatternGetString(sys->fonts[i], FC_FILE, 0, &b) == FcResultMatch && !strcmp((char *)a, (char *)b)) { face_add(sys->fonts[i], 1); break; }
-    }
-    if (l) FcPatternDestroy(l);
-    FcPatternDestroy(lq);
+    face_weight(full, all->fonts[0], FONT ":weight=light", 1); /* reloj del bloqueo */
+    face_weight(full, all->fonts[0], FONT ":weight=semibold", 2);
   }
   for (const char *p = s; ok && *p;) {
     uint32_t cp = utf8_next(&p);
@@ -203,7 +202,7 @@ static void fonts_load(const char *s) { /* busca en el sistema las letras de s q
   if (all) FcFontSetDestroy(all);
   FcPatternDestroy(q);
   FcConfigDestroy(full);
-  fonts_reset();
+  for (int k = 0; k < 2; k++) for (int i = 0; i < 4; i++) if (font_cache[k][i]) { fcft_destroy(font_cache[k][i]); font_cache[k][i] = NULL; }
   text_px_reset();
   malloc_trim(0);
 }

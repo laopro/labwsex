@@ -29,8 +29,7 @@ void pg_personalization(GtkWidget *b) {
   ui_combo(b, "Show Alt + Tab on", NULL, "alttab", "output", "focused", TRUE, "focused", "Current screen", "all", "All screens", NULL);
   ui_switch(b, "Move and resize windows with Super", "Hold Super and drag: left button moves, right button resizes, double-click maximizes",
             "windows", "alt_drag", FALSE, TRUE);
-  ui_section(b, "Text and icons");
-  ui_spin(b, "Window title bar height", "In pixels (default 30). Buttons, icons and text follow it", "appearance", "title_h", 30, 20, 48, TRUE);
+  ui_section(b, "Icons and pointer");
   ui_theme_combo(b, "Icons", "appearance", "icon_theme", "Papirus-Dark", FALSE);
   const char *ec = g_getenv("XCURSOR_THEME");
   ui_theme_combo(b, "Mouse pointer", "appearance", "cursor_theme", ec ? ec : "default", TRUE);

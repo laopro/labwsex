@@ -1,7 +1,7 @@
 /* settings/keyboard_languages.c: lista de idiomas del teclado en Settings */
 #include "settings/settings.h"
 
-static void lang_fill(void);
+static gboolean lang_fill(gpointer u);
 
 /* ---------- idiomas del teclado ---------- */
 typedef struct { char *id, *name, *layout; } Xkb;
@@ -36,7 +36,6 @@ static void xkb_load(void) {
   g_strfreev(l); g_free(t);
   g_ptr_array_sort(xkb_l, xkb_cmp);
 }
-static gboolean lang_refill(gpointer u) { lang_fill(); return G_SOURCE_REMOVE; }
 static void lang_save(void) {
   GString *l = g_string_new(NULL), *v = g_string_new(NULL);
   for (guint i = 0; i < kb_langs->len; i++) {
@@ -50,7 +49,7 @@ static void lang_save(void) {
   cfg_set("keyboard", "layouts", l->str, TRUE);
   cfg_set("keyboard", "variants", v->str, TRUE);
   g_string_free(l, TRUE); g_string_free(v, TRUE);
-  g_idle_add(lang_refill, NULL);
+  g_idle_add(lang_fill, NULL);
 }
 static void lang_set(guint i, const char *layout, const char *variant) {
   g_free(kb_langs->pdata[i]);
@@ -84,10 +83,9 @@ static GtkWidget *narrow_combo(void) {
   g_list_free(cells);
   return c;
 }
-static void lang_fill(void) {
+static gboolean lang_fill(gpointer u) {
   GList *old = gtk_container_get_children(GTK_CONTAINER(lang_box));
-  for (GList *l = old; l; l = l->next) gtk_widget_destroy(l->data);
-  g_list_free(old);
+  g_list_free_full(old, (GDestroyNotify)gtk_widget_destroy);
   for (guint i = 0; i < kb_langs->len; i++) {
     char **f = g_strsplit(kb_langs->pdata[i], "\t", 2);
     const char *lay = f[0] ? f[0] : "us", *var = f[0] && f[1] ? f[1] : "";
@@ -116,6 +114,7 @@ static void lang_fill(void) {
     gtk_box_pack_start(GTK_BOX(lang_box), a, FALSE, FALSE, 2);
   }
   gtk_widget_show_all(lang_box);
+  return G_SOURCE_REMOVE;
 }
 void languages(GtkWidget *box, const char *layouts, const char *variants) {
   xkb_load();
@@ -129,5 +128,5 @@ void languages(GtkWidget *box, const char *layouts, const char *variants) {
   g_strfreev(ls); g_strfreev(vs); g_free(l); g_free(v);
   lang_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
   gtk_box_pack_start(GTK_BOX(box), lang_box, FALSE, FALSE, 0);
-  lang_fill();
+  lang_fill(NULL);
 }

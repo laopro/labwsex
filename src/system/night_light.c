@@ -34,7 +34,7 @@ void night_apply(void) {
     if (S.night && !o->gamma) {
       o->gamma = zwlr_gamma_control_manager_v1_get_gamma_control(gmgr, o->wl);
       zwlr_gamma_control_v1_add_listener(o->gamma, &G_EV, o);
-    } else if (!S.night && o->gamma) { zwlr_gamma_control_v1_destroy(o->gamma); o->gamma = NULL; }
+    } else if (!S.night) night_output_gone(o);
   }
   wl_display_flush(G.dpy);
 }

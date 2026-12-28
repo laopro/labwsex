@@ -80,7 +80,7 @@ static int vkind(int i) { int j = i - count(false); return j >= 0 ? bar_hidden_k
 int tray_hidden(void) { return count(false) + bar_hidden_n(); }
 int tray_width(void) {
   int n = tray_count();
-  return n ? 18 * n + 8 * (n - 1) + 18 : 0;
+  return n ? 24 * n + 8 : 0;
 }
 static pixman_image_t *item_img(Item *it, int px) {
   bool att = it->status && !strcmp(it->status, "NeedsAttention") && it->att_icon && *it->att_icon;
@@ -103,7 +103,7 @@ void tray_paint(Ctx *c, int x, int h) {
   for (Item *it = items; it; it = it->next) {
     if (!has_icon(it) || !on_bar(it)) continue;
     if (i == drag_slot) { i++; continue; } /* se esta arrastrando: queda el hueco */
-    icon_draw(c, item_img(it, 18 * c->s), x + 9 + i * 26, (h - 18) / 2, 18);
+    icon_draw(c, item_img(it, 16 * c->s), x + 8 + i * 24, (h - 16) / 2, 16);
     i++;
   }
 }
@@ -369,42 +369,46 @@ void tray_box_close(void) {
 }
 static int box_at(int x, int y) {
   int n = tray_hidden(), cols = box_cols(n);
-  if (x < 4 || y < 4) return -1;
-  int i = (y - 4) / CELL * cols + (x - 4) / CELL;
-  return (x - 4) / CELL < cols && i < n ? i : -1;
+  if (x < 0 || y < 0) return -1;
+  int i = y / CELL * cols + x / CELL;
+  return x / CELL < cols && i < n ? i : -1;
 }
 static void box_paint(Surf *f, Ctx *c) {
-  fill(c, 0, 0, f->w, f->h, C_BORDER);
-  fill(c, 1, 1, f->w - 2, f->h - 2, C_BG);
-  int n = tray_hidden(), cols = box_cols(n), px = 18 * c->s;
+  fill(c, 0, 0, f->w, f->h, C_MENU);
+  int n = tray_hidden(), cols = box_cols(n), px = 16 * c->s;
   for (int i = 0; i < n; i++) {
     Item *it = nth(i, false);
-    int x = 4 + i % cols * CELL, y = 4 + i / cols * CELL;
-    if (i == F.hover) fill(c, x, y, CELL, CELL, C_HOVER);
+    int x = i % cols * CELL, y = i / cols * CELL;
+    if (i == F.hover) fill(c, x, y, CELL, CELL, C_MENU_HOT);
     if (F.moved && i == F.down) continue; /* se esta arrastrando */
     pixman_image_t *img = it ? item_img(it, px) : vkind(i) ? bar_stat_img(vkind(i), px) : NULL;
-    if (img) icon_draw(c, img, x + (CELL - 18) / 2, y + (CELL - 18) / 2, 18);
+    if (img) icon_draw(c, img, x + (CELL - 16) / 2, y + (CELL - 16) / 2, 16);
   }
 }
 static void box_size(int *w, int *h) {
   int n = MAX(tray_hidden(), 1), cols = box_cols(n), rows = (n + cols - 1) / cols;
-  *w = cols * CELL + 8; *h = rows * CELL + 8;
+  *w = cols * CELL; *h = rows * CELL;
+}
+static void box_cell_dirty(int i) {
+  int cols = box_cols(tray_hidden());
+  if (i >= 0) surf_dirty_rect(&F.surf, i % cols * CELL, i / cols * CELL, CELL, CELL);
 }
 static void box_motion(Surf *f, int x, int y) {
   if (F.down >= 0 && !F.moved && (abs(x - F.x0) > 6 || abs(y - F.y0) > 6)) {
     F.moved = true;
     Item *it = nth(F.down, false);
     int k = vkind(F.down);
-    drag_icon(f, it ? item_img(it, 18 * f->scale) : k ? bar_stat_img(k, 18 * f->scale) : NULL);
+    drag_icon(f, it ? item_img(it, 16 * f->scale) : k ? bar_stat_img(k, 16 * f->scale) : NULL);
     surf_dirty(f);
   }
   int i = F.down >= 0 ? F.down : box_at(x, y);
-  if (i != F.hover) { F.hover = i; surf_dirty(f); }
+  if (i != F.hover) { box_cell_dirty(F.hover); box_cell_dirty(i); F.hover = i; }
 }
 static void box_leave(Surf *f) {
   /* arrastrar un icono fuera de la cajita (hacia la barra) lo deja en la barra; labwc no avisa al soltar fuera de ella */
   if (F.down >= 0) { drag_icon(NULL, NULL); tray_box_drop(); return; }
-  if (F.hover >= 0) { F.hover = -1; surf_dirty(f); }
+  box_cell_dirty(F.hover);
+  F.hover = -1;
 }
 static void box_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   F.down = box_at(x, y); F.x0 = x; F.y0 = y; F.moved = false;

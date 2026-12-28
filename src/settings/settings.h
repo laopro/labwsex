@@ -35,7 +35,7 @@ gboolean cfg_save(gpointer u);
 void cfg_reload(void); /* lo que haya ahora en el archivo, mas lo que falte por guardar */
 void cfg_changed(gboolean apply);
 void cfg_set(const char *g, const char *k, const char *v, gboolean apply);
-void cfg_set_int(const char *g, const char *k, int v, gboolean apply);
+void cfg_set_int(const char *g, const char *k, int v);
 char *cfg_str(const char *g, const char *k, const char *def);
 gboolean cfg_bool(const char *g, const char *k, gboolean def);
 int cfg_int(const char *g, const char *k, int def);
@@ -46,15 +46,16 @@ void on_switch(GObject *o, GParamSpec *p, Key *k);
 char *color_hex(const GdkRGBA *c);
 void on_color(GtkColorButton *b, Key *k);
 void ui_section(GtkWidget *box, const char *t);
-GtkWidget *ui_row(GtkWidget *box, const char *title, const char *sub, GtkWidget *w);
+void ui_row(GtkWidget *box, const char *title, const char *sub, GtkWidget *w);
+void ui_item(GtkWidget *box, const char *title, const char *sub, GtkWidget *w);
 void ui_slider(GtkWidget *b, const char *title, const char *sub, const char *g, const char *k, char *def, double lo, double hi, double step);
 GtkWidget *ui_onoff(GtkWidget *s);
 GtkWidget *ui_switch(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, gboolean def, gboolean apply);
 GtkWidget *ui_entry(const char *g, const char *k, const char *def, const char *empty, int width);
-GtkWidget *ui_spin(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, int def, int lo, int hi, gboolean apply);
+void ui_spin(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, int def, int lo, int hi);
 void combo_show(GtkWidget *c, const char *id);
-GtkWidget *ui_combo(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, const char *def, gboolean apply, ...);
-GtkWidget *ui_theme_combo(GtkWidget *box, const char *title, const char *g, const char *k, const char *def, gboolean cursors);
+void ui_combo(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, const char *def, gboolean apply, ...);
+void ui_theme_combo(GtkWidget *box, const char *title, const char *g, const char *k, const char *def, gboolean cursors);
 void run_sh(const char *cmd);
 GtkWidget *ui_button(GtkWidget *box, const char *title, const char *sub, const char *label, GCallback cb);
 void ui_action(GtkWidget *box, const char *title, const char *sub, const char *label, GCallback cb, gpointer data);
@@ -80,14 +81,12 @@ void pg_taskbar(GtkWidget *b);
 void share_dialog(void);
 
 /* settings/pg_power.c */
+GDBusConnection *sys_bus(void);
 void update_now(GtkButton *button, gpointer data);
 void pg_power(GtkWidget *b);
 
 /* settings/monitors.c */
 extern GPtrArray *monitors;
-extern guint revert_id;
-extern int revert_left;
-extern GtkWidget *revert_dlg;
 gboolean monitor_set(Mon *m, const char *mode, double scale);
 void monitor_save(Mon *m);
 void monitor_lines(const char *file, const char *head, gboolean (*stale)(const char *line, const char *tag), const char *tag, const char *cmd);
@@ -128,7 +127,6 @@ void pg_personalization(GtkWidget *b);
 
 /* settings/pg_simple.c */
 void pg_keyboard_mouse(GtkWidget *b);
-void pg_shortcuts(GtkWidget *b);
 void pg_start_menu(GtkWidget *b);
 
 /* settings/commands.c */
@@ -137,7 +135,7 @@ void page_refresh(GtkWidget *box);
 void sh_async(const char *cmd, GtkWidget *box);
 void sh_admin(const char *cmd, GtkWidget *box);
 GtkWidget *ui_cmd_button(const char *label, const char *cmd, const char *busy, GtkWidget *box);
-GtkWidget *ui_cmd_switch(GtkWidget *box, const char *title, const char *sub, gboolean state, const char *on, const char *off, gboolean admin);
+void ui_cmd_switch(GtkWidget *box, const char *title, const char *sub, gboolean state, const char *on, const char *off, gboolean admin);
 
 /* settings/pg_startup.c */
 void start_session_apps(void);
@@ -161,20 +159,26 @@ void pg_datetime(GtkWidget *b);
 /* settings/window.c */
 extern GtkWidget *main_win;
 extern GtkListBox *side;
+extern GtkEntry *side_search;
 extern char *search_query; /* lo escrito en el buscador (minusculas) */
-const char *page_words(const char *name);
 void open_page(const char *name);
+void side_sync(void);
 void window_open(const char *page);
 gboolean page_send(const char *name);
 void welcome(void);
 
+/* settings/home.c */
+extern GtkEntry *home_search;
+GtkWidget *home_build(void);
+
 /* settings/icons.c */
+GtkWidget *icon_image(const char *icon, int px);
 GtkWidget *icon_label(const char *icon, const char *text, int px);
 
 /* settings/search.c */
-gboolean page_matches(const char *name);
+gboolean page_matches(GtkListBoxRow *row);
+void home_typed(GtkEditable *e, gpointer u);
 void search_changed(GtkSearchEntry *e, gpointer u);
-void search_go(GtkEntry *e, gpointer u);
 gboolean find_setting(GtkWidget *win, GdkEventKey *event, gpointer search);
 
 /* settings/restore.c */
@@ -191,7 +195,7 @@ gboolean kb_valid(const char *k);
 void short_add(char type, const char *key, const char *val);
 int keys_apply(const char *dir);
 GtkWidget *ui_small_button(const char *label, const char *tip, GCallback cb, gpointer data);
-void shortcuts_page(GtkWidget *box);
+void pg_shortcuts(GtkWidget *box);
 
 /* settings/shortcut_capture.c */
 const char *base_name(const char *key);

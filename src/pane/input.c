@@ -1,7 +1,7 @@
 /* pane/input.c: raton y teclado de todos los paneles */
 #include "pane/pane.h"
 
-static void slider_to(int i, int x);
+static void slider_set(int i, int v);
 
 static bool can_focus(Row *r) {
   return !(r->k == R_TEXT || r->k == R_SEP || r->k == R_ENTRY || (r->k == R_TITLE && !r->sub[0]));
@@ -33,7 +33,7 @@ static void pane_nav(uint32_t sym) {
     int d = sym == XKB_KEY_Right ? 1 : -1;
     if (r->k == R_CAL) cal_act(r, d < 0 ? 1 : 2);
     else if (r->k == R_STEPS) { int v = CLAMP(r->val + d, 0, 2); if (v != r->val) { r->val = v; pane_act(r, 0); } }
-    else if (r->k == R_SLIDER) slider_to(i, slider_x0(r) + slider_w(r) * CLAMP(r->val + d * 5, 0, 100) / 100 + (d > 0));
+    else if (r->k == R_SLIDER) slider_set(i, r->val + d * 5);
     else if (r->k == R_BTNS && r->sub[0]) { P.hpart = d < 0 ? 2 : 1; surf_dirty(&P.surf); }
     return;
   }
@@ -43,7 +43,7 @@ static void pane_nav(uint32_t sym) {
   }
 }
 void pane_key(uint32_t sym, const char *utf8) {
-  if (!P.open) return;
+  if (!P.kind) return;
   if (!P.asking[0]) { if (sym == XKB_KEY_Escape) pane_close(); else pane_nav(sym); return; }
   if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) { wifi_send(); return; }
   if (sym == XKB_KEY_Escape) { P.asking[0] = 0; explicit_bzero(P.pw, sizeof P.pw); pane_rebuild(); return; }
@@ -60,24 +60,29 @@ static int part_at(Row *r, int x) {
     return 0;
   }
   if (r->k == R_TITLE) return r->sub[0] && x > PW - PAD - 90 ? 1 : 0;
-  if (r->k == R_SLIDER) return r->icon[0] && x < PAD + 24 ? 1 : 0;
+  if (r->k == R_SLIDER) return r->icon[0] && x < slider_x0(r) - 8 ? 1 : 0;
   return 0;
 }
-static void slider_to(int i, int x) {
+static void slider_set(int i, int v) { /* v: el valor, en % */
   Row *r = &P.r[i];
-  if (r->k == R_STEPS) {
-    int v = CLAMP(((x - PAD - 6) * 2 + (PW - 2 * PAD - 12) / 2) / MAX(1, PW - 2 * PAD - 12), 0, 2);
-    if (v != r->val) { r->val = v; surf_dirty(&P.surf); }
-    return;
-  }
-  int v = CLAMP((x - slider_x0(r)) * 100 / MAX(1, slider_w(r)), P.kind == PANE_VOL ? 0 : 1, 100);
-  if (v == r->val) return;
+  v = CLAMP(v, P.kind == PANE_VOL ? 0 : 1, 100);
+  if (v == r->val && !(r->muted && P.kind == PANE_VOL)) return; /* al tope no se vuelve a mandar */
   r->val = v;
   if (r->muted && r->id < 3) vol_unmute[r->id] = true;
   r->muted = false;
   if (P.kind == PANE_VOL) sound_set(r->id, v);
   else set_brightness(v);
-  surf_dirty(&P.surf);
+  pane_row_dirty(i);
+}
+static void slider_to(int i, int x) {
+  Row *r = &P.r[i];
+  if (r->k == R_STEPS) {
+    int v = CLAMP(((x - PAD - 6) * 2 + (PW - 2 * PAD - 12) / 2) / MAX(1, PW - 2 * PAD - 12), 0, 2);
+    if (v != r->val) { r->val = v; pane_row_dirty(i); }
+    return;
+  }
+  int v = CLAMP((x - slider_x0(r)) * 100 / MAX(1, slider_w(r)), 0, 100);
+  if (v != r->val) slider_set(i, v);
 }
 void pane_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   int i = row_at(y);
@@ -106,9 +111,9 @@ void pane_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
 void pane_release(Surf *f, int x, int y, uint32_t button) {
   if (P.drag < 0) return;
   Row *r = &P.r[P.drag];
+  pane_row_dirty(P.drag);
   P.drag = -1;
-  if (r->k == R_STEPS) { pane_act(r, 0); return; } /* el modo se cambia al soltar: un solo aviso a D-Bus */
-  surf_dirty(f);
+  if (r->k == R_STEPS) pane_act(r, 0); /* el modo se cambia al soltar: un solo aviso a D-Bus */
 }
 void pane_motion(Surf *f, int x, int y) {
   if (P.drag >= 0) { slider_to(P.drag, x); return; }
@@ -130,17 +135,11 @@ void pane_leave(Surf *f) {
 void pane_scroll(Surf *f, int x, int y, int dir) { /* por pasos: calendario y sliders. La lista, en pane_scroll_px */
   int i = row_at(y);
   if (i >= 0 && P.r[i].k == R_CAL) { P.cal += dir > 0 ? 1 : -1; surf_dirty(f); return; } /* rueda: otro mes */
-  if (i >= 0 && P.r[i].k == R_SLIDER) { /* rueda sobre un slider: cambia el valor */
-    Row *r = &P.r[i];
-    r->val = CLAMP(r->val - dir * 5, P.kind == PANE_VOL ? 0 : 1, 100);
-    if (P.kind == PANE_VOL) { if (r->muted && r->id < 3) vol_unmute[r->id] = true; r->muted = false; sound_set(r->id, r->val); }
-    else set_brightness(r->val);
-    surf_dirty(f);
-  }
+  if (i >= 0 && P.r[i].k == R_SLIDER) slider_set(i, P.r[i].val - dir * 5); /* rueda sobre un slider */
 }
 void pane_scroll_px(Surf *f, int x, int y, int px) {
   int i = row_at(y);
   if (i >= 0 && (P.r[i].k == R_CAL || P.r[i].k == R_SLIDER)) return;
-  int s = CLAMP(P.scroll + px, 0, MAX(0, content_h() - body_view()));
+  int s = CLAMP(P.scroll + px, 0, MAX(0, P.body_h - body_view()));
   if (s != P.scroll) { P.scroll = s; surf_dirty_rect(f, 0, 0, PW, body_view() + 1); } /* 1: la raya del pie */
 }

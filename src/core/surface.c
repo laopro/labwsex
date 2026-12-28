@@ -266,13 +266,11 @@ static void xp_done(void *d, struct xdg_popup *p) {
 }
 static void xp_repositioned(void *d, struct xdg_popup *p, uint32_t t) {}
 /* mismo lugar, otro alto (una lista que se despliega); sin soporte se queda como esta y se desplaza */
-bool surf_popup_resize(Surf *f, int ax, int ay, int aw, int ah, int w, int h, bool up) {
-  if (!f->xp || xdg_popup_get_version(f->xp) < 3) return false;
-  if (w == f->w && h == f->h) return true;
+void surf_popup_resize(Surf *f, int ax, int ay, int aw, int ah, int w, int h, bool up) {
+  if (!f->xp || xdg_popup_get_version(f->xp) < 3 || (w == f->w && h == f->h)) return;
   struct xdg_positioner *p = positioner(ax, ay, aw, ah, w, h, up ? ABOVE : BELOW);
   xdg_popup_reposition(f->xp, p, 0);
   xdg_positioner_destroy(p);
-  return true;
 }
 static const struct xdg_popup_listener XP_EV = {xp_configure, xp_done, xp_repositioned};
 

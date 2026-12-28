@@ -34,10 +34,6 @@ static int rows[4], nrows;
 
 static char *marker(void) { return path_join(G.rt, "labwc-locked"); }
 /* solo redibujar lo que cambia: escribir no repinta toda la pantalla */
-struct Geo;
-static void geo(Surf *f, struct Geo *g);
-static void dirty_box(void);
-static void dirty_hit(Surf *f, int h);
 static void dirty_all(void) {
   for (int i = 0; i < K.n; i++) surf_dirty(&K.ls[i]->s);
 }
@@ -118,13 +114,13 @@ void lock_trim(void) { /* quieta: el fondo se vuelve a mapear en el siguiente di
 }
 
 /* ---------- medidas (las usan dibujo y clics) ---------- */
-typedef struct Geo { int av, at, bx, by, bw, bh, px, py, ps, mx, my, mw, mh, lx, lw, nx, ny, nw, nh, nl; } Geo;
+typedef struct { int av, at, bx, by, bw, bh, px, py, ps, mx, my, mw, mh, lx, lw, nx, ny, nw, nh, nl; } Geo;
 #define LROW_H 60
 #define ROW_H 40
 #define TITLE_H 4 /* margen de arriba y abajo del menu (sin titulo, como Windows) */
-static void geo(Surf *f, struct Geo *g) {
+static void geo(Surf *f, Geo *g) {
   g->av = 192;
-  g->at = f->h / 2 - 210;
+  g->at = f->h / 2 - 228;
   g->bw = 300; g->bh = 36;
   g->bx = (f->w - g->bw) / 2;
   g->by = g->at + g->av + 84;
@@ -200,17 +196,22 @@ static void paint_clock(Surf *f, Ctx *c) {
   text_px(c, tp, true, x - tp / 30, ty, th, C_FG, hm[0] == '0' && !S.clock24 ? hm + 1 : hm);
   text_px(c, dp, false, x, dy, dh, C_FG, day);
 }
-static void paint_avatar(Ctx *c, int cx, int top, int d) {
-  fill_round(c, cx - d / 2, top, d, d, d / 2, 0xff8f8f8f);
-  int hd = d * 36 / 100, bw = d * 60 / 100, bh = d * 28 / 100;
-  fill_round(c, cx - hd / 2, top + d * 18 / 100, hd, hd, hd / 2, 0xffe8e8e8);
-  fill_round(c, cx - bw / 2, top + d * 60 / 100, bw, bh, bh / 2, 0xffe8e8e8);
+static void paint_avatar(Ctx *c, int cx, int top, int d) { /* el de Windows sin foto: una persona de trazo sobre un circulo */
+  const uint32_t bg = 0xff9baab5, ink = 0xff404040;
+  int st = d * 3 / 100, hd = d * 32 / 100, bd = d * 46 / 100, hy = top + d * 24 / 100, by = top + d * 60 / 100;
+  fill_round(c, cx - d / 2, top, d, d, d / 2, bg);
+  fill_round(c, cx - hd / 2, hy, hd, hd, hd / 2, ink);
+  fill_round(c, cx - hd / 2 + st, hy + st, hd - 2 * st, hd - 2 * st, hd / 2 - st, bg);
+  pixman_box32_t all = clip_to(c, cx - d / 2, by, d, d * 18 / 100); /* de los hombros, solo la parte de arriba */
+  fill_round(c, cx - bd / 2, by, bd, bd, bd / 2, ink);
+  fill_round(c, cx - bd / 2 + st, by + st, bd - 2 * st, bd - 2 * st, bd / 2 - st, bg);
+  clip_set(c, all);
 }
 static void menu_box(Ctx *c, int x, int y, int w, int h) { /* fondo oscuro con borde gris de 1 px */
   fill(c, x, y, w, h, C_BG);
   frame(c, x, y, w, h, C_BORDER);
 }
-static void paint_menu(Surf *f, Ctx *c, Geo *g) {
+static void paint_menu(Ctx *c, Geo *g) {
   menu_box(c, g->mx, g->my, g->mw, g->mh);
   for (int i = 0; i < nrows; i++) {
     int y = g->my + TITLE_H + i * ROW_H;
@@ -218,7 +219,7 @@ static void paint_menu(Surf *f, Ctx *c, Geo *g) {
     text_draw(c, F_NORMAL, g->mx + 12, y, ROW_H, g->mw - 24, C_FG, POWER[rows[i]].label);
   }
 }
-static void paint_langs(Surf *f, Ctx *c, Geo *g) {
+static void paint_langs(Ctx *c, Geo *g) {
   menu_box(c, g->nx, g->ny, g->nw, g->nh);
   for (int i = 0; i < g->nl; i++) {
     const char *abbr, *name, *kb;
@@ -271,8 +272,8 @@ static void paint_login(Surf *f, Ctx *c) {
   if (K.hover == H_POWER || K.menu) fill_round(c, g.px, g.py, g.ps, g.ps, 4, 0x40ffffff);
   pixman_image_t *ic = icon_get("system-shutdown-symbolic", 24 * c->s, NULL);
   if (ic) icon_draw(c, ic, g.px + (g.ps - 24) / 2, g.py + (g.ps - 24) / 2, 24);
-  if (K.menu) paint_menu(f, c, &g);
-  if (K.lang) paint_langs(f, c, &g);
+  if (K.menu) paint_menu(c, &g);
+  if (K.lang) paint_langs(c, &g);
 }
 static void paint(Surf *f, Ctx *c) {
   LS *l = f->data;

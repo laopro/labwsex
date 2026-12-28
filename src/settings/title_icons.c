@@ -5,8 +5,9 @@
 
 /* Iconos de la barra de titulo: labwc los centra en un hueco del tamano de un boton y no deja elegir otra cosa. Se le da un tema
  * propio, que solo usa el, con los mismos iconos y margen transparente. "apps" tiene la forma del hueco (el boton menos una decima a
- * cada lado) y el icono a 8 px del borde en una barra de 30, como Windows 10. Alt+Tab pide un cuadro de 31
- * (item.icon.size) y con esa forma saldria corrido: para el va "square", en 31 px y en lo que da con la pantalla a 125, 150, 175 y 200 % */
+ * cada lado) y el icono a 16 px del borde: el titulo
+ * siempre empieza donde acaba el hueco, y a 8 px, como Windows 10, el icono quedaba muy lejos de el.
+ * Alt+Tab pide un cuadro de 31 (item.icon.size) y con esa forma saldria corrido: para el va "square", en 31 px y en lo que da con la pantalla a 125, 150, 175 y 200 % */
 static void icon_save(GdkPixbuf *a, const char *dir, const char *name, int box_w, int x) {
   enum { BOX_H = 64 };
   int w = gdk_pixbuf_get_width(a), h = gdk_pixbuf_get_height(a);
@@ -42,7 +43,7 @@ int title_icons(const char *dir, const char *theme) {
     GdkPixbuf *p = gtk_icon_theme_load_icon(it, k, PX, GTK_ICON_LOOKUP_FORCE_SIZE, NULL);
     if (!p) continue;
     g_autoptr(GdkPixbuf) a = gdk_pixbuf_get_has_alpha(p) ? g_object_ref(p) : gdk_pixbuf_add_alpha(p, FALSE, 0, 0, 0);
-    icon_save(a, out, k, 80, 7);
+    icon_save(a, out, k, 80, 25);
     icon_save(a, square, k, 64, -1);
     g_object_unref(p);
   }

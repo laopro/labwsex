@@ -1,4 +1,5 @@
 /* launcher/search.c: busqueda de Inicio: que coincide (apps, paginas de Settings y archivos), en que orden y que hace cada una */
+#include "draw/draw.h"
 #include "launcher/launcher.h"
 
 struct SearchState search;
@@ -7,11 +8,10 @@ static sd_event_source *timer;
 
 /* paginas de Settings: nombre, pagina y otras palabras (tambien en espanol) */
 static const struct { const char *name, *page, *words; } PAGES[] = {
-    {"Settings", "Personalization", "configuracion ajustes opciones"},
+    {"Settings", "Home", "configuracion ajustes opciones"},
     {"Accent color", "Personalization", "color acento tema theme apariencia personalizar"},
     {"Wallpaper", "Personalization", "fondo de pantalla background lock screen bloqueo"},
     {"Icons and mouse pointer", "Personalization", "iconos cursor puntero tema"},
-    {"Window title bar and text size", "Personalization", "barra de titulo tamano letra fuente font ventanas"},
     {"Move windows with Alt", "Personalization", "mover ventanas arrastrar"},
     {"Desktop icons", "Personalization", "iconos del escritorio papelera recycle bin"},
     {"Taskbar", "Taskbar", "barra de tareas reloj clock bandeja tray bateria battery boton inicio"},
@@ -59,7 +59,7 @@ static void arrange(void) {
   Match t = search.items[0]; search.items[0] = search.items[best]; search.items[best] = t;
   qsort(search.items + 1, search.n - 1, sizeof t, cmp_section);
 }
-static void add(Match m) { if (m.score && (!search.tab || search.tab == m.kind)) search.items[search.n++] = m; }
+static void add(Match m) { if (m.score) search.items[search.n++] = m; }
 void search_reset(void) {
   timer = sd_event_source_disable_unref(timer);
   generation++;
@@ -73,10 +73,10 @@ static void found_files(const char *out, int status, void *token) {
   char *copy = strdup(out), *p = copy, *line;
   for (int i = 1; i <= MAX_FILES && (line = strsep(&p, "\n")); i++) {
     if (!*line || line[1] != '/') continue;
+    int kind = *line == 'D' ? FOLDERS : FILES;
+    if (search.tab && search.tab != kind) continue;
     char *path = strdup(line + 1);
-    int n = search.n;
-    add((Match){*line == 'D' ? FOLDERS : FILES, -i, strrchr(path, '/') + 1, .path = path}); /* -i: en el orden en que llegan */
-    if (search.n == n) free(path);
+    add((Match){kind, -i, strrchr(path, '/') + 1, .path = path}); /* -i: en el orden en que llegan */
   }
   free(copy);
   arrange();
@@ -95,14 +95,16 @@ void search_run(int tab) {
   search.tab = tab;
   search.items = calloc(L.napps + NPAGES + MAX_FILES, sizeof *search.items);
   if (!search.items) return;
-  for (int i = 0; i < L.napps; i++) {
+  for (int i = 0; (!tab || tab == APPS) && i < L.napps; i++) {
     App *a = &L.apps[i];
     add((Match){APPS, score(a->name, a->generic, a->keywords, a->exec), a->name, .app = a});
   }
-  for (int i = 0; i < NPAGES; i++)
+  for (int i = 0; (!tab || tab == SETTINGS) && i < NPAGES; i++)
     add((Match){SETTINGS, score(PAGES[i].name, "Settings", PAGES[i].words, NULL), PAGES[i].name, .page = PAGES[i].page});
   arrange();
-  if (tab != APPS && tab != SETTINGS && L.q[1]) { /* los archivos, al dejar de escribir */
+  const char *second = L.q;
+  if (*second) utf8_next(&second);
+  if (tab != APPS && tab != SETTINGS && *second) { /* los archivos, al dejar de escribir */
     timer = timer_after(220, find_files, NULL);
     search.pending = timer;
   }

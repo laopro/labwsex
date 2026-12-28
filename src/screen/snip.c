@@ -6,10 +6,10 @@
 #include <png.h>
 
 #define MAX_SHOTS 8
-#define BTN 46          /* botones de la barrita */
-#define SEP 9           /* hueco antes de la x */
+#define BTN 48          /* botones de la barrita */
+#define SEP 1           /* hueco antes de la x */
 #define TB_W (4 * BTN + SEP)
-#define TB_H 46
+#define TB_H BTN
 #define TB_Y 0          /* pegada arriba, como Windows 10 */
 enum { M_RECT, M_WIN, M_FULL, M_CLOSE };
 static int mode = M_RECT; /* el ultimo que se uso, como Windows */
@@ -26,7 +26,7 @@ struct Shot {
 };
 
 static struct {
-  bool open, grabbing, drag, close_menus; /* close_menus: cerrar menus cuando la imagen congelada ya se ve */
+  bool open, close_menus; /* close_menus: cerrar menus cuando la imagen congelada ya se ve */
   Shot s[MAX_SHOTS];
   int n, gen;
   Shot *at; /* donde se arrastra */
@@ -39,7 +39,7 @@ static struct {
 bool snip_open(void) { return P.open; }
 
 void snip_close(void) {
-  if (!P.open && !P.grabbing) return;
+  if (!P.n) return;
   bool was = P.open;
   P.gen++;
   for (int i = 0; i < P.n; i++) {
@@ -56,7 +56,7 @@ void snip_close(void) {
   free(P.wr); P.wr = NULL; P.nwr = 0; P.hwin = -1;
   P.hbtn = -1;
   P.n = 0;
-  P.open = P.grabbing = P.drag = false;
+  P.open = false;
   P.at = NULL;
   if (was) kb_release();
   malloc_trim(0); /* lo que se abrio y se cerro vuelve al sistema */
@@ -102,26 +102,34 @@ static int close_menus(sd_event_source *s, uint64_t t, void *u) {
   return 0;
 }
 /* ---------- iconos de la barrita (dibujados aqui, trazo blanco como los de Windows) ---------- */
-static void line(Ctx *c, int x0, int y0, int x1, int y1, int t, uint32_t col) {
-  int dx = abs(x1 - x0), dy = -abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy;
-  for (;;) {
-    fill(c, x0, y0, t, t, col);
-    if (x0 == x1 && y0 == y1) break;
-    int e2 = 2 * e;
-    if (e2 >= dy) { e += dy; x0 += sx; }
-    if (e2 <= dx) { e += dx; y0 += sy; }
-  }
-}
-static void glyph(Ctx *c, int k, int x, int y) { /* 20x20 */
+static void glyph(Ctx *c, int k, int x, int y, uint32_t bg) { /* 16x16 */
   uint32_t w = C_FG;
   switch (k) {
-  case M_RECT: /* rectangulo con esquina de seleccion */
-    for (int i = 0; i < 18; i += 3) { fill(c, x + 1 + i, y + 4, 2, 1, w); fill(c, x + 1 + i, y + 15, 2, 1, w); }
-    for (int i = 0; i < 12; i += 3) { fill(c, x + 1, y + 4 + i, 1, 2, w); fill(c, x + 18, y + 4 + i, 1, 2, w); }
+  case M_RECT:
+  case M_WIN:
+    if (k == M_RECT) frame(c, x, y + 2, 16, 12, w);
+    else {
+      frame(c, x, y, 14, 13, w);
+      frame(c, x + 2, y + 2, 14, 13, w);
+    }
+    fill(c, x + 11, y + 10, 5, 6, bg);
+    fill(c, x + 13, y + 11, 1, 5, w);
+    fill(c, x + 11, y + 13, 5, 1, w);
     break;
-  case M_WIN: frame(c, x + 1, y + 3, 18, 14, w); fill(c, x + 1, y + 3, 18, 3, w); break; /* ventana con barra de titulo */
-  case M_FULL: frame(c, x + 1, y + 2, 18, 13, w); fill(c, x + 9, y + 15, 2, 3, w); fill(c, x + 5, y + 18, 10, 1, w); break; /* monitor */
-  case M_CLOSE: line(c, x + 4, y + 4, x + 15, y + 15, 1, w); line(c, x + 15, y + 4, x + 4, y + 15, 1, w); break;
+  case M_FULL:
+    frame(c, x, y + 2, 16, 12, w);
+    for (int i = 0; i < 10; i += 3) {
+      fill(c, x + 3 + i, y + 4, 1, 1, w);
+      fill(c, x + 3 + i, y + 11, 1, 1, w);
+    }
+    for (int i = 0; i < 2; i++) fill(c, x + 3 + 9 * i, y + 7, 1, 2, w);
+    break;
+  case M_CLOSE:
+    for (int i = 2; i <= 13; i++) {
+      fill(c, x + i, y + i, 1, 1, w);
+      fill(c, x + 15 - i, y + i, 1, 1, w);
+    }
+    break;
   }
 }
 static int btn_x(int i) { return i * BTN + (i == M_CLOSE ? SEP : 0); }
@@ -134,14 +142,14 @@ static int tb_hit(Surf *f, int x, int y) {
 static void toolbar(Ctx *c, Surf *f) {
   int tx = (f->w - TB_W) / 2;
   fill(c, tx, TB_Y, TB_W, TB_H, C_BG);
-  frame(c, tx, TB_Y, TB_W, TB_H, C_BORDER);
+  fill(c, tx + btn_x(M_CLOSE) - SEP, TB_Y + 10, SEP, TB_H - 20, C_BORDER);
   for (int i = 0; i <= M_CLOSE; i++) {
     int bx = tx + btn_x(i);
-    if (i == mode && i < M_FULL) fill(c, bx + 1, TB_Y + 1, BTN - 2, TB_H - 2, C_HOVER);
-    if (i == P.hbtn) fill(c, bx + 1, TB_Y + 1, BTN - 2, TB_H - 2, i == M_CLOSE ? C_RED : C_HOVER);
-    glyph(c, i, bx + (BTN - 20) / 2, TB_Y + (TB_H - 20) / 2);
+    uint32_t bg = i == mode ? C_ACCENT : C_BG;
+    if (i == P.hbtn) bg = i == M_CLOSE ? C_RED : C_HOVER;
+    if (bg != C_BG) fill(c, bx, TB_Y, BTN, TB_H, bg);
+    glyph(c, i, bx + (BTN - 16) / 2, TB_Y + (TB_H - 16) / 2, bg);
   }
-  fill(c, tx + btn_x(M_CLOSE) - SEP / 2 - 1, TB_Y + 10, 1, TB_H - 20, C_BORDER);
 }
 static void dim_outside(Ctx *c, Surf *f, int x, int y, int w, int h, uint32_t dim) {
   fill(c, 0, 0, f->w, y, dim);
@@ -155,7 +163,7 @@ static void paint(Surf *f, Ctx *c) {
   int W = f->w * f->scale, H = f->h * f->scale;
   if (s->img) pixman_image_composite32(PIXMAN_OP_SRC, s->img, NULL, c->img, 0, 0, 0, 0, 0, 0, W, H);
   const uint32_t dim = 0x73000000;
-  if (P.drag && P.at == s && mode == M_RECT) {
+  if (P.at == s && mode == M_RECT) {
     int x, y, w, h;
     sel_rect(&x, &y, &w, &h);
     dim_outside(c, f, x, y, w, h, dim);
@@ -174,7 +182,7 @@ static void paint(Surf *f, Ctx *c) {
     dim_outside(c, f, x0, y0, x1 - x0, y1 - y0, dim);
     frame(c, x0, y0, x1 - x0, y1 - y0, C_ACCENT_HI);
   } else fill(c, 0, 0, f->w, f->h, dim);
-  if (!P.drag) toolbar(c, f);
+  if (!P.at) toolbar(c, f);
 }
 static void image_fit(Shot *s) { /* la imagen en pixeles reales -> el buffer de la superficie */
   int W = s->surf.w * s->surf.scale, H = s->surf.h * s->surf.scale;
@@ -260,11 +268,6 @@ static int win_at(Surf *f, int x, int y) { /* la ventana que se ve en ese punto 
 }
 
 /* ---------- raton y teclado ---------- */
-static void set_mode(int m) {
-  mode = m;
-  P.hwin = -1;
-  dirty_all();
-}
 static void save_rect(void) {
   Shot *s = P.at;
   Surf *f = &s->surf;
@@ -276,14 +279,19 @@ static void save_rect(void) {
 static void press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   Shot *s = f->data;
   if (button != 0x110) { snip_close(); return; }
-  if (P.drag) { /* segundo clic: la otra esquina */
+  if (P.at) { /* segundo clic: la otra esquina */
     if (P.x0 != P.x1 && P.y0 != P.y1) save_rect();
     return;
   }
   int b = tb_hit(f, x, y);
   if (b == M_CLOSE) { snip_close(); return; }
   if (b == M_FULL) { save(s, 0, 0, s->w, s->h); return; }
-  if (b >= 0) { set_mode(b); return; }
+  if (b >= 0) {
+    mode = b;
+    P.hwin = -1;
+    dirty_all();
+    return;
+  }
   if (b == -2) return;
   if (mode == M_WIN) {
     int i = win_at(f, x, y);
@@ -293,15 +301,19 @@ static void press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
     save(s, x0, y0, MIN(s->w, r->x + r->w + r->tx) - x0, MIN(s->h, r->y + r->h + r->tx) - y0);
     return;
   }
-  P.drag = true; P.at = s;
+  P.at = s;
   P.x0 = P.x1 = x; P.y0 = P.y1 = y;
   dirty_all();
 }
 static void motion(Surf *f, int x, int y) {
-  if (!P.drag) {
+  if (!P.at) {
     int b = tb_hit(f, x, y), w = mode == M_WIN && b == -1 ? win_at(f, x, y) : -1;
     if (b < 0) b = -1;
-    if (b != P.hbtn || w != P.hwin) { bool all = b != P.hbtn; P.hbtn = b; P.hwin = w; if (all) dirty_all(); else surf_dirty(f); }
+    if (b != P.hbtn || w != P.hwin) {
+      if (b != P.hbtn) for (int i = 0; i < P.n; i++) surf_dirty_rect(&P.s[i].surf, (P.s[i].surf.w - TB_W) / 2, TB_Y, TB_W, TB_H); /* la barrita sale en todas */
+      if (w != P.hwin) surf_dirty(f);
+      P.hbtn = b; P.hwin = w;
+    }
     return;
   }
   if (P.at != f->data) return;
@@ -314,7 +326,7 @@ static void motion(Surf *f, int x, int y) {
   surf_dirty_rect(f, x0 - 114, y0 - 38, x1 - x0 + 228, y1 - y0 + 76);
 }
 static void release(Surf *f, int x, int y, uint32_t button) {
-  if (!P.drag || P.at != f->data || button != 0x110) return;
+  if (!P.at || P.at != f->data || button != 0x110) return;
   motion(f, x, y);
   int w = abs(P.x1 - P.x0), h = abs(P.y1 - P.y0);
   if (w && h && MAX(w, h) >= 8) save_rect(); /* un clic sin arrastrar solo pone la primera esquina: comodo en un touchpad que hay que hundir */
@@ -339,7 +351,6 @@ static void show(void) {
   for (int i = 0; i < P.n; i++) ok += P.s[i].img != NULL;
   if (!ok) { snip_close(); notify_local("Screenshot", "dialog-error", "Screenshot failed", "Could not capture the screen"); return; }
   win_framed();
-  P.grabbing = false;
   P.open = true;
   for (int i = 0; i < P.n; i++) {
     Shot *s = &P.s[i];
@@ -370,7 +381,7 @@ static void grabbed(void *u, uint32_t *px, int w, int h) {
   if (!toplevels_get(&P.all, win_listed, win_got)) show();
 }
 void snip_start(void) {
-  if (P.open || P.grabbing) { snip_close(); return; }
+  if (P.n) { snip_close(); return; }
   bool any = false;
   Output *o;
   wl_list_for_each(o, &G.outputs, link) {
@@ -380,6 +391,5 @@ void snip_start(void) {
     any |= (s->job = screen_shoot(o, grabbed, s)) != NULL;
   }
   if (!P.n) return;
-  P.grabbing = true;
   if (!any) show();
 }

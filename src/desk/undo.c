@@ -56,10 +56,9 @@ void undo_done(Op *o) {
 }
 
 /* ---------- hacer ---------- */
-static void step(bool redo);
 static void idle_next(void) {
   busy = false;
-  if (queued) { bool r = queued == 2; queued = 0; step(r); }
+  if (queued) { bool r = queued == 2; queued = 0; undo_step(r); }
 }
 static void undone(const char *out, int st, void *u) { file_errors(out, "Couldn't undo"); idle_next(); }
 static void redone(const char *out, int st, void *u) { file_errors(out, "Couldn't redo"); idle_next(); }
@@ -107,7 +106,7 @@ static int asked(sd_bus_message *m, void *u, sd_bus_error *e) {
   if (ok) { moved_pos(k.o, k.redo); idle_next(); }
   /* Thunar ya se cerro, pero se sabe que movio */
   else if (k.o->kind) { k.o->fm = false; moved_pos(k.o, k.redo); run_own(k.o, k.redo, k.redo ? redone : undone); }
-  else { op_drop(i); busy = false; step(k.redo); } /* se perdio con Thunar: seguir con el anterior */
+  else { op_drop(i); busy = false; undo_step(k.redo); } /* se perdio con Thunar: seguir con el anterior */
   return 0;
 }
 /* rehacer una copia: si ya hay algo en el destino es de otro; se olvida, para que Ctrl+Z no lo mande a la Papelera */
@@ -123,7 +122,7 @@ static bool redo_free(Op *o) {
   return k > 0;
 }
 static void settle(void);
-static void step(bool redo) {
+void undo_step(bool redo) {
   settle();
   if (busy) { queued = redo ? 2 : 1; return; }
   Op *o = redo ? (pos < nops ? ops[pos] : NULL) : (pos ? ops[pos - 1] : NULL);
@@ -139,7 +138,6 @@ static void step(bool redo) {
     busy = false;
   }
 }
-void undo_step(bool redo) { step(redo); }
 
 /* ---------- arrastrado del Escritorio a otra app ---------- */
 /* La otra app mueve los archivos y no dice a donde; un descriptor abierto antes los sigue: /proc da su ruta nueva. */

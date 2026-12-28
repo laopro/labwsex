@@ -14,14 +14,11 @@ int bar_hidden_kind(int j) { /* el j-esimo de los que van en la cajita; 0: no ha
   return 0;
 }
 int bar_hidden_n(void) { int n = 0; while (bar_hidden_kind(n)) n++; return n; }
-pixman_image_t *bar_stat_img(int k, int px) { /* el de panel del tema y, si no lo tiene, el simbolico; siempre del color del texto */
-  static const char *const BT[2][2] = {{"bluetooth-disabled", "bluetooth-disabled-symbolic"}, {"bluetooth-active", "bluetooth-active-symbolic"}};
-  const char *a = k == K_NET ? net.icon[0] : k == K_VOL ? vol.icon[0] : k == K_BAT ? bat.icon[0] : k == K_BT ? BT[bt.on == 1][0]
-                  : k == K_TEMP ? "sensors-temperature-symbolic" : NULL; /* los medidores: lo que sigue al raton al arrastrarlos */
-  const char *b = k == K_NET ? net.icon[1] : k == K_VOL ? vol.icon[1] : k == K_BAT ? bat.icon[1] : k == K_BT ? BT[bt.on == 1][1]
-                  : "utilities-system-monitor-symbolic";
-  pixman_image_t *img = icon_mono(a, px);
-  return img ? img : icon_mono(b, px);
+pixman_image_t *bar_stat_img(int k, int px) {
+  const char *n = k == K_NET ? net.icon : k == K_VOL ? vol.icon : k == K_BAT ? bat.icon
+                  : k == K_BT ? (bt.on == 1 ? "bluetooth-active-symbolic" : "bluetooth-disabled-symbolic")
+                  : k == K_TEMP ? "sensors-temperature-symbolic" : "utilities-system-monitor-symbolic"; /* los medidores, al arrastrarlos */
+  return icon_get(n, px, NULL);
 }
 void bar_stat_set(int k, bool show) {
   for (int i = 0; i < NHIDE; i++) if (HIDEABLE[i].kind == k) settings_set("bar", HIDEABLE[i].key, show ? "true" : "false");
@@ -34,7 +31,7 @@ void bar_stat_open(int k, Surf *bar, int ax, int aw, uint32_t button) {
 static struct { Surf s; pixman_image_t *img; } drag_icon_surf;
 static void drag_icon_paint(Surf *f, Ctx *c) {
   fill_round(c, 0, 0, 30, 30, 4, 0x55000000 | (S.accent & 0xffffff));
-  if (drag_icon_surf.img) icon_draw(c, drag_icon_surf.img, 6, 6, 18);
+  if (drag_icon_surf.img) icon_draw(c, drag_icon_surf.img, 7, 7, 16);
 }
 void drag_icon(Surf *from, pixman_image_t *img) {
   if (drag_icon_surf.s.s) { pointer_surface(NULL, 0, 0); surf_destroy(&drag_icon_surf.s); }

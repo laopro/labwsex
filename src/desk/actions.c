@@ -34,43 +34,29 @@ void actions_add(Sel *s, bool low) {
 }
 
 /* ---------- acciones propias de Thunar (Edit > Configure custom actions) ---------- */
-static char *tag(const char *a, const char *end, const char *name) { /* <name>texto</name>, o NULL si no esta */
-  char pat[32];
-  snprintf(pat, sizeof pat, "<%s>", name);
-  const char *p = strstr(a, pat);
-  if (!p || p > end) return NULL;
-  p += strlen(pat);
-  const char *q = strchr(p, '<');
-  if (!q || q > end) return NULL;
-  char *out = malloc(q - p + 1), *o = out;
-  while (p < q) { char k = xml_entity(&p); *o++ = k ? k : *p++; }
-  *o = 0;
-  return out;
-}
 static bool fits(const Sel *s, const char *a, const char *end) {
-  char *pat = tag(a, end, "patterns"), *range = tag(a, end, "range");
+  char *pat = xml_value(a, end, "<patterns>", '<'), *range = xml_value(a, end, "<range>", '<');
   int lo = 1, hi = INT_MAX, k = range ? sscanf(range, "%d-%d", &lo, &hi) : 0;
   if (k == 1) hi = lo;
   bool ok = k < 1 || (s->n >= lo && s->n <= hi);
-  for (int i = 0; ok && i < s->n; i++) { /* cada archivo: algun patron y su tipo */
-    bool hit = !pat || !*pat;
-    char *copy = strdup(pat ? pat : ""), *sv;
-    for (char *g = strtok_r(copy, ";", &sv); g && !hit; g = strtok_r(NULL, ";", &sv)) hit = !fnmatch(g, strrchr(s->path[i], '/') + 1, FNM_CASEFOLD);
-    free(copy);
-    ok = hit;
+  for (int i = 0; ok && pat && *pat && i < s->n; i++) {
+    const char *name = strrchr(s->path[i], '/') + 1;
+    char *rest = pat, *g;
+    ok = false;
+    while (!ok && (g = strsep(&rest, ";"))) {
+      ok = *g && !fnmatch(g, name, FNM_CASEFOLD);
+      if (rest) rest[-1] = ';'; /* reutilizar los patrones para el siguiente archivo */
+    }
   }
   static const struct { const char *tag, *mime; } TYPES[] = {{"<directories", "inode/directory"}, {"<audio-files", "audio/"}, {"<image-files", "image/"},
-                                                             {"<text-files", "text/"}, {"<video-files", "video/"}};
+                                                             {"<text-files", "text/"}, {"<video-files", "video/"}, {"<other-files", ""}};
   for (int i = 0; ok && i < s->nmime; i++) {
-    bool hit = false, known = false;
     for (size_t j = 0; j < sizeof TYPES / sizeof *TYPES; j++) {
       if (strncmp(s->mime[i], TYPES[j].mime, strlen(TYPES[j].mime))) continue;
       const char *p = strstr(a, TYPES[j].tag);
-      known = true;
-      hit |= p && p < end;
+      ok = p && p < end;
+      break;
     }
-    const char *p = strstr(a, "<other-files");
-    ok = known ? hit : p && p < end;
   }
   free(pat); free(range);
   return ok;
@@ -107,11 +93,11 @@ void thunar_actions_add(Sel *s) {
   free(cfg);
   int n = 0;
   for (const char *a = xml, *end; n < 12 && a && (a = strstr(a, "<action>")) && (end = strstr(a, "</action>")); a = end) {
-    char *name = tag(a, end, "name"), *cmd = tag(a, end, "command");
+    char *name = xml_value(a, end, "<name>", '<'), *cmd = xml_value(a, end, "<command>", '<');
     /* la de fabrica de Thunar, "Open Terminal Here", ya esta en ACTIONS */
     if (name && *name && cmd && *cmd && !strstr(cmd, "--launch TerminalEmulator") && fits(s, a, end)) {
       char *line = expand(s, cmd);
-      if (line) { sel_cmd(s, name, line, .icon = tag(a, end, "icon")); n++; }
+      if (line) { sel_cmd(s, name, line, .icon = xml_value(a, end, "<icon>", '<')); n++; }
       free(line);
     }
     free(name); free(cmd);

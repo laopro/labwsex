@@ -3,8 +3,7 @@
 
 bool is_item(Surf *f) {
   if (D.out && f == &D.out->wall) return true; /* clic en el escritorio vacio */
-  for (int i = 0; i < D.n; i++) if (&D.it[i]->surf == f) return true;
-  return false;
+  return item_alive((Item *)f);
 }
 static int leave_fire(sd_event_source *src, uint64_t t, void *u) {
   sd_event_source_unref(src);
@@ -18,7 +17,11 @@ void desk_kfocus(struct wl_surface *s, bool in) {
   Surf *f = s ? wl_surface_get_user_data(s) : NULL;
   if (!s && !in) { D.kfocus = false; return; } /* el icono con el teclado se borro */
   if (!f || !is_item(f)) return;
-  if (in) { D.kfocus = true; D.kitem = NULL; for (int i = 0; i < D.n; i++) if (&D.it[i]->surf == f) D.kitem = D.it[i]; return; }
+  if (in) {
+    D.kfocus = true;
+    D.kitem = D.out && f == &D.out->wall ? NULL : (Item *)f;
+    return;
+  }
   D.kfocus = false;
   /* Al pasar del escritorio a un icono (o de icono a icono) labwc quita el teclado y lo vuelve a dar:
    * esperar un momento antes de deseleccionar, si no se pierde la seleccion de varios al arrastrarlos */

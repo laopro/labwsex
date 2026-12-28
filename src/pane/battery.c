@@ -42,7 +42,7 @@ void battery_rows(void) {
     }
     else snprintf(sub, sizeof sub, "%s", st && !strcmp(st, "Discharging") ? "On battery" : "Plugged in");
     Row *r = row_add(R_TITLE, 0, t, NULL);
-    snprintf(r->icon, sizeof r->icon, "%s", chg ? "battery-good-charging-symbolic" : "battery-good-symbolic");
+    snprintf(r->icon, sizeof r->icon, "%s", bat.icon);
     row_add(R_TEXT, 0, sub, NULL);
     free(cap); free(st);
     found = true;
@@ -74,7 +74,7 @@ void set_brightness(int pct) {
   if (!P.bl[0] || P.bl_max <= 0) return;
   backlight_set(P.bl, MAX(1, P.bl_max * pct / 100));
 }
-void pane_power_changed(void) { if (P.open && P.kind == PANE_BAT) pane_rebuild(); }
+void pane_power_changed(void) { if (P.kind == PANE_BAT) pane_rebuild(); }
 void battery_act(Row *r, int part) {
   if (r->id == 10) {
     int was = battery_saver() ? -1 : prof_index(); /* con el ahorro puesto, el modo que se lee es el suyo */

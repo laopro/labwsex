@@ -95,7 +95,7 @@ static void bar_create(Output *o) {
   f->press = bar_press;
   f->release = bar_release;
   f->scroll = bar_scroll;
-  f->closed = bar_closed;
+  f->closed = surf_destroy;
   f->data = calloc(1, sizeof(BarData));
   surf_layer(f, o, ZWLR_LAYER_SHELL_V1_LAYER_TOP,
              (S.bar_top ? ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP : ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM) | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT |

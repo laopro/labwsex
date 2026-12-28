@@ -1,7 +1,6 @@
 /* bar/groups.c: agrupar ventanas de una misma app en un boton, y sus miniaturas al pasar el raton */
 #include "bar/bar.h"
 
-static void group_hover_in(bool in);
 
 struct GroupHoverState group_hover; /* miniaturas de un grupo al pasar el raton */
 /* ---------- agrupar: las ventanas de una misma app comparten boton ---------- */
@@ -19,8 +18,6 @@ Win *group_active(Win *w) {
   return w;
 }
 /* las miniaturas salen al pasar el raton por un grupo y se van al salir de el y de ellas (como Windows 10) */
-static void group_preview_pick(void *k) { if (win_alive(k)) win_activate(k); }
-static void group_preview_close(void *k) { if (win_alive(k)) zwlr_foreign_toplevel_handle_v1_close(((Win *)k)->h); }
 void group_hover_open(void) {
   if (!win_alive(group_hover.w) || menu_is_open()) return;
   int n = S.task_group ? group_count(group_hover.w) : 1, k = 0; /* sin agrupar: cada boton es una ventana */
@@ -31,10 +28,10 @@ void group_hover_open(void) {
     if (k < n && (o == group_hover.w || (S.task_group && win_same_app(o, group_hover.w))))
       it[k++] = (PvItem){o, o->title, o->app_id, o->icon};
   group_hover.in = false;
-  preview_open(group_hover.bar, group_hover.x, group_hover.wd, it, k, group_preview_pick, group_preview_close, group_hover_in);
+  preview_open(group_hover.bar, group_hover.x, group_hover.wd, it, k);
   free(it);
 }
-void group_hover_cancel(void) { if (group_hover.t) { sd_event_source_disable_unref(group_hover.t); group_hover.t = NULL; } }
+void group_hover_cancel(void) { group_hover.t = sd_event_source_disable_unref(group_hover.t); }
 static int group_hover_fire(sd_event_source *s, uint64_t t, void *u) {
   sd_event_source_unref(s);
   group_hover.t = NULL;
@@ -52,7 +49,7 @@ void group_hover_over(Surf *bar, Win *lead, int x, int wd) { /* lead: el grupo b
     group_hover.t = timer_after(open ? 0 : 400, group_hover_fire, (void *)1);
   } else if (open) group_hover.t = timer_after(300, group_hover_fire, NULL);
 }
-static void group_hover_in(bool in) {
+void group_hover_in(bool in) {
   if (!preview_is_open()) return;
   group_hover.in = in;
   group_hover_cancel();

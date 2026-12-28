@@ -6,8 +6,7 @@ void bar_set_volume(int pct, bool muted) {
   if (pct == vol.pct && muted == vol.muted) return;
   const char *q = muted || pct == 0 ? "muted" : pct < 0 || pct >= 66 ? "high" : pct >= 33 ? "medium" : "low";
   vol.pct = pct; vol.muted = muted;
-  snprintf(vol.icon[0], sizeof vol.icon[0], "audio-volume-%s-panel", q); /* Papirus: la version de panel */
-  snprintf(vol.icon[1], sizeof vol.icon[1], "audio-volume-%s-symbolic", q);
+  snprintf(vol.icon, sizeof vol.icon, "audio-volume-%s-symbolic", q);
   bar_dirty_all();
 }
 static void vol_got(const char *out, int st, void *u) {

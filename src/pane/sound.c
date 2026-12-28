@@ -138,7 +138,7 @@ void audio_clear(void) {
 }
 static void audio_reply(const char *out, int st, void *token) {
   uintptr_t id = (uintptr_t)token;
-  if (id / 4 != audio_epoch / 4 || !P.open || P.kind != PANE_VOL) return;
+  if (id / 4 != audio_epoch / 4 || P.kind != PANE_VOL) return;
   free(audio_data[id % 4]);
   audio_data[id % 4] = strdup(out);
   if (audio_data[0] && audio_data[1] && audio_data[2]) pane_rebuild();
@@ -154,7 +154,7 @@ void audio_refresh(void) {
 }
 static void audio_changed(const char *out, int st, void *data) {
   bar_refresh_volume();
-  if (P.open && P.kind == PANE_VOL) { audio_refresh(); pane_rebuild(); }
+  if (P.kind == PANE_VOL) { audio_refresh(); pane_rebuild(); }
 }
 static void use_output(const Out *o) {
   char sink[256], part[96];

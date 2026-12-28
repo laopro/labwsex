@@ -1,9 +1,9 @@
 /* draw/icon_theme.c: buscar iconos en el tema (icon_get) y su cache */
 #include "draw/draw.h"
+#include "icon_priority.h"
 
 void draw_icon(Ctx *c, const char *name, int x, int y, int px) {
-  pixman_image_t *img = icon_get(name, px * c->s, NULL);
-  if (img) icon_draw(c, img, x, y, px);
+  icon_draw(c, icon_get(name, px * c->s, NULL), x, y, px);
 }
 
 pixman_image_t *app_icon_get(const char *name, int px) {
@@ -203,8 +203,11 @@ static char *search_dir(const char *dir, const char *name, int depth) {
 }
 char *icon_path(const char *name, int px, const char *extra) {
   char *f = NULL;
-  if (extra && *extra) f = search_dir(extra, name, 0);
-  if (!f) f = theme_find(theme_load(user_theme()), name, px, 0);
+  if (!own_icon_first(name)) {
+    if (extra && *extra) f = search_dir(extra, name, 0);
+    if (!f) f = theme_find(theme_load(user_theme()), name, px, 0);
+  }
+  if (!f && strstr(name, "-symbolic")) f = exists(G.cfg, "icons", name);
   if (!f) f = theme_find(theme_load("hicolor"), name, px, 0);
   if (!f) f = theme_find(theme_load("Adwaita"), name, px, 0);
   if (!f) f = exists("/usr/share/pixmaps", ".", name);
@@ -266,20 +269,21 @@ void icons_reset(void) { /* otro tema de iconos: olvidar lo cargado */
   free(paths_file); paths_file = NULL;
   paths_read = false;
 }
-static pixman_image_t *find(const char *name, int px, const char *extra, bool mono) { /* mono: del color del texto */
+pixman_image_t *icon_get(const char *name, int px, const char *extra) {
   if (!name || !*name) return NULL;
   char key[600];
-  if (strpbrk(name, "\r\n\t") || snprintf(key, sizeof key, "%s|%d|%s|%d", name, px, extra ? extra : "", mono) >= (int)sizeof key) return NULL;
+  if (strpbrk(name, "\r\n\t") || snprintf(key, sizeof key, "%s|%d|%s", name, px, extra ? extra : "") >= (int)sizeof key) return NULL;
   unsigned hash = 0;
   for (const unsigned char *k = (const unsigned char *)key; *k; k++) hash = hash * 31 + *k;
   ICache **bucket = &icache[hash % ICON_BUCKETS];
   for (ICache *c = *bucket; c; c = c->next) if (!strcmp(c->key, key)) return c->img;
   pixman_image_t *img = NULL;
+  bool line = strstr(name, "-symbolic");
   if (*name == '/') img = icon_load_file(name, px);
   else {
     char *f = NULL, pk[700];
     if (!extra || !*extra) {
-      snprintf(pk, sizeof pk, "%s|%s|%d", user_theme(), name, px);
+      snprintf(pk, sizeof pk, "%s%s|%s|%d", line ? "sym2|" : "", user_theme(), name, px);
       if ((f = path_cached(pk)) && !strcmp(f, "-")) { free(f); f = NULL; goto done; }
     }
     if (!f) {
@@ -288,12 +292,10 @@ static pixman_image_t *find(const char *name, int px, const char *extra, bool mo
     }
     if (f) img = icon_load_file(f, px);
   done:
-    if (img && (mono || strstr(name, "-symbolic"))) image_tint(img);
+    if (img && line && !strstr(name, "-dark-")) image_tint(img); /* "-dark-": va sobre blanco */
     free(f);
   }
   ICache *c = calloc(1, sizeof *c);
   c->key = strdup(key); c->img = img; c->next = *bucket; *bucket = c;
   return img;
 }
-pixman_image_t *icon_get(const char *name, int px, const char *extra) { return find(name, px, extra, false); }
-pixman_image_t *icon_mono(const char *name, int px) { return find(name, px, NULL, true); }

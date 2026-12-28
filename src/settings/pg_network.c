@@ -65,7 +65,7 @@ void pg_network(GtkWidget *b) {
     if (f[0] && f[1] && *f[0] && !strstr(f[1], "loopback") && !strstr(f[1], "bridge") && !strstr(f[1], "tun")) {
       gboolean wifi = strstr(f[1], "wireless") != NULL;
       char *q = g_shell_quote(f[0]), *dn = g_strdup_printf("nmcli connection down id %s", q);
-      ui_row(b, f[0], wifi ? "Connected · Wi-Fi" : "Connected · Ethernet", ui_cmd_button("Disconnect", dn, "Disconnecting…", b));
+      ui_item(b, f[0], wifi ? "Connected · Wi-Fi" : "Connected · Ethernet", ui_cmd_button("Disconnect", dn, "Disconnecting…", b));
       g_free(dn); g_free(q);
       n++;
     }
@@ -109,7 +109,7 @@ void pg_network(GtkWidget *b) {
           g_object_set_data(G_OBJECT(w), "sec", GINT_TO_POINTER(sec));
           g_signal_connect(w, "clicked", G_CALLBACK(wifi_connect), b);
         }
-        ui_row(b, f[1], sub, w);
+        ui_item(b, f[1], sub, w);
         g_free(sub);
         n++;
       }
@@ -125,7 +125,7 @@ void pg_network(GtkWidget *b) {
   for (char **l = ln; *l; l++) {
     if (!**l) continue;
     char *q = g_shell_quote(*l), *c = g_strdup_printf("nmcli connection delete id %s", q);
-    ui_row(b, *l, NULL, ui_cmd_button("Forget", c, "Forgetting…", b));
+    ui_item(b, *l, NULL, ui_cmd_button("Forget", c, "Forgetting…", b));
     g_free(q); g_free(c);
     n++;
   }

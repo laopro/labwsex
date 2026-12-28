@@ -2,8 +2,8 @@
 #include "pane/pane.h"
 
 static char proj_mode[12]; /* el modo actual: pc, dup, ext, second, none; vacio mientras se pregunta */
-static const char *PROJ[][3] = {{"pc", "PC screen only", "@0"}, {"dup", "Duplicate", "@1"},
-                                {"ext", "Extend", "@2"}, {"second", "Second screen only", "@3"}};
+static const char *PROJ[][2] = {{"pc", "PC screen only"}, {"dup", "Duplicate"},
+                                {"ext", "Extend"}, {"second", "Second screen only"}};
 void proj_glyph(Ctx *c, int x, int y, int mode, uint32_t col) {
   for (int i = 0; i < 2; i++) {
     int sx = x + i * 23;
@@ -39,7 +39,7 @@ void proj_query(void) {
 }
 void proj_act(Row *r, int part) {
   if (r->id == 10) { pane_close(); open_settings("Display"); return; }
-  if (r->off || r->id < 1 || r->id > 4 || !strcmp(proj_mode, "none")) return;
+  if (r->off || r->id < 1 || r->id > 4) return;
   char *p = path_join(G.cfg, "project");
   const char *v[] = {p, PROJ[r->id - 1][0], NULL};
   spawn(v, -1);

@@ -28,11 +28,9 @@ exec 3>&1; : > "$LOG"
 say()  { printf '\033[1;34m==>\033[0m %s\n' "$*" >&3; echo "==> $*" >> "$LOG"; }
 warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&3; echo "!! $*" >> "$LOG"; WARNS="${WARNS:-}\n - $*"; }
 die()  { printf '\033[1;31mERROR:\033[0m %s\nSee %s\n' "$*" "$LOG" >&3; echo "ERROR $*" >> "$LOG"; exit 1; }
-run()  { echo "+ $*" >> "$LOG"; "$@" >> "$LOG" 2>&1; }
 ask()  { [ $YES = 1 ] && return 0; printf '%s [Y/n] ' "$1" >&3; read -r r </dev/tty || return 1; case $r in ""|y|Y|yes|Yes) return 0 ;; *) return 1 ;; esac; }
 [ "$(id -u)" = 0 ] && die "Run as your normal user. You will be prompted for authentication when needed."
 CFG=${XDG_CONFIG_HOME:-$HOME/.config}
-DATA=${XDG_DATA_HOME:-$HOME/.local/share}
 if [ "$ROLLBACK" = 1 ]; then exec python3 -I system/deploy.py rollback; fi
 if [ "$UPD" = 1 ]; then MODE=minimal; fi
 if [ -z "$MODE" ] && [ "$YES" = 0 ] && [ "$PKGS" = 1 ] && [ -t 0 ]; then

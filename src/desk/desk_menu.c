@@ -4,13 +4,11 @@
 int item_top_offset(void) { return S.bar_top ? BAR_H : 0; } /* el fondo cubre la barra; los iconos no */
 /* clic derecho en el escritorio: el menu de labwc (menu.xml), dibujado aqui porque el escritorio ahora recibe los clics */
 typedef struct { char **cmd; int n; } DMenu;
-static char *xml_attr(const char *tag, const char *end, const char *name) {
-  char pat[32];
-  snprintf(pat, sizeof pat, "%s=\"", name);
-  const char *p = strstr(tag, pat);
+char *xml_value(const char *start, const char *end, const char *prefix, char stop) {
+  const char *p = strstr(start, prefix);
   if (!p || p > end) return NULL;
-  p += strlen(pat);
-  const char *q = strchr(p, '"');
+  p += strlen(prefix);
+  const char *q = strchr(p, stop);
   if (!q || q > end) return NULL;
   char *out = malloc(q - p + 1), *o = out;
   while (p < q) { char k = xml_entity(&p); *o++ = k ? k : *p++; }
@@ -48,7 +46,7 @@ void desk_menu(int x, int y) {
     it = realloc(it, (n + 1) * sizeof *it);
     if (!strncmp(t, "</menu", 6)) depth--;
     else if (!strncmp(t, "<menu", 5) && !self) {
-      char *l = xml_attr(t, e, "label");
+      char *l = xml_value(t, e, "label=\"", '"');
       it[n++] = (MItem){l ? l : strdup(""), 0, true, .indent = depth, .submenu = true};
       depth++;
     } else if (!strncmp(t, "<separator", 10)) {
@@ -60,9 +58,9 @@ void desk_menu(int x, int y) {
         it[n++] = (MItem){strdup(""), 0, false, true};
       }
     }
-    else if (!strncmp(t, "<item", 5)) { free(label); label = xml_attr(t, e, "label"); }
+    else if (!strncmp(t, "<item", 5)) { free(label); label = xml_value(t, e, "label=\"", '"'); }
     else if (!strncmp(t, "<action", 7) && label) {
-      char *nm = xml_attr(t, e, "name"), *cmd = nm && !strcmp(nm, "Execute") ? xml_attr(t, e, "command") : NULL;
+      char *nm = xml_value(t, e, "name=\"", '"'), *cmd = nm && !strcmp(nm, "Execute") ? xml_value(t, e, "command=\"", '"') : NULL;
       free(nm);
       if (cmd) {
         m->cmd = realloc(m->cmd, (m->n + 1) * sizeof *m->cmd);

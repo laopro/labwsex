@@ -12,7 +12,7 @@ static struct fcft_font *font_px(int px, bool light) {
   for (int i = 0; i < NBIG; i++) if (big_fonts[i].f && big_fonts[i].px == px && big_fonts[i].light == light) return big_fonts[i].f;
   int i = big_fonts_next++ % NBIG; /* lleno: se suelta la mas vieja */
   if (big_fonts[i].f) fcft_destroy(big_fonts[i].f);
-  big_fonts[i].f = font_open(px, light);
+  big_fonts[i].f = font_open(px, light ? "light" : NULL);
   big_fonts[i].px = px; big_fonts[i].light = light;
   return big_fonts[i].f;
 }
@@ -28,7 +28,7 @@ int text_px(Ctx *c, int px, bool light, int x, int y, int h, uint32_t argb, cons
   int S = c->s, base = y * S + (h * S - (f->ascent + f->descent)) / 2 + f->ascent;
   pixman_color_t col = color(argb);
   pixman_image_t *src = pixman_image_create_solid_fill(&col);
-  font_glyphs(c->img, f, x * S, base, s, NULL, src);
+  int end = font_glyphs(c->img, f, x * S, base, s, NULL, src);
   pixman_image_unref(src);
-  return (width_px(f, s, NULL) + S - 1) / S;
+  return (end - x * S + S - 1) / S;
 }

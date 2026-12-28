@@ -76,10 +76,8 @@ static void empty_trash(void) {
 static void menu_pick(int id, void *data) {
   Sel *s = data;
   Item *t = s->it;
-  bool alive = false; /* el icono pudo irse con el menu abierto */
-  for (int i = 0; i < D.n; i++) alive |= D.it[i] == t;
   if (id >= DM_CMD) { cmd_run(s, id - DM_CMD); return; }
-  if (!alive) return;
+  if (!item_alive(t)) return; /* el icono pudo irse con el menu abierto */
   struct stat st;
   switch (id) {
   case DM_OPEN: for (int i = 0; i < D.n; i++) if (D.it[i]->sel) item_open(D.it[i]); break;
@@ -120,7 +118,7 @@ void item_menu(Item *t, int x, int y) {
     if (file_properties_ok()) sel_item(s, "Restore items in Thunar…", DM_RESTORE)->enabled = D.trash_full;
     sel_item(s, "Empty Recycle Bin", DM_EMPTY)->enabled = D.trash_full;
   } else {
-    if (s->n == 1 && (s->kinds & K_LOCKED)) sel_item(s, "Run", DM_RUN);
+    if (s->kinds & K_LOCKED) sel_item(s, "Run", DM_RUN);
     if (s->n == 1 && (s->kinds & K_LAUNCHER)) sel_item(s, "Allow launching", DM_ALLOW);
     if (s->n == 1 && (s->kinds & K_APP)) app_items(s);
     actions_add(s, false);
@@ -140,7 +138,5 @@ void item_menu(Item *t, int x, int y) {
     line(s);
     sel_item(s, "Properties", DM_PROPS);
   }
-  MItem *m = s->m;
-  s->m = NULL; /* los renglones son del menu */
-  menu_show_at(&t->surf, x, y, m, s->nm, menu_pick, s, sel_free);
+  menu_show_at(&t->surf, x, y, s->m, s->nm, menu_pick, s, sel_free);
 }

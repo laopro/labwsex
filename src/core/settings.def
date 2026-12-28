@@ -3,15 +3,12 @@
  *   BOOL(campo, seccion, clave, fabrica, fx)            NUM(campo, seccion, clave, fabrica, min, max, fx)
  *   TEXT(campo, tamano, seccion, clave, fabrica, fx)    IS(campo, seccion, clave, "valor", fx): true si vale eso
  * Ademas, a mano en conf.c: accent (y sus dos tonos) y las barritas meter[]. */
-NUM(font_px, "appearance", "font_px", 13, 10, 20, FX_FONTS | FX_DESK_DRAW | FX_NOTIFY)
-NUM(title_h, "appearance", "title_h", 30, 20, 48, 0)
 TEXT(icon_theme, 64, "appearance", "icon_theme", "", FX_ICONS | FX_DESK_DRAW)
 BOOL(night, "display", "night_light", false, FX_NIGHT)
 
 IS(bar_top, "bar", "position", "top", FX_BARS)
-NUM(bar_h, "bar", "height", 40, 28, 64, FX_BARS)
+BOOL(bar_small, "bar", "small", false, FX_BARS) /* la barra: 40 px, o 30 con botones chicos, como Windows 10 */
 BOOL(bar_all, "bar", "all_displays", true, FX_BAR_SYNC)
-BOOL(bar_compact, "bar", "compact", false, 0)
 BOOL(clock24, "bar", "clock_24h", false, 0)
 BOOL(show_date, "bar", "show_date", true, 0)
 BOOL(show_bt, "bar", "show_bluetooth", false, 0) /* apagados: van en la cajita ^ */
@@ -23,10 +20,10 @@ BOOL(show_power, "bar", "show_power", false, 0)
 BOOL(show_desk, "bar", "show_desktop_button", true, 0)
 BOOL(tray_all, "bar", "tray_all", false, 0) /* como Windows 10: los iconos nuevos van a la cajita */
 BOOL(bat_pct, "bar", "battery_percent", false, 0) /* el % junto al icono de la bateria */
-BOOL(task_labels, "bar", "labels", true, 0) /* apagado: solo iconos, como Windows */
+BOOL(task_labels, "bar", "labels", false, 0) /* apagado: solo iconos, como Windows */
 BOOL(task_thumbnails, "bar", "window_thumbnails", true, FX_PREVIEW)
-BOOL(task_group, "bar", "combine", false, 0) /* las ventanas de la misma app en un solo boton */
-TEXT(start_text, 64, "bar", "start_text", "Start", 0) /* vacio = sin texto */
+BOOL(task_group, "bar", "combine", true, 0) /* las ventanas de la misma app en un solo boton */
+TEXT(start_text, 64, "bar", "start_text", "", 0) /* sin texto ni icono: el logo */
 TEXT(start_icon, 256, "bar", "start_icon", "", 0)
 
 BOOL(desk_icons, "desktop", "show_icons", true, FX_DESK_LOAD)
@@ -57,10 +54,6 @@ IS(notif_top, "notifications", "position", "top-right", FX_NOTIFY)
 TEXT(muted, 256, "notifications", "muted", "", 0)
 
 NUM(clip_max, "clipboard", "max_items", 25, 5, 500, 0)
-BOOL(clip_keep, "clipboard", "keep_after_restart", true, 0)
 BOOL(clip_paste, "clipboard", "auto_paste", true, 0)
-NUM(clip_rows, "clipboard", "rows", 8, 4, 14, 0)
 
-NUM(menu_rows, "start_menu", "rows", 14, 8, 24, 0)
-NUM(menu_width, "start_menu", "width", 320, 280, 900, 0) /* la lista; los mosaicos anclados van aparte */
 BOOL(menu_frequent, "start_menu", "most_used_first", true, 0)

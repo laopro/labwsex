@@ -3,7 +3,7 @@
 
 enum { EDGE = 6 };
 void tile_cell(int x, int y, int *c, int *r) { /* casilla bajo el centro del mosaico que se arrastra */
-  *c = CLAMP((x - L.dx + TILE / 2 - S.menu_width - PAD) / (TILE + TGAP), 0, L.tcols - 1);
+  *c = CLAMP((x - L.dx + TILE / 2 - MENU_W - PAD) / (TILE + TGAP), 0, L.tcols - 1);
   *r = MAX(0, (y - L.dy + TILE / 2 - PAD) / (TILE + TGAP) + L.ttop);
 }
 static int hit(int x, int y, int *idx) {
@@ -13,10 +13,10 @@ static int hit(int x, int y, int *idx) {
     for (int i = 0; i < R_N; i++) if (y >= rail_y(i) && y < rail_y(i) + RAIL_W) { *idx = i; return Z_RAIL; }
     return Z_NONE;
   }
-  if (x < S.menu_width) {
+  if (x < MENU_W) {
     if (y < PAD) return Z_NONE;
     if (L.grid) {
-      int cw = (S.menu_width - RAIL_W) / 4, c = (x - RAIL_W) / cw, k = (y - PAD) / 48 * 4 + c;
+      int cw = (MENU_W - RAIL_W) / 4, c = (x - RAIL_W) / cw, k = (y - PAD) / 48 * 4 + c;
       if (c > 3 || k > 26) return Z_NONE;
       *idx = k;
       return Z_GRID;
@@ -39,18 +39,18 @@ static void scroll_to(int px) { /* pixeles desde el principio de la lista */
   px = CLAMP(px, 0, MAX(0, L.nent - start_rows()) * SROW);
   if (px == L.top * SROW + L.off) return;
   L.top = px / SROW; L.off = px % SROW;
-  surf_dirty_rect(&L.surf, RAIL_W, PAD, S.menu_width - RAIL_W, start_rows() * SROW);
+  surf_dirty_rect(&L.surf, RAIL_W, PAD, MENU_W - RAIL_W, start_rows() * SROW);
 }
 static void spot_dirty(int z, int i) { /* solo la fila, el mosaico o el boton */
   int x, y;
-  if (z == Z_LIST) surf_dirty_rect(&L.surf, RAIL_W, PAD + (i - L.top) * SROW - L.off, S.menu_width - RAIL_W, SROW);
+  if (z == Z_LIST) surf_dirty_rect(&L.surf, RAIL_W, PAD + (i - L.top) * SROW - L.off, MENU_W - RAIL_W, SROW);
   else if (z == Z_RAIL) surf_dirty_rect(&L.surf, 0, rail_y(i), RAIL_W, RAIL_W);
   else if (z == Z_TILE) { if (tile_rect(i, &x, &y)) surf_dirty_rect(&L.surf, x, y, TILE, TILE); }
   else if (z != Z_NONE) surf_dirty(&L.surf);
 }
 static void drag_edge(int x, int y) {
   if (L.resizing == 1) {
-    int n = CLAMP((x - S.menu_width - PAD + TILE / 2) / (TILE + TGAP), 1, 8);
+    int n = CLAMP((x - MENU_W - PAD + TILE / 2) / (TILE + TGAP), 1, 8);
     if (n == L.tcols) return;
     tiles_columns(n);
   } else {
@@ -81,7 +81,7 @@ void start_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   if (pop_open()) { if (z == Z_POP && !right) pop_run(i); else { pop_close(); surf_dirty(f); } return; }
   if (!right && (L.resizing = edge_at(x, y))) return;
   switch (z) {
-  case Z_NONE: if (L.grid && x < S.menu_width) { L.grid = false; surf_dirty(f); } break;
+  case Z_NONE: if (L.grid && x < MENU_W) { L.grid = false; surf_dirty(f); } break;
   case Z_RAIL:
     if (right) break;
     if (i != R_SETTINGS) { pop_show(1, rail_y(i), i == R_USER ? POP_USER : POP_POWER); break; }
@@ -126,7 +126,7 @@ void start_release(Surf *f, int x, int y, uint32_t button) {
 }
 void start_scroll(Surf *f, int x, int y, int px) {
   if (pop_open() || L.grid) return;
-  if (x >= S.menu_width) { /* mosaicos: de renglon en renglon */
+  if (x >= MENU_W) { /* mosaicos: de renglon en renglon */
     int rows = 0, fit = (f->h - 2 * PAD + TGAP) / (TILE + TGAP);
     for (int i = 0; i < L.npins; i++) rows = MAX(rows, L.pins[i].r + 1);
     L.acc += px;

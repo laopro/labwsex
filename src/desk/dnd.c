@@ -16,7 +16,6 @@ static struct {
   bool over;        /* el arrastre (propio o de otra app) esta sobre el escritorio */
   Surf *surf; int x, y;
 } drag_out;
-static bool item_alive(Item *t) { for (int i = 0; i < D.n; i++) if (D.it[i] == t) return true; return false; }
 static void drag_ghost_paint(Surf *f, Ctx *c) {
   int sz = ICON + 8;
   fill_round(c, 0, 0, sz, sz, 4, 0x55000000 | (S.accent & 0xffffff));

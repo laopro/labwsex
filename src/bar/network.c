@@ -38,9 +38,8 @@ void bar_refresh_net(void) {
   if (kind == net.kind && pct == net.pct) return;
   net.kind = kind; net.pct = pct;
   const char *q = pct < 0 ? "good" : pct >= 75 ? "excellent" : pct >= 50 ? "good" : pct >= 25 ? "ok" : pct > 5 ? "weak" : "none";
-  if (kind == NET_WIFI) snprintf(net.icon[0], sizeof net.icon[0], "network-wireless-signal-%s", q);
-  else snprintf(net.icon[0], sizeof net.icon[0], kind == NET_OFF ? "network-offline" : "network-wired");
-  snprintf(net.icon[1], sizeof net.icon[1], "%.38s-symbolic", net.icon[0]);
+  if (kind == NET_WIFI) snprintf(net.icon, sizeof net.icon, "network-wireless-signal-%s-symbolic", q);
+  else snprintf(net.icon, sizeof net.icon, kind == NET_OFF ? "network-offline-symbolic" : "network-wired-symbolic");
   bar_dirty_all();
 }
 void net_tip(char *out, size_t n) { /* globo: el nombre de la red (el Wi-Fi) y si hay conexion */

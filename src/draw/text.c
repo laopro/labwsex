@@ -14,19 +14,20 @@ void draw_init(void) {
   fonts_need("");
   fcft_init(FCFT_LOG_COLORIZE_NEVER, false, FCFT_LOG_CLASS_ERROR);
 }
-struct fcft_font *font_open(int px, bool light) {
+struct fcft_font *font_open(int px, const char *weight) {
   char name[1024];
-  snprintf(name, sizeof name, "%s:pixelsize=%d%s", font_name ? font_name : "Noto Sans", px, light ? ":weight=light" : "");
+  snprintf(name, sizeof name, "%s:pixelsize=%d%s%s", font_name ? font_name : FONT, px, weight ? ":weight=" : "", weight ? weight : "");
   const char *names[] = {name};
   return fcft_from_name(1, names, NULL);
 }
 static struct fcft_font *font(FontKind k, int s) {
   s = CLAMP(s, 1, 4);
-  if (!font_cache[s - 1]) font_cache[s - 1] = font_open((S.font_px ? S.font_px : 13) * s, false);
-  return font_cache[s - 1];
+  struct fcft_font **f = &font_cache[k == F_BOLD][s - 1];
+  if (!*f) *f = font_open(TEXT_PX * s, k == F_BOLD ? "semibold" : NULL);
+  return *f;
 }
 /* dibuja s desde x y devuelve donde termina; sin img solo mide */
-static int glyphs(pixman_image_t *img, struct fcft_font *f, int x, int base, const char *s, const char *end, pixman_image_t *src) {
+int font_glyphs(pixman_image_t *img, struct fcft_font *f, int x, int base, const char *s, const char *end, pixman_image_t *src) {
   uint32_t prev = 0;
   while (*s && (!end || s < end)) {
     uint32_t cp = utf8_next(&s);
@@ -43,10 +44,7 @@ static int glyphs(pixman_image_t *img, struct fcft_font *f, int x, int base, con
   }
   return x;
 }
-int width_px(struct fcft_font *f, const char *s, const char *end) { return glyphs(NULL, f, 0, 0, s, end, NULL); }
-void font_glyphs(pixman_image_t *img, struct fcft_font *f, int x, int base, const char *s, const char *end, pixman_image_t *src) {
-  glyphs(img, f, x, base, s, end, src);
-}
+int width_px(struct fcft_font *f, const char *s, const char *end) { return font_glyphs(NULL, f, 0, 0, s, end, NULL); }
 /* hasta donde cabe s en max pixeles, en una sola pasada: medir otra vez desde el principio por cada letra trababa las listas */
 static const char *fit(struct fcft_font *f, const char *s, int max) {
   uint32_t prev = 0;
@@ -70,7 +68,7 @@ size_t text_fit(Ctx *c, FontKind k, const char *s, int maxw) {
 int text_width(Ctx *c, FontKind k, const char *s) {
   fonts_need(s);
   struct fcft_font *f = font(k, c->s);
-  return f ? (width_px(f, s, NULL) + c->s - 1) / c->s + (k == F_BOLD) : 0;
+  return f ? (width_px(f, s, NULL) + c->s - 1) / c->s : 0;
 }
 int font_line(Ctx *c, FontKind k) {
   struct fcft_font *f = font(k, c->s);
@@ -83,19 +81,19 @@ int text_draw(Ctx *c, FontKind k, int x, int y, int h, int maxw, uint32_t argb, 
   if (!f || !s || !*s) return 0;
   int S = c->s, max = maxw * S;
   int base = y * S + (h * S - (f->ascent + f->descent)) / 2 + f->ascent;
-  pixman_color_t col = color(argb);
-  pixman_image_t *src = pixman_image_create_solid_fill(&col);
   const char *end = NULL;
   bool dots = maxw > 0 && *fit(f, s, max); /* no cabe: se sabe sin medir lo que sobra */
   int ell = dots ? width_px(f, "…", NULL) : 0;
   if (dots) end = fit(f, s, max - ell);
   int w = width_px(f, s, end), all = w + ell;
   bool seen = c->clip.y2 <= 0 || (base - f->height < c->clip.y2 && base + f->height > c->clip.y1 && x * S < c->clip.x2); /* fuera de lo que cambio: solo se mide */
-  for (int b = 0; seen && b <= (k == F_BOLD ? S : 0); b += S) { /* negrita: el mismo texto corrido 1 px */
-    font_glyphs(c->img, f, x * S + b, base, s, end, src);
-    if (dots) font_glyphs(c->img, f, x * S + b + w, base, "…", NULL, src);
+  if (seen) {
+    pixman_color_t col = color(argb);
+    pixman_image_t *src = pixman_image_create_solid_fill(&col);
+    font_glyphs(c->img, f, x * S, base, s, end, src);
+    if (dots) font_glyphs(c->img, f, x * S + w, base, "…", NULL, src);
+    pixman_image_unref(src);
   }
-  pixman_image_unref(src);
   return (all + S - 1) / S;
 }
 /* reparte el texto en lineas de ancho maxw; la ultima se queda con el resto */
@@ -104,7 +102,7 @@ int text_wrap(Ctx *c, FontKind k, const char *s, int maxw, char **lines, int max
   struct fcft_font *f = font(k, c->s);
   int n = 0, M = maxw * c->s;
   while (f && *s && n < max) {
-    if (n == max - 1) { lines[n++] = strndup(s, strcspn(s, "")); break; }
+    if (n == max - 1) { lines[n++] = strdup(s); break; }
     size_t para = strcspn(s, "\n");
     const char *brk = NULL, *p = s;
     while (p < s + para) {

@@ -32,8 +32,7 @@ static void clip_restore(void) {
 }
 Offer *clip_offer;
 static int clip_restore_later(sd_event_source *s, uint64_t t, void *u) {
-  sd_event_source_unref(clip_restore_timer);
-  clip_restore_timer = NULL;
+  clip_restore_timer = sd_event_source_unref(clip_restore_timer);
   if (!clip_offer) clip_restore(); /* sigue vacio: la app que copio se cerro */
   return 0;
 }
@@ -84,7 +83,7 @@ bool offer_has(Offer *f, const char *m) {
 static const char *offer_pick(Offer *f) {
   if (offer_has(f, "x-kde-passwordManagerHint")) return NULL; /* contrasenas: no se guardan */
   for (int t = 0; CLIP_TEXT[t]; t++) if (offer_has(f, CLIP_TEXT[t])) return CLIP_TEXT[t];
-  for (int i = 0; i < f->n; i++) if (!strcmp(f->mime[i], "image/png")) return f->mime[i];
+  if (offer_has(f, "image/png")) return "image/png";
   for (int i = 0; i < f->n; i++) if (!strncmp(f->mime[i], "image/", 6)) return f->mime[i];
   return NULL;
 }
@@ -93,7 +92,7 @@ static void d_selection(void *d, struct ext_data_control_device_v1 *dv, struct e
   offer_free(clip_offer);
   clip_offer = f;
   if (!f) { restore_soon(); return; }
-  if (clip_restore_timer) { sd_event_source_disable_unref(clip_restore_timer); clip_restore_timer = NULL; }
+  clip_restore_timer = sd_event_source_disable_unref(clip_restore_timer);
   if (offer_has(f, MARK) || !cliphist) return; /* nuestra propia copia: ya esta en el historial */
   const char *mime = offer_pick(f);
   if (!mime) { *clip_last_id = 0; clip_store_seq++; return; } /* contrasena u otra cosa: no ofrecer nada viejo en su lugar, ni lo que aun se guarda */

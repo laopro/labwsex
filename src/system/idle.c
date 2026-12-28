@@ -50,7 +50,7 @@ static void suspend(void) { power_do("suspend"); }
  * bloquear ni suspender; un video, ademas, tampoco apagar la pantalla */
 static struct { void (*go)(void), (*back)(void); int wait, ms; struct ext_idle_notification_v1 *n; sd_event_source *again; } W[] = {
     {dim, undim, MEDIA_SOUND}, {lock_now, NULL, MEDIA_SOUND}, {screens_out, screens_back, MEDIA_VIDEO}, {suspend, NULL, MEDIA_SOUND}};
-enum { W_DIM, W_LOCK, W_SCREEN, W_SLEEP, NW };
+enum { W_DIM, W_LOCK, W_SCREEN, W_SLEEP };
 static void reached(void *d, struct ext_idle_notification_v1 *n);
 static int look_again(sd_event_source *s, uint64_t t, void *u) {
   int i = (int)(intptr_t)u;

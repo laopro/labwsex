@@ -92,7 +92,7 @@ installation manifest. Without a manifest, removal stops before touching your de
 - **Printers** opens the local CUPS web interface or system-config-printer when available. The installer does not start a print service.
 - **Network** shows a browser button if NetworkManager reports captive or limited access. The button opens an HTTP page so the network can redirect you. No sign-in page is opened automatically.
 - **Sound** lets you select a default device, change volume or mute a microphone. **Keyboard & mouse** manages up to four layouts and their variants. Use **Default apps** to choose file handlers.
-- **Display** adjusts the desktop and Settings text independently. Reopen Settings after changing its text size. Try a resolution or scale and confirm before the countdown ends.
+- **Display**: try a resolution or scale and confirm before the countdown ends.
 
 ![Startup apps in the virtual test session](docs/startup.png)
 
@@ -152,8 +152,8 @@ Your preferences and lock settings are preserved.
 ## Settings
 
 Start menu > **Settings** (or Win+I, or right click on the desktop): accent color, wallpaper, icons, cursor,
-resolution and scale of each display (with automatic revert after 15 s, like Windows), menu text size,
-taskbar (top/bottom, height, clock, buttons, grouping), keyboard and touchpad, lock/suspend, notifications,
+resolution and scale of each display (with automatic revert after 15 s, like Windows),
+taskbar (top/bottom, small buttons, clock, buttons, grouping), keyboard and touchpad, lock/suspend, notifications,
 clipboard and default apps. Saved in `~/.config/labwc/settings.ini`; it uses nothing while closed.
 
 ## Files
@@ -186,3 +186,5 @@ It is written for AI assistants, and `tests/structure.py` keeps it accurate.
 The installation test deliberately breaks one build to verify recovery. The graphical tests
 require labwc and wlr-randr. Headless rendering uses Pixman. Its memory figures describe the
 test session only. The benchmark reports the compositor separately where permissions allow.
+
+The Selawik font in `fonts/` is by Microsoft, under the SIL Open Font License 1.1 (`fonts/LICENSE-Selawik.txt`).

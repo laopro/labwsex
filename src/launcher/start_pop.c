@@ -1,7 +1,7 @@
 /* launcher/start_pop.c: menu chico dentro de Inicio: energia, usuario, y anclar o acciones de una app */
 #include "launcher/launcher.h"
 
-enum { W = 180, MAXN = 16, DO_APP = P_N, DO_TILE, DO_TASKBAR, DO_UNINSTALL };
+enum { W = 256, ROW = 32, TOP = 5, MAXN = 16, DO_APP = P_N, DO_TILE, DO_TASKBAR, DO_UNINSTALL };
 static struct { int n, x, y, app; struct { int act; const char *label; char *name, *exec; } it[MAXN]; } pop;
 
 bool pop_open(void) { return pop.n; }
@@ -31,7 +31,7 @@ void pop_show(int x, int y, int app) {
     for (const int *p = app == POP_USER ? USER : POWER_MENU; *p >= 0; p++)
       if (*p != P_HIBERNATE || can_hibernate()) add(*p, POWER[*p].label);
   }
-  int h = pop.n * SROW + 2;
+  int h = pop.n * ROW + 2 * TOP;
   pop.x = CLAMP(x, 0, L.surf.w - W);
   pop.y = CLAMP(y - (app < 0 ? h : 0), 0, L.surf.h - h); /* los de la barra lateral se abren hacia arriba */
   L.hz = Z_NONE;
@@ -39,8 +39,8 @@ void pop_show(int x, int y, int app) {
   surf_dirty(&L.surf);
 }
 int pop_at(int x, int y) {
-  int k = (y - pop.y - 1) / SROW;
-  return x >= pop.x && x < pop.x + W && y > pop.y && k < pop.n ? k : -1;
+  int k = (y - pop.y - TOP) / ROW;
+  return x >= pop.x && x < pop.x + W && y >= pop.y + TOP && k < pop.n ? k : -1;
 }
 void pop_run(int k) {
   int act = pop.it[k].act;
@@ -74,13 +74,13 @@ void pop_key(uint32_t sym) {
 }
 void pop_paint(Ctx *c) {
   if (!pop.n) return;
-  int h = pop.n * SROW + 2, inset = pop.app < 0 ? 46 : 14;
-  fill(c, pop.x, pop.y, W, h, C_BG);
-  frame(c, pop.x, pop.y, W, h, C_BORDER);
+  int h = pop.n * ROW + 2 * TOP, inset = pop.app < 0 ? 42 : 14;
+  fill(c, pop.x, pop.y, W, h, C_MENU);
+  frame(c, pop.x, pop.y, W, h, 0xff1c1c1c);
   for (int k = 0; k < pop.n; k++) {
-    int y = pop.y + 1 + k * SROW;
-    if (L.hz == Z_POP && L.hi == k) fill(c, pop.x + 1, y, W - 2, SROW, C_HOVER);
-    if (pop.app < 0) app_icon(c, POWER[pop.it[k].act].icon, pop.x + 13, y + 9, 18);
-    text_draw(c, F_NORMAL, pop.x + inset, y, SROW, W - inset - 10, C_FG, pop.it[k].label);
+    int y = pop.y + TOP + k * ROW;
+    if (L.hz == Z_POP && L.hi == k) fill(c, pop.x + 1, y, W - 2, ROW, C_MENU_HOT);
+    if (pop.app < 0) draw_icon(c, POWER[pop.it[k].act].icon, pop.x + 15, y + 8, 16);
+    text_draw(c, F_NORMAL, pop.x + inset, y, ROW, W - inset - 10, C_FG, pop.it[k].label);
   }
 }

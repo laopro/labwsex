@@ -42,32 +42,43 @@
 #include "ext-toplevel-list.h"
 #include "cursor-shape.h"
 
-#define BAR_H S.bar_h
+/* medidas de Windows 10 al 100 % */
+#define BAR_H (S.bar_small ? 30 : 40)
+#define WIN_TITLE 30 /* barra de titulo de las ventanas (apply.d/windows.sh) */
+#define TEXT_PX 12
+#define MENU_W 314 /* Inicio: riel y lista de apps */
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define CLAMP(v, a, b) MIN(MAX(v, a), b)
 
 /* La unica paleta (ARGB), Windows 10 en modo oscuro: aqui no hay grises sueltos en cada archivo.
  * La repiten a mano settings/theme.c (CSS) y themes/Win/openbox-3/themerc y apply.d/windows.sh (labwc): cambiarlas juntas */
-#define C_BAR 0xff000000     /* la barra, y tinta sobre blanco */
-#define C_BAR_HOT 0xff2f2f2f /* raton encima, sobre la barra */
-#define C_BG 0xff2b2b2b      /* todo lo que se abre: menus, paneles, globos, avisos */
-#define C_HOVER 0xff414141   /* renglon con el raton encima */
-#define C_BTN 0xff3a3a3a     /* botones, tarjetas, mosaicos y lo que esta activo o elegido */
-#define C_BTN_HOT 0xff4a4a4a /* lo mismo con el raton encima */
-#define C_BORDER 0xff5a5a5a  /* marcos y separadores */
-#define C_LINE 0xff8a8a8a    /* contorno de controles, pistas de deslizadores, barra de desplazamiento */
+/* medidos en un Windows 10 21H2 de verdad, en oscuro y sin transparencias */
+#define C_BAR 0xff101010     /* la barra */
+#define C_BAR_HOT 0xff272727 /* raton encima, sobre la barra */
+#define C_BG 0xff1f1f1f      /* Inicio, paneles y avisos */
+#define C_HOVER 0xff353535   /* renglon con el raton encima */
+#define C_BTN 0xff333333     /* botones, tarjetas, mosaicos y lo que esta activo o elegido */
+#define C_BTN_HOT 0xff474747 /* lo mismo con el raton encima */
+#define C_BORDER 0xff4c4c4c  /* marcos y separadores */
+#define C_LINE 0xff9a9a9a    /* contorno de controles, pistas de deslizadores, barra de desplazamiento */
+#define C_MENU 0xff2b2b2b    /* menus de clic derecho y miniaturas */
+#define C_MENU_HOT 0xff414141
+#define C_MENU_SEP 0xff808080
+#define C_MENU_EDGE 0xffa0a0a0
+#define C_INK 0xff000000     /* tinta sobre blanco */
 #define C_FG 0xffffffff
 #define C_DIM 0xffa6a6a6     /* texto secundario */
 #define C_OFF 0xff7a7a7a     /* texto de lo que no se puede usar */
 #define C_ACCENT S.accent
 #define C_ACCENT_HI S.accent_hi
+#define C_ACCENT_LINE S.accent_line /* raya bajo las ventanas de la barra */
 #define C_LINK S.link        /* enlaces y texto de color */
 #define C_RED 0xffe81123
 
 /* ~/.config/labwc/settings.ini (lo escribe labwc-settings). Los campos estan en core/settings.def */
 struct Settings {
-  uint32_t accent, accent_hi, link; /* el acento, mas claro para el raton encima, y para texto */
+  uint32_t accent, accent_hi, accent_line, link; /* el acento, mas claro para el raton encima, para rayas y para texto */
   bool meter[5];          /* barritas de RAM, CPU, red, temperatura y GHz junto al Wi-Fi (apagadas de fabrica) */
   char meter_text[5][32]; /* su texto al lado (temperatura y GHz muestran su valor) */
 #define BOOL(f, sec, key, def, fx) bool f;
@@ -216,7 +227,7 @@ typedef struct { /* list: NULL si no hay nada en marcha */
 } Toplevels;
 typedef void (*CaptureFn)(const char *out, int status, void *data);
 typedef void (*BinaryFn)(const void *buf, size_t size, void *data);
-typedef enum { F_NORMAL, F_BOLD } FontKind; /* la negrita se simula: una fuente menos en memoria */
+typedef enum { F_NORMAL, F_BOLD } FontKind; /* F_BOLD: seminegrita, como los titulos de Windows; se carga al usarla */
 typedef struct { char *name, *generic, *exec, *icon, *keywords, *only, *not, *url; bool app, link, nodisplay, hidden, term; } DEntry;
 typedef struct MItem {
   char *label;
@@ -257,6 +268,7 @@ void bar_start_menu_key(void); /* Win+X */
 void bar_set_layer(void);
 
 /* bar/battery.c */
+extern struct BatState { bool have, plugged, saver; int pct; char icon[48]; } bat;
 bool on_battery(void); /* laptop desenchufada */
 int battery_minutes(bool charging);
 void bar_refresh_battery(void);
@@ -265,7 +277,7 @@ void battery_saver_set(bool on); /* a mano, hasta enchufarla */
 
 
 /* bar/input.c */
-void bar_dnd_motion(Surf *bar, int x, int y); /* arrastre de archivos sobre la barra */
+void bar_dnd_motion(Surf *bar, int x); /* arrastre de archivos sobre la barra */
 void bar_dnd_end(void);
 
 /* bar/layouts.c */
@@ -353,8 +365,7 @@ void pointer_surface(struct wl_surface *s, int hx, int hy); /* imagen propia del
 /* core/process.c */
 pid_t spawn(const char *const argv[], int in_fd);
 pid_t spawn_sh(const char *cmd);
-pid_t spawn_out(const char *const argv[], int out_fd);
-pid_t spawn_pipe(const char *const argv[], int *fd); /* fd: por donde se lee lo que escribe */
+void spawn_out(const char *const argv[], int out_fd);
 void wait_child(pid_t pid, void (*fn)(int status, void *data), void *data);
 void capture_binary(const char *const argv[], BinaryFn fn, void *data);
 void capture(const char *const argv[], CaptureFn fn, void *data);
@@ -367,7 +378,7 @@ void surf_layer(Surf *f, Output *o, uint32_t layer, uint32_t anchor, int w, int 
 void surf_popup(Surf *f, Surf *parent, int ax, int ay, int aw, int ah, int w, int h, bool up);
 void surf_flyout(Surf *f, Surf *bar, int x, int w, int h); /* ventana pegada a la barra: paneles y cajita ^ */
 void surf_focus_lost(struct wl_surface *s);
-bool surf_popup_resize(Surf *f, int ax, int ay, int aw, int ah, int w, int h, bool up);
+void surf_popup_resize(Surf *f, int ax, int ay, int aw, int ah, int w, int h, bool up);
 void surf_subpopup(Surf *f, Surf *parent, int ax, int ay, int aw, int ah, int w, int h);
 void surf_resize(Surf *f, int w, int h);
 void surf_input(Surf *f, bool on); /* false: los clics la atraviesan. Vale desde el siguiente commit */
@@ -440,21 +451,16 @@ void text_px_reset(void);
 
 /* draw/desktop_entry.c */
 char *desktop_lookup(const char *app_id, const char *key);
-int name_rank(const char *key); /* que "Name[...]" conviene mas en el idioma del sistema; 0: ninguno */
 bool dentry_read(const char *path, DEntry *e); /* .desktop -> campos (nombre traducido) */
 void dentry_free(DEntry *e);
 char *exec_line(const char *exec, bool term);      /* Exec= lista para sh (term: dentro de la terminal) */
 char *exec_file_line(const char *exec, bool term); /* igual, con los archivos en "$1" o "$@" */
 int dentry_actions(const char *path, char **names, char **execs, int max);
 
-/* draw/fonts.c */
-void fonts_reset(void);
-
 /* draw/icon_theme.c */
 void draw_icon(Ctx *c, const char *name, int x, int y, int px);
 pixman_image_t *app_icon_get(const char *name, int px);              /* icono de app, o el generico si no lo hay */
 void app_icon(Ctx *c, const char *name, int x, int y, int px);
-pixman_image_t *icon_mono(const char *name, int px);                 /* del color del texto, para la barra */
 void icons_reset(void);
 pixman_image_t *icon_get(const char *name, int px, const char *theme_path);
 
@@ -502,7 +508,7 @@ bool launcher_owns(Surf *f);                     /* el menu sale de Win+V (no ce
 /* notify/history.c */
 int notify_history(NoteView *out, int max);
 int notify_unread(void);
-int notify_count(void);
+bool notify_has_history(void);
 void notify_seen(void);
 void notify_clear(void);
 
@@ -603,8 +609,9 @@ void idle_reload(void);
 void idle_lock_changed(void);
 
 /* system/labwc_actions.c */
-bool unfocus_windows(void);
+void unfocus_windows(void);
 bool labwc_do(int action);
+void paste_keys(bool shift); /* Ctrl+V en la ventana con el foco; shift: Ctrl+Mayus+V */
 
 /* system/lid.c */
 void lid_reload(void);

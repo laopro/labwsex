@@ -19,7 +19,6 @@ void trash_selected(void) {
   if (trash_busy) return;
   const char **v = calloc(D.n + 4, sizeof *v);
   if (!v) return;
-  char *own[D.n + 1];
   UndoOp *u = undo_new(U_TRASH);
   v[0] = "gio"; v[1] = "trash"; v[2] = "--";
   int n = 0;
@@ -31,13 +30,13 @@ void trash_selected(void) {
     if (!path || lstat(path, &st)) { free(path); continue; }
     snprintf(id, sizeof id, "%llu-%llu", (unsigned long long)st.st_dev, (unsigned long long)st.st_ino);
     undo_pair(u, path, id);
-    v[3 + n] = own[n] = path; n++;
+    v[3 + n++] = path;
   }
   pid_t pid = n ? spawn(v, -1) : 0;
   if (pid > 0) { trash_busy = true; wait_child(pid, trash_done, u); }
   else if (n) trash_done(-1, u);
   else undo_done(u);
-  while (n) free(own[--n]);
+  while (n) free((void *)v[3 + --n]);
   free(v);
 }
 void emptied(int status, void *data) {

@@ -12,7 +12,6 @@ typedef struct {
   char text[96], sub[160], icon[64], data[160];
 } Row;
 struct PaneState {
-  bool open;
   int kind, n, hover, drag, scroll;
   int hpart;               /* que boton de la fila esta bajo el puntero (R_BTNS) */
   int body_h, foot, foot_h; /* alto de lo que se desplaza; primera fila del pie (n: no hay) y su alto */
@@ -49,7 +48,6 @@ typedef struct { char ssid[96]; int signal; bool use, secured; } Net;
 /* pane/pane.c */
 void pane_act(Row *r, int part);
 extern struct PaneState P;
-int content_h(void);
 int body_view(void);
 int row_y(int i);
 int row_at(int y);
@@ -58,7 +56,6 @@ Row *row_add(int k, int id, const char *t, const char *s);
 void pane_say(const char *s);
 void pane_status(void); /* las filas con lo que dijo pane_say, en varios renglones si no cabe */
 int btn_w(const char *label);
-void pane_run(const char *const argv[]);
 void pane_rebuild(void);
 
 /* pane/battery.c */

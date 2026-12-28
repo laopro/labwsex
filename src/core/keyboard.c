@@ -33,11 +33,10 @@ static void key_dispatch(uint32_t key) {
   else if (launcher_open()) launcher_key(sym, u);
   else if (menu_is_open()) menu_key(sym);
   else if (tray_box_open()) { if (sym == XKB_KEY_Escape) tray_box_close(); }
-  else if (desk_key(sym, u)) {}
-  else pane_key(sym, u);
+  else if (!desk_key(sym, u)) pane_key(sym, u);
 }
 void rep_stop(void) {
-  if (rep_timer) { sd_event_source_disable_unref(rep_timer); rep_timer = NULL; }
+  rep_timer = sd_event_source_disable_unref(rep_timer);
   rep_key = 0;
 }
 static int rep_fire(sd_event_source *s, uint64_t t, void *u) {

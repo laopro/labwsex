@@ -2,7 +2,7 @@
 #include "bar/bar.h"
 
 static struct { Surf s; int kind, idx, x; Output *out; sd_event_source *t; char text[256]; } T;
-enum { LINE = 18, PADX = 8, PADY = 5, MAXW = 400 };
+enum { LINE = 16, PADX = 6, PADY = 2, MAXW = 400 };
 
 /* como Windows 10: "1 hr 23 min (45%) remaining"; el tiempo lo da UPower (el mismo que el panel), solo al salir el globo */
 static void battery_text(char *o, size_t n) {
@@ -55,9 +55,9 @@ static void size_of(int scale, int *w, int *h) {
 static void paint(Surf *f, Ctx *c) {
   char copy[sizeof T.text], *p = copy, *l;
   strcpy(copy, T.text);
-  fill(c, 0, 0, f->w, f->h, C_BG);
-  frame(c, 0, 0, f->w, f->h, C_BORDER);
-  for (int y = PADY; (l = strsep(&p, "\n")); y += LINE) text_draw(c, F_NORMAL, PADX, y, LINE, f->w - 2 * PADX, C_FG, l);
+  fill(c, 0, 0, f->w, f->h, C_FG); /* blancos tambien en oscuro, como Windows */
+  frame(c, 0, 0, f->w, f->h, 0xff767676);
+  for (int y = PADY; (l = strsep(&p, "\n")); y += LINE) text_draw(c, F_NORMAL, PADX, y, LINE, f->w - 2 * PADX, 0xff575757, l);
 }
 void tooltip_hide(void) {
   T.t = sd_event_source_disable_unref(T.t);

@@ -8,8 +8,7 @@ static void clear_clip(GtkButton *b, gpointer u) {
 
 void pg_clipboard(GtkWidget *b) {
   ui_switch(b, "Keep history after restarting", "Text and pictures stay in Win + V", "clipboard", "keep_after_restart", TRUE, FALSE);
-  ui_spin(b, "Items to remember", NULL, "clipboard", "max_items", 25, 5, 200, FALSE);
+  ui_spin(b, "Items to remember", NULL, "clipboard", "max_items", 25, 5, 200);
   ui_switch(b, "Paste automatically", "Choosing an item in Win + V pastes it right away", "clipboard", "auto_paste", TRUE, FALSE);
-  ui_spin(b, "Items shown in Win + V", "Rows visible before scrolling", "clipboard", "rows", 8, 4, 14, FALSE);
   ui_button(b, "Clear history", "Pinned items are kept", "Clear", G_CALLBACK(clear_clip));
 }

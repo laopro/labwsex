@@ -1,7 +1,7 @@
 /* pane/bluetooth.c: panel de Bluetooth: la lista, buscar y los clics (lo demas, en system/bluetooth.c) */
 #include "pane/pane.h"
 
-static bool shown(void) { return P.open && P.kind == PANE_BT; }
+static bool shown(void) { return P.kind == PANE_BT; }
 void bt_pane_changed(void) { if (shown()) pane_rebuild(); }
 bool bt_pane_say(const char *text) { if (shown()) pane_say(text); return shown(); } /* false: cerrado, va como aviso */
 static bool nameless(const char *s) { return strlen(s) == 17 && s[2] == '-' && s[5] == '-'; }

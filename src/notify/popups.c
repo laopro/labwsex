@@ -24,24 +24,18 @@ char *text_plain(const char *s) {
 
 /* ---------- dibujo ---------- */
 pixman_image_t *note_icon(Note *n, int px) {
-  if (n->raw) {
-    if (!n->img || n->img_px != px) {
-      if (n->img) pixman_image_unref(n->img);
-      n->img = icon_from_rgba(n->raw, n->rw, n->rh, px);
-      n->img_px = px;
-    }
-    return n->img;
+  const char *path = n->icon;
+  if (!n->raw) {
+    if (!path || !*path) return NULL;
+    if (!strncmp(path, "file://", 7)) path += 7;
+    else if (*path != '/') return icon_get(path, px, NULL);
   }
-  if (!n->icon || !*n->icon) return NULL;
-  if (n->icon[0] == '/' || !strncmp(n->icon, "file://", 7)) {
-    if (!n->img || n->img_px != px) {
-      if (n->img) pixman_image_unref(n->img);
-      n->img = icon_load_file(n->icon + (n->icon[0] == '/' ? 0 : 7), px);
-      n->img_px = px;
-    }
-    return n->img;
+  if (!n->img || n->img_px != px) {
+    if (n->img) pixman_image_unref(n->img);
+    n->img = n->raw ? icon_from_rgba(n->raw, n->rw, n->rh, px) : icon_load_file(path, px);
+    n->img_px = px;
   }
-  return icon_get(n->icon, px, NULL);
+  return n->img;
 }
 static int body_lines(Ctx *c, Note *n, int tw, char **lines) {
   return n->body && *n->body ? text_wrap(c, F_NORMAL, n->body, tw, lines, 3) : 0;
@@ -130,7 +124,7 @@ static void stack_relayout(void) {
   Ctx t = {NULL, popup_stack.scale ? popup_stack.scale : 1};
   for (Note *n = notes; n; n = n->next) {
     if (n->osd) continue;
-    if (k++ >= MAX_SHOWN) continue;
+    if (k++ >= MAX_SHOWN) break;
     n->h = note_height(&t, n);
     h += n->h + (h ? GAP : 0);
   }
@@ -156,7 +150,7 @@ static void osd_relayout(void) { /* aparte: subir el volumen no redibuja los avi
     surf_init(&osd);
     osd.paint = osd_paint;
     surf_layer(&osd, NULL, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT, OSD_W, OSD_H, 0, "osd");
-    zwlr_layer_surface_v1_set_margin(osd.ls, 50, 0, 0, 50); /* arriba a la izquierda, como Windows 10 */
+    zwlr_layer_surface_v1_set_margin(osd.ls, 60, 0, 0, 50); /* arriba a la izquierda, como Windows 10 */
     surf_input(&osd, false); /* los clics la atraviesan */
     wl_surface_commit(osd.s);
   } else if (!has_osd && osd.s) surf_destroy(&osd);
@@ -176,25 +170,17 @@ void note_close(Note *n, uint32_t reason) {
   stack_relayout();
 }
 static int note_expired(sd_event_source *s, uint64_t t, void *u) {
-  Note *n = u;
-  sd_event_source_disable_unref(n->timer);
-  n->timer = NULL;
-  note_close(n, 1);
+  note_close(u, 1);
   return 0;
 }
-static Note *note_visible(int i) {
-  int k = 0;
-  for (Note *n = notes; n; n = n->next) if (!n->osd && k++ == i) return n;
-  return NULL;
-}
-static void popup_hit(int x, int y, int *ni, int *ai) {
+static Note *popup_hit(int x, int y, int *ni, int *ai) {
   *ni = *ai = -1;
   int k = 0;
   for (Note *n = notes; n && k < MAX_SHOWN; n = n->next) {
     if (n->osd) continue;
     if (y >= n->y && y < n->y + n->h) {
       *ni = k;
-      if (y < n->y + HEAD && x >= W_NOTE - X_W - 2) { *ai = ACT_X; return; }
+      if (y < n->y + HEAD && x >= W_NOTE - X_W - 2) { *ai = ACT_X; return n; }
       int nact = action_count(n), j = 0;
       for (int i = 0; i < n->nactions && nact; i++) {
         if (!strcmp(n->actions[2 * i], "default")) continue;
@@ -203,10 +189,11 @@ static void popup_hit(int x, int y, int *ni, int *ai) {
         int ay = n->y + n->h - PAD - BTN_H;
         if (x >= ax && x < ax + aw && y >= ay && y < ay + BTN_H) *ai = i;
       }
-      return;
+      return n;
     }
     k++;
   }
+  return NULL;
 }
 static void stack_motion(Surf *f, int x, int y) {
   int ni, ai;
@@ -219,8 +206,7 @@ static void note_invoke(Note *n, const char *key) {
 }
 static void stack_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
   int ni, ai;
-  popup_hit(x, y, &ni, &ai);
-  Note *n = note_visible(ni);
+  Note *n = popup_hit(x, y, &ni, &ai);
   if (!n) return;
   if (button == BTN_LEFT && ai != ACT_X) {
     if (ai >= 0) note_invoke(n, n->actions[2 * ai]);
@@ -230,16 +216,25 @@ static void stack_press(Surf *f, int x, int y, uint32_t button, uint32_t serial)
   }
   note_close(n, 2);
 }
-uint32_t popup_show(Note *n, uint32_t replaces, int timeout) {
+uint32_t popup_show(Note *n, uint32_t replaces, int timeout, bool urgent) {
+  if (!urgent && !n->osd && (notif_dnd() || app_muted(n->app))) {
+    uint32_t id = n->id = note_id(replaces);
+    history_add(n);
+    note_free(n);
+    return id;
+  }
   /* reemplazar: mismo id o misma etiqueta "sincrona" (osd) */
-  Note *old = NULL;
-  for (Note *o = notes; o && !old; o = o->next)
-    if ((replaces && o->id == replaces) || (n->sync && o->sync && !strcmp(o->sync, n->sync)) || (n->osd && o->osd)) old = o; /* indicador solo se ve uno */
-  n->id = old ? old->id : replaces ? replaces : next_id++;
+  Note **p = &notes;
+  while (*p) {
+    Note *o = *p;
+    if ((replaces && o->id == replaces) || (n->sync && o->sync && !strcmp(o->sync, n->sync)) || (n->osd && o->osd)) break;
+    p = &o->next;
+  }
+  Note *old = *p;
+  n->id = old ? old->id : note_id(replaces);
   bool swap = old && old->osd != n->osd;
   if (old) {
-    for (Note **p = &notes; *p; p = &(*p)->next)
-      if (*p == old) { *p = old->next; break; }
+    *p = old->next;
     note_free(old);
   }
   n->next = notes;
@@ -252,10 +247,10 @@ uint32_t popup_show(Note *n, uint32_t replaces, int timeout) {
   if (k > MAX_KEPT) note_close(last, 4); /* los que no caducan se quedaban para siempre, con su imagen */
   if (!n->osd || swap) stack_relayout();
   if (n->osd || swap) osd_relayout();
+  if (!n->osd) history_add(n);
   return n->id;
 }
 /* labwc no avisa cuando desaparece la pantalla de un aviso: rehacerlos en una que exista */
-void notify_settings_changed(void);
 void notify_screens_changed(void) {
   if (osd.s) surf_destroy(&osd);
   notify_settings_changed();

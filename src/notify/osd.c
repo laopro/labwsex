@@ -1,43 +1,10 @@
 /* notify/osd.c: indicador en pantalla de volumen y brillo */
 #include "notify/notify.h"
 
-static bool seg_near(float px, float py, float ax, float ay, float bx, float by, float w) {
-  float dx = bx - ax, dy = by - ay, t = ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy);
-  t = t < 0 ? 0 : t > 1 ? 1 : t;
-  float ex = ax + t * dx - px, ey = ay + t * dy - py;
-  return ex * ex + ey * ey <= w * w;
-}
-/* bocina tachada, en una caja de 20x20 */
-static bool glyph_in(float x, float y) {
-  /* bocina: caja y cono */
-  if (x >= 1.5f && x <= 5 && y >= 7.5f && y <= 12.5f) return true;
-  if (x >= 5 && x <= 10) {
-    float h = 2.5f + (x - 5) / 5 * 5.5f; /* media altura del cono */
-    if (y >= 10 - h && y <= 10 + h) return true;
-  }
-  return seg_near(x, y, 12.5f, 7, 18.5f, 13, 0.8f) || seg_near(x, y, 12.5f, 13, 18.5f, 7, 0.8f); /* tache */
-}
-static void glyph_draw(Ctx *c, int ox, int oy, uint32_t argb) {
-  int S = c->s, W = pixman_image_get_width(c->img), H = pixman_image_get_height(c->img);
-  uint32_t *px = pixman_image_get_data(c->img);
-  int stride = pixman_image_get_stride(c->img) / 4;
-  for (int y = 0; y < 20 * S; y++)
-    for (int x = 0; x < 20 * S; x++) {
-      int X = ox * S + x, Y = oy * S + y, hit = 0;
-      if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
-      for (int sy = 0; sy < 4; sy++)
-        for (int sx = 0; sx < 4; sx++) hit += glyph_in((x + (sx + .5f) / 4) / S, (y + (sy + .5f) / 4) / S);
-      if (!hit) continue;
-      uint32_t a = (argb >> 24) * hit / 16, *d = &px[Y * stride + X];
-      uint32_t r = ((argb >> 16) & 255) * a / 255, g = ((argb >> 8) & 255) * a / 255, b = (argb & 255) * a / 255, k = 255 - a;
-      *d = ((a + (*d >> 24) * k / 255) << 24) | ((r + ((*d >> 16) & 255) * k / 255) << 16) | ((g + ((*d >> 8) & 255) * k / 255) << 8) |
-           (b + (*d & 255) * k / 255);
-    }
-}
 void osd_paint(Surf *f, Ctx *c) {
   for (Note *n = notes; n; n = n->next) {
     if (!n->osd) continue;
-    fill(c, 0, 0, f->w, f->h, C_BG);
+    fill(c, 0, 0, f->w, f->h, C_BAR);
     int cx = f->w / 2;
     if (n->value < 0) { /* microfono: solo el icono */
       pixman_image_t *ic = note_icon(n, 20 * c->s);
@@ -45,18 +12,17 @@ void osd_paint(Surf *f, Ctx *c) {
       break;
     }
     bool off = n->summary && strstr(n->summary, "Muted");
-    /* barra gruesa que se llena desde abajo, con el tope blanco (como la imagen de Windows 10) */
-    int v = CLAMP(n->value, 0, 100), bw = 10, top = 22, len = 82, y = top + len - len * v / 100;
-    fill(c, cx - bw / 2, top, bw, len, C_BORDER);
-    fill(c, cx - bw / 2, y, bw, top + len - y, off ? C_LINE : C_ACCENT);
-    int ty = CLAMP(y - 5, top - 5, top + len - 5);
-    fill(c, cx - bw / 2, ty, bw, 10, C_FG);
-    if (off) { glyph_draw(c, cx - 10, 116, C_FG); } /* silenciado: bocina tachada en lugar del numero */
+    /* medidas de Windows 10: barra gruesa que se llena desde abajo, con el tope blanco */
+    int v = CLAMP(n->value, 0, 100), bw = 11, x = cx - bw / 2, top = 20, len = 79, y = top + (len - bw) * (100 - v) / 100;
+    fill(c, x, top, bw, len, 0xff6a6a6a);
+    fill(c, x, y, bw, top + len - y, C_ACCENT);
+    fill(c, x, y, bw, bw, C_FG);
+    if (off) for (int k = 0; k < 11; k++) { fill(c, cx - 6 + k, 111 + k, 2, 1, C_FG); fill(c, cx + 4 - k, 111 + k, 2, 1, C_FG); } /* silenciado: una X */
     else {
       char num[8];
       snprintf(num, sizeof num, "%d", v);
       int tw = text_width(c, F_NORMAL, num);
-      text_draw(c, F_NORMAL, cx - tw / 2, 114, 24, tw + 2, C_FG, num);
+      text_draw(c, F_NORMAL, cx - tw / 2, 104, 24, tw + 2, C_FG, num);
     }
     break;
   }

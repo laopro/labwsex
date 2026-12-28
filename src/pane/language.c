@@ -1,7 +1,6 @@
 /* pane/language.c: panel de idioma del teclado */
 #include "pane/pane.h"
 
-/* dibujo propio de cada modo (dos pantallas: llena = se usa, contorno = apagada); el tema de iconos no los tiene */
 /* nombre del idioma como lo muestra Windows: lo usan este panel y la pantalla de bloqueo */
 void layout_info(int i, const char **abbr, const char **name, const char **keyboard) {
   static const char *const names[][4] = {

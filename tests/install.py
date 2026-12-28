@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     env = dict(HOME=str(home), PATH=os.environ["PATH"], LC_ALL="C.UTF-8")
     work = Path(tmp)/"package"
     work.mkdir()
-    for name in ["config", "themes", "applications", "bin", "src", "system"]:
+    for name in ["config", "themes", "fonts", "applications", "bin", "src", "system"]:
         shutil.copytree(name, work/name)
     for name in ["install.sh","uninstall.sh","RELEASE"]:
         shutil.copy(name, work/name)
@@ -23,13 +23,17 @@ with tempfile.TemporaryDirectory(prefix="labwsex test ") as tmp:
     root = home/".config/labwc"
     root.mkdir(parents=True)
     custom = root/"settings.ini"
-    custom.write_text("[bar]\nwindow_thumbnails=false\n[touchpad]\nmac_clicks=true\n")
+    custom.write_text("[bar]\nwindow_thumbnails=false\nheight=29\ncompact=true\n[touchpad]\nmac_clicks=true\n")
     mime = root.parent/"labwc-mimeapps.list"
     mime.write_text("[Default Applications]\ninode/directory=custom.desktop;\n")
     original = root/"files"
     original.write_text("old\n")
     run()
     assert all(s in (root/"rc.xml").read_text() for s in ("<tap>no</tap>", "<clickMethod>clickfinger</clickMethod>"))
+    # a taskbar of any height, from before: now only the two sizes of Windows 10
+    assert custom.read_text().startswith("[bar]\nwindow_thumbnails=false\nsmall=true\n[touchpad]"), custom.read_text()
+    assert 'bottom="30"' in (root/"rc.xml").read_text() and "<name>Selawik</name><size>9</size>" in (root/"rc.xml").read_text()
+    assert (home/".local/share/fonts/labwsex/selawk.ttf").read_bytes() == Path("fonts/selawk.ttf").read_bytes() and (root/"icons/pin-symbolic.svg").is_file()
     assert (root/"VERSION").read_bytes() == (work/"RELEASE").read_bytes()
     theme = home/".local/share/themes/labwsex"
     gtk = home/".config/gtk-4.0/gtk.css"
@@ -96,8 +100,11 @@ ExecCondition=/bin/sh -c 'case "$XDG_CURRENT_DESKTOP" in labwc*) exit 1;; esac'
                         '<keybind key="A-Tab"></keybind>\n<!-- mis-atajos: fin -->\n</keyboard>')
     rc.write_text(text)
     (root/"src/emoji.py").write_text("old\n")
+    button = home/".themes/Win/openbox-3/max.xbm"
+    button.write_text("drawn by an older apply for another height\n")
     (root/"src/bar.c").write_text("old flat layout\n")  # sources that moved to folders must not stay behind
     run("install.sh", "--update")
+    assert button.read_bytes() == Path("themes/Win/openbox-3/max.xbm").read_bytes()
     assert not (root/"src/bar.c").exists() and not (root/"src/emoji.py").exists() and (root/"src/bar/bar.c").is_file()
     updated_rc = rc.read_text()
     assert 'preview="no" outlines="no"' in updated_rc

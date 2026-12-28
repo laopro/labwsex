@@ -31,8 +31,8 @@ static pid_t start(const char *const argv[], int in, int out, bool quiet, bool o
   return pid;
 }
 pid_t spawn(const char *const argv[], int in_fd) { return start(argv, in_fd, -1, false, true); }
-pid_t spawn_out(const char *const argv[], int out_fd) { return start(argv, -1, out_fd, false, true); }
-pid_t spawn_pipe(const char *const argv[], int *fd) {
+void spawn_out(const char *const argv[], int out_fd) { start(argv, -1, out_fd, false, true); }
+static pid_t spawn_pipe(const char *const argv[], int *fd) {
   int p[2];
   if (pipe2(p, O_CLOEXEC)) return -1;
   pid_t pid = start(argv, -1, p[1], true, false);
@@ -44,7 +44,8 @@ pid_t spawn_sh(const char *cmd) {
   const char *v[] = {"/bin/sh", "-c", cmd, NULL};
   return spawn(v, -1);
 }
-static void child_watch(pid_t pid, void (*fn)(int, void *), void *data) {
+void wait_child(pid_t pid, void (*fn)(int, void *), void *data) {
+  if (pid <= 0) return;
   Child *c = calloc(1, sizeof *c);
   c->pid = pid; c->fn = fn; c->data = data; c->next = children; children = c;
 }
@@ -62,7 +63,6 @@ int on_sigchld(sd_event_source *s, const struct signalfd_siginfo *si, void *u) {
       }
   return 0;
 }
-void wait_child(pid_t pid, void (*fn)(int, void *), void *data) { if (pid > 0) child_watch(pid, fn, data); }
 
 typedef struct {
   CaptureFn fn;

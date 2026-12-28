@@ -24,7 +24,7 @@ char *mime_of(const char *name) {
   }
   return bm ? strndup(bm, bme - bm) : NULL;
 }
-static void file_icon(Item *t, const char *path, struct stat *st) {
+static void file_icon(Item *t, struct stat *st) {
   char *m = mime_of(t->file);
   if (!m) { t->icon = strdup(st->st_mode & S_IXUSR ? "application-x-executable" : "text-x-generic"); return; }
   size_t ml = strlen(m);
@@ -42,17 +42,17 @@ static void file_icon(Item *t, const char *path, struct stat *st) {
 static bool desktop_entry(Item *t, const char *path, struct stat *st) {
   DEntry e;
   if (!dentry_read(path, &e)) return false;
-  free(t->icon); free(t->exec); free(t->url);
+  t->term = e.term;
+  if (!e.name) { dentry_free(&e); return false; }
   t->label = e.name; t->icon = e.icon; t->exec = e.exec; t->url = e.link ? e.url : NULL;
   if (!e.link) free(e.url);
-  t->term = e.term;
   e.name = e.icon = e.exec = e.url = NULL;
   bool link = e.link;
   dentry_free(&e);
   t->app = (t->exec || t->url) && (st->st_mode & S_IXUSR);
   if (!t->icon) t->icon = strdup(link ? "text-html" : "application-x-executable");
   t->icon2 = strdup("application-x-executable");
-  return t->label != NULL;
+  return true;
 }
 static void item_thumb_clear(Item *t) {
   if (t->thumbnail) pixman_image_unref(t->thumbnail);
@@ -63,30 +63,26 @@ bool item_fill(Item *t, bool force) { /* false: sigue igual y no hay que redibuj
   char *p = t->file ? item_path(t) : NULL;
   struct stat st;
   if (p && stat(p, &st) < 0) memset(&st, 0, sizeof st);
-  if (p && !force && t->label && t->thumb_dev == st.st_dev && t->thumb_ino == st.st_ino && t->thumb_ctime.tv_sec == st.st_ctim.tv_sec &&
-      t->thumb_ctime.tv_nsec == st.st_ctim.tv_nsec) { free(p); return false; }
+  bool same = p && t->thumb_dev == st.st_dev && t->thumb_ino == st.st_ino && t->thumb_ctime.tv_sec == st.st_ctim.tv_sec &&
+              t->thumb_ctime.tv_nsec == st.st_ctim.tv_nsec;
+  if (same && !force && t->label) { free(p); return false; }
+  const char *bin = D.trash_full ? "user-trash-full" : "user-trash";
+  if (!p && !force && t->icon && !strcmp(t->icon, bin)) return false;
   free(t->label); free(t->icon); free(t->icon2); free(t->exec); free(t->url);
   t->label = t->icon = t->icon2 = t->exec = t->url = NULL;
   t->dir = t->app = t->term = t->thumb = false;
   if (!t->file) {
     t->label = strdup("Recycle Bin");
-    t->icon = strdup(D.trash_full ? "user-trash-full" : "user-trash");
+    t->icon = strdup(bin);
     t->icon2 = strdup("user-trash");
     return true;
   }
   size_t n = strlen(t->file);
   if (S_ISDIR(st.st_mode)) { t->dir = true; t->icon = strdup("folder"); }
-  else if (S_ISREG(st.st_mode) && n > 8 && !strcmp(t->file + n - 8, ".desktop") && desktop_entry(t, p, &st)) {}
-  else {
-    free(t->icon); free(t->icon2); free(t->exec); free(t->url);
-    t->icon = t->icon2 = t->exec = t->url = NULL;
-    t->app = false;
-    file_icon(t, p, &st);
-  }
-  if (!t->thumb || !S_ISREG(st.st_mode) || t->thumb_dev != st.st_dev || t->thumb_ino != st.st_ino ||
-      t->thumb_ctime.tv_sec != st.st_ctim.tv_sec || t->thumb_ctime.tv_nsec != st.st_ctim.tv_nsec)
-    item_thumb_clear(t);
+  else if (!(S_ISREG(st.st_mode) && n > 8 && !strcmp(t->file + n - 8, ".desktop") && desktop_entry(t, p, &st)))
+    file_icon(t, &st);
   t->thumb = t->thumb && S_ISREG(st.st_mode);
+  if (!t->thumb || !same) item_thumb_clear(t);
   t->thumb_dev = st.st_dev;
   t->thumb_ino = st.st_ino;
   t->thumb_ctime = st.st_ctim;
@@ -135,16 +131,15 @@ static void item_paint(Surf *f, Ctx *c) {
   Item *t = (Item *)f;
   char *ln[2] = {0};
   int n = text_wrap(c, F_NORMAL, t->label, CW - 6, ln, 2), lh = font_line(c, F_NORMAL);
-  if ((t->sel || t->hover) && t != rename_st.it) { /* Windows 10: azul translucido seleccionado, blanco tenue al pasar */
-    uint32_t bg = t->sel ? 0x66000000 | (S.accent & 0xffffff) : 0x26ffffff, bd = t->sel ? 0xb4000000 | (S.accent_hi & 0xffffff) : 0x40ffffff;
-    int h = MIN(CH - 2, 5 + ICON + 4 + n * lh + 3);
-    fill(c, 1, 1, CW - 2, h, bg);
-    frame(c, 1, 1, CW - 2, h, bd);
+  if ((t->sel || t->hover) && t != rename_st.it) { /* como Windows 10: un velo claro, mas fuerte en lo elegido; no lleva el acento */
+    int h = MIN(CH, 2 + ICON + 3 + n * lh + 2);
+    fill(c, 0, 0, CW, h, t->sel ? 0x40e6d8e6 : 0x1fe6d8e6);
+    frame(c, 1, 1, CW - 2, h - 2, 0x40e6d8e6);
   }
   pixman_image_t *img = item_img(t, ICON * c->s);
   if (!img) img = icon_get(t->dir ? "folder" : "text-x-generic", ICON * c->s, NULL);
-  if (img) icon_draw(c, img, (CW - ICON) / 2, 5, ICON);
-  int y = 5 + ICON + 3;
+  if (img) icon_draw(c, img, (CW - ICON) / 2, 2, ICON);
+  int y = 2 + ICON + 3;
   for (int i = 0; i < n; i++) {
     int w = MIN(text_width(c, F_NORMAL, ln[i]), CW - 6), x = (CW - w) / 2;
     text_draw(c, F_NORMAL, x + 1, y + 1, lh, CW - 6, 0xb4000000, ln[i]); /* sombra, como Windows */
@@ -160,7 +155,6 @@ void item_hide(Item *t) {
   if (t == D.last) D.last = NULL;
   if (t->surf.s) surf_destroy(&t->surf);
 }
-static void item_closed(Surf *f) { surf_destroy(f); }
 void item_place(Item *t, int x, int y) {
   if (x == t->x && y == t->y) return;
   t->x = x; t->y = y;
@@ -175,7 +169,7 @@ void item_show(Item *t) {
     t->surf.release = item_release;
     t->surf.motion = item_motion;
     t->surf.leave = item_leave;
-    t->surf.closed = item_closed;
+    t->surf.closed = surf_destroy;
     surf_layer(&t->surf, D.out, ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT, CW, CH, 0, "desktop");
     if (zwlr_layer_shell_v1_get_version(G.layer) >= 4) /* Supr, F2, Enter tras un clic */
       zwlr_layer_surface_v1_set_keyboard_interactivity(t->surf.ls, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);

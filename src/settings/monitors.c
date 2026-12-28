@@ -2,9 +2,6 @@
 #include "settings/settings.h"
 
 GPtrArray *monitors;
-guint revert_id;
-int revert_left;
-GtkWidget *revert_dlg;
 
 static char *monitor_cmd(Mon *m, const char *mode, double scale) {
   char s[G_ASCII_DTOSTR_BUF_SIZE];

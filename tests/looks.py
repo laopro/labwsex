@@ -18,8 +18,8 @@ pages = re.findall(r'^  \{"[^"]+", "([^"]+)"', (root/'src/settings/window.c').re
 panels = ['menu', 'clip', 'shutdown', 'power', 'pane vol', 'pane net', 'pane bat', 'pane notif', 'pane lang', 'pane proj']
 assert len(pages) > 15
 W, H, BAR = 1100, 1400, 40
-bars = {'bar': '', 'bar icons': 'labels=false', 'bar groups': 'combine=true', 'bar grouped icons': 'combine=true\nlabels=false',
-        'bar compact': 'compact=true\nshow_power=true\nshow_network=false\nbattery_percent=true', 'bar logo': 'start_text=\nstart_icon=firefox',
+bars = {'bar': '', 'bar labels': 'labels=true', 'bar single': 'combine=false', 'bar single labels': 'combine=false\nlabels=true',
+        'bar compact': 'small=true\nshow_power=true\nshow_network=false\nbattery_percent=true', 'bar logo': 'start_icon=firefox',
         'bar short': 'show_date=false\nshow_desktop_button=false\ntray_all=true'}
 
 
@@ -33,6 +33,8 @@ def shoot(bins):
         for f in filter(Path.is_file, (root/'config/labwc').iterdir()):
             (cfg/f.name).write_text(f.read_text().replace('@CFG@', str(cfg)).replace('@HOME@', tmp))
             shutil.copymode(f, cfg/f.name)
+        shutil.copytree(root/'config/labwc/icons', cfg/'icons')
+        shutil.copytree(root/'fonts', home/'.local/share/fonts/labwsex')
         for name in ('labwc-shell', 'labwc-settings', 'labwc-msg'):
             shutil.copy2(bins/name, cfg/'bin')
         (cfg/'autostart').write_text('')

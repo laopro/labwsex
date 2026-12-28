@@ -59,11 +59,11 @@ void clip_files(char *const *paths, int n, bool cut) {
                                   "text/plain;charset=utf-8", "text/plain", "UTF8_STRING", MARK, NULL};
   for (int i = 0; T[i]; i++) if (cut || i != 2) ext_data_control_source_v1_offer(src, T[i]);
   ext_data_control_device_v1_set_selection(clip_dev, src);
-  if (clip_restore_timer) { sd_event_source_disable_unref(clip_restore_timer); clip_restore_timer = NULL; }
+  clip_restore_timer = sd_event_source_disable_unref(clip_restore_timer);
 }
 
 /* pegar: se lee la lista de archivos del portapapeles y se copian (o mueven, si eran cortados) a la carpeta */
-typedef struct { char *dir, *buf; size_t n; bool gnome, dnd, move; struct wl_data_offer *offer; } Paste;
+typedef struct { char *dir, *buf; size_t n; bool gnome, move; struct wl_data_offer *offer; } Paste;
 static int hexv(int c) { return isdigit(c) ? c - '0' : isxdigit(c) ? (tolower(c) - 'a' + 10) : -1; }
 static char *uri_path(const char *u, size_t len) { /* file:///a%20b -> /a b */
   if (len < 8 || strncmp(u, "file://", 7)) return NULL;
@@ -140,15 +140,15 @@ static void paste_do(Paste *P) {
     char *par = base ? strndup(src, base - 1 - src) : NULL;
     bool same = par && !strcmp(*par ? par : "/", P->dir);
     free(par);
-    if (P->dnd && same) desk_drop_place(P->dir, base); /* ya estaba en el Escritorio: solo cambia de casilla */
-    char *dst = base && !((cut || P->dnd) && same) ? free_name(P->dir, base, same) : NULL; /* soltar en su misma carpeta: nada */
+    if (P->offer && same) desk_drop_place(P->dir, base); /* ya estaba en el Escritorio: solo cambia de casilla */
+    char *dst = base && !((cut || P->offer) && same) ? free_name(P->dir, base, same) : NULL; /* soltar en su misma carpeta: nada */
     size_t sl = strlen(src);
     if (dst && !(!strncmp(P->dir, src, sl) && (P->dir[sl] == '/' || !P->dir[sl]))) { /* en si misma: nada */
       /* arrastrado: como Windows, dentro del mismo disco se mueve y desde otro (una USB) se copia */
       bool mv = cut || (P->move && dok && !lstat(src, &ss) && ss.st_dev == ds.st_dev);
       if (!op[mv]) op[mv] = undo_new(mv ? U_MOVE : U_COPY);
       undo_pair(op[mv], src, dst);
-      if (P->dnd) desk_drop_place(P->dir, strrchr(dst, '/') + 1);
+      if (P->offer) desk_drop_place(P->dir, strrchr(dst, '/') + 1);
     }
     free(src); free(dst);
   }
@@ -175,7 +175,7 @@ bool clip_has_files(void) { return clip_offer && (offer_has(clip_offer, "x-speci
 /* lee una lista de archivos (text/uri-list o la de GNOME) de fd y los copia a dir; se queda con fd */
 static void files_read(int fd, const char *dir, bool gnome, struct wl_data_offer *offer, bool move) {
   Paste *P = calloc(1, sizeof *P);
-  P->dir = strdup(dir); P->gnome = gnome; P->dnd = offer; P->offer = offer; P->move = move;
+  P->dir = strdup(dir); P->gnome = gnome; P->offer = offer; P->move = move;
   sd_event_add_io(G.ev, NULL, fd, EPOLLIN, paste_read, P);
 }
 void files_receive(int fd, const char *dir, struct wl_data_offer *offer, bool move) { files_read(fd, dir, false, offer, move); }
@@ -212,10 +212,8 @@ bool file_properties_ok(void) {
 }
 void file_properties(const char *path) {
   if (!G.user) return;
-  char *u = path ? file_uris((char *const *)&path, 1) : strdup("trash:///");
-  char *nl = strchr(u, '\r');
-  if (nl) *nl = 0;
+  char uri[URI_MAX];
+  if (path) uri[uri_put(uri, path)] = 0;
   sd_bus_call_method_async(G.user, NULL, "org.xfce.FileManager", "/org/xfce/FileManager", "org.xfce.FileManager", "DisplayFileProperties",
-                           props_reply, NULL, "sss", u, "", "");
-  free(u);
+                           props_reply, NULL, "sss", path ? uri : "trash:///", "", "");
 }

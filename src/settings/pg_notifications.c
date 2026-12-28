@@ -9,7 +9,7 @@ static void on_dnd(GObject *o, GParamSpec *p) {
 }
 
 void pg_notifications(GtkWidget *b) {
-  ui_spin(b, "History", "Recent notifications to keep (0 disables history)", "notifications", "history", 20, 0, 20, FALSE);
+  ui_spin(b, "History", "Recent notifications to keep (0 disables history)", "notifications", "history", 20, 0, 20);
   GtkWidget *entry = ui_entry("notifications", "muted", "", "Firefox, Discord", -1);
   gtk_entry_set_max_length(GTK_ENTRY(entry), 63);
   ui_row(b, "Mute pop-ups", "App names separated by commas", entry);
@@ -19,6 +19,6 @@ void pg_notifications(GtkWidget *b) {
   g_free(df);
   g_signal_connect(dnd, "notify::active", G_CALLBACK(on_dnd), NULL);
   ui_row(b, "Do not disturb", "Notifications go straight to the list", ui_onoff(dnd));
-  ui_spin(b, "Show notifications for", "Seconds", "notifications", "timeout", 6, 2, 30, FALSE);
+  ui_spin(b, "Show notifications for", "Seconds", "notifications", "timeout", 6, 2, 30);
   ui_combo(b, "Position", NULL, "notifications", "position", "bottom-right", FALSE, "bottom-right", "Bottom right", "top-right", "Top right", NULL);
 }

@@ -219,7 +219,7 @@ static void win_on_closed(void *d, struct zwlr_foreign_toplevel_handle_v1 *h) {
   if (task_drag.w == w) task_drag.w = NULL;
   if (refocus.w == w) refocus_stop();
   if (ontop_pending == w) ontop_pending = NULL;
-  if (dnd_spring.w == w) dnd_spring_stop();
+  if (dnd_spring.w == w) bar_dnd_end();
   if (dnd_spring_last == w) dnd_spring_last = NULL;
   wl_list_remove(&w->link);
   zwlr_foreign_toplevel_handle_v1_destroy(w->h);

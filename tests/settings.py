@@ -14,7 +14,7 @@ from common import wait
 binary = Path(sys.argv[1]).resolve()
 OK, CANCEL = -5, -6
 BAD = 'this is not [an ini\n=\n'
-CASES = [('[bar]\nheight=44\n', OK, 'height=44'), (None, OK, 'accent=#0078d4'), ('[bar]\nheight=44\n', CANCEL, None)]
+CASES = [('[bar]\nposition=top\n', OK, 'position=top'), (None, OK, 'accent=#0078d4'), ('[bar]\nposition=top\n', CANCEL, None)]
 with tempfile.TemporaryDirectory() as tmp:
     home = Path(tmp)
     (home/'answer.c').write_text('#include <stdlib.h>\nint gtk_dialog_run(void *d) { return atoi(getenv("ANSWER")); }\n')
@@ -81,16 +81,16 @@ __attribute__((constructor)) static void start(void) { g_timeout_add(50, when_as
         cfg = home/'merge/labwc'
         cfg.mkdir(parents=True)
         ini, go = cfg/'settings.ini', home/'go'
-        ini.write_text('[bar]\nheight=44\n')
+        ini.write_text('[bar]\nposition=top\n')
         win = subprocess.Popen([binary, 'Power'], stderr=subprocess.DEVNULL,
                                env=env | dict(XDG_CONFIG_HOME=str(cfg.parent), WAYLAND_DISPLAY='wayland-0', LD_PRELOAD=str(home/'flip.so'), FLIP=str(go)))
         try:
             time.sleep(1.5)
-            ini.write_text('[bar]\nheight=50\nshow_volume=false\n')
+            ini.write_text('[bar]\nposition=bottom\nshow_volume=false\n')
             go.touch()
             wait(lambda: 'screen_off_locked=false' in ini.read_text(), 'the change made in Settings')
             got = [line for line in ini.read_text().split('\n') if '=' in line]
-            assert got == ['height=50', 'show_volume=false', 'screen_off_locked=false'], f'only the switch had to change: {got}'
+            assert got == ['position=bottom', 'show_volume=false', 'screen_off_locked=false'], f'only the switch had to change: {got}'
         finally:
             win.terminate()
             win.wait(timeout=5)

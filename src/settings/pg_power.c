@@ -1,7 +1,7 @@
 /* settings/pg_power.c: pagina Power: pantalla, suspender, tapa, modo de energia y bateria */
 #include "settings/settings.h"
 
-static GDBusConnection *sys_bus(void) {
+GDBusConnection *sys_bus(void) {
   static GDBusConnection *c;
   return c ? c : (c = g_bus_get_sync(G_BUS_TYPE_SYSTEM, NULL, NULL));
 }

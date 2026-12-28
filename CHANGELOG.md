@@ -5,6 +5,17 @@
 This is the first numbered development build. Existing installations may show a date and commit instead.
 
 ### Desktop
+- The shell and Settings now prefer symbolic icons from your chosen theme and its parents, keeping the built-in Start, arrow and check icons.
+- A new look, with the sizes of Windows 10 at 100% scale: 40-pixel taskbar, 30-pixel title bars, 12-pixel text, compact icons next to the clock and tighter menus.
+- Colors, sizes and spacing of the taskbar, Start, search, right-click menus, calendar, clipboard history, Alt+Tab, tooltips, window previews, desktop icons, lock screen, shut down box, volume panel and indicator, screenshot bar and Settings now match a real Windows 10 (21H2, dark, without transparency), compared side by side.
+- Settings opens on a home page with one tile per category, and the side list shows only the pages of the open category, like Windows 10. Typing searches all of them.
+- Less work while moving the pointer: sliders, the hidden icons box and the screenshot bar only redraw the part that changes.
+- Fixed: the arrow keys on a volume or brightness slider could move it 6% instead of 5%, tray icon click areas drifted into the next item, and two notifications could end up with the same number.
+- Win+V: choosing a picture while in a terminal now pastes it (Ctrl+V) instead of doing nothing.
+- Text uses Selawik, Microsoft's open font with the shape of the Windows 10 one, with real semibold titles instead of smeared ones. It comes with labwsex.
+- New thin-line icons for the network, volume, battery, Bluetooth, Start and Settings, all in the same style. App icons still follow your icon theme.
+- Start shows the Windows-like logo unless you choose a text or picture. New installs show taskbar icons without labels and combined, like Windows.
+- Settings is laid out like Windows 10: each control under its name. The options for the size of the taskbar, title bars, text, Start and the clipboard are gone; "Use small taskbar buttons" makes the taskbar 30 pixels high. A taskbar that was shorter than 36 pixels becomes a small one.
 - Desktops with many files use less CPU: when a file changes, only its icon is read and drawn again.
 - Copying hundreds of files and pasting them pastes all of them.
 - Notifications with big pictures no longer fill the memory while they wait on the screen, and changing the volume doesn't redraw them.

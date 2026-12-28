@@ -1,7 +1,6 @@
 # espacio de la barra: fijo en labwc, para que reiniciar la barra no mueva las ventanas (ver margin_fixed en bar/bar.c). Lo carga apply.
 rc_bar() { # space=1 si cambio
-  bh=$(val bar height 40); case $bh in ''|*[!0-9]*) bh=40 ;; esac
-  [ "$bh" -lt 28 ] && bh=28; [ "$bh" -gt 64 ] && bh=64
+  [ "$(val bar small false)" = true ] && bh=30 || bh=40
   [ "$(val bar position bottom)" = top ] && side=top || side=bottom
   m="<margin $side=\"$bh\"/>"
   if [ "$(val bar all_displays true)" = false ]; then   # solo en la de la laptop; si no hay, lo aparta la barra

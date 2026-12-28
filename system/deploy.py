@@ -167,13 +167,14 @@ def prepare(stage, updating, pixman, tty):
     for base, dest, tmp in (("config", CFG, stage / ".config"),
                              ("themes", HOME / ".themes", stage / ".themes"),
                              ("applications", DATA / "applications", stage / "apps"),
-                             ("extras/icons", HOME / ".icons", stage / ".icons")):
+                             ("fonts", DATA / "fonts/labwsex", None),
+                             ("extras/icons", HOME / ".icons", None)):
         for src in Path(base).rglob("*"):
             if not src.is_file():
                 continue
             rel = src.relative_to(base)
             target = dest / rel
-            if base == "extras/icons":
+            if not tmp:
                 files[target] = src
                 continue
             out = tmp / rel
@@ -438,6 +439,8 @@ def install(stage, updating, pixman, tty):
             local = False
         if updating and path.parent == DATA / "applications" and path.is_file() and f"Exec={ROOT}/bin/".encode() in path.read_bytes():
             local = foreign = False  # labwsex's own entries: an old one could call a command that no longer exists
+        if updating and path.parent == HOME / ".themes/Win/openbox-3" and path.name != "themerc":
+            local = foreign = False  # until December 2026 apply drew these icons again for each title bar height
         if (local or foreign or legacy_edit) and path.name not in (".profile", ".bash_profile", ".zprofile"):
             alt = Path(name + ".labwc-new")
             if not alt.is_symlink():

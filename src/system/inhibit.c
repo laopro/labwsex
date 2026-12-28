@@ -36,22 +36,20 @@ static int m_inhibit(sd_bus_message *m, void *u, sd_bus_error *e) {
   h->next = holds; holds = h;
   return sd_bus_reply_method_return(m, "u", h->cookie);
 }
-static void hold_drop(bool (*match)(Hold *, const void *), const void *k) {
+static void hold_drop(const char *owner, uint32_t cookie) {
   for (Hold **p = &holds; *p;)
-    if (match(*p, k)) { Hold *h = *p; *p = h->next; free(h->owner); free(h); }
+    if (owner ? !strcmp((*p)->owner, owner) : (*p)->cookie == cookie) { Hold *h = *p; *p = h->next; free(h->owner); free(h); }
     else p = &(*p)->next;
 }
-static bool by_cookie(Hold *h, const void *k) { return h->cookie == *(const uint32_t *)k; }
-static bool by_owner(Hold *h, const void *k) { return !strcmp(h->owner, k); }
 static int m_uninhibit(sd_bus_message *m, void *u, sd_bus_error *e) {
   uint32_t c = 0;
   sd_bus_message_read(m, "u", &c);
-  hold_drop(by_cookie, &c);
+  hold_drop(NULL, c);
   return sd_bus_reply_method_return(m, "");
 }
 static int name_gone(sd_bus_message *m, void *u, sd_bus_error *e) { /* la app se cerro sin avisar */
   const char *n = NULL, *old = NULL, *nw = NULL;
-  if (holds && sd_bus_message_read(m, "sss", &n, &old, &nw) > 0 && nw && !*nw) hold_drop(by_owner, n);
+  if (holds && sd_bus_message_read(m, "sss", &n, &old, &nw) > 0 && nw && !*nw) hold_drop(n, 0);
   return 0;
 }
 static const sd_bus_vtable SS_VT[] = {

@@ -2,10 +2,10 @@
 #include "shell.h"
 
 #define CW 76   /* celda, como Windows 10 con iconos medianos */
-#define CH 94
+#define CH 102
 #define ICON 48
-#define GX 2
-#define GY 2
+#define GX 0
+#define GY 5
 typedef struct Item {
   Surf surf;  /* primero: los eventos llegan con el Surf */
   char *file; /* nombre dentro de la carpeta; NULL = Papelera */
@@ -36,7 +36,7 @@ struct DeskState {
   sd_event_source *refocus_t;
   sd_event_source *timer, *leave_t, *thumb_timer;
   Item *last; uint64_t last_ms; /* doble clic */
-  Item *drag; int ox, oy, gx0, gy0; bool moving;
+  Item *drag; int gx0, gy0; bool moving;
   uint32_t serial; /* del clic: para empezar a arrastrar hacia otras apps */
 };
 struct RenameState {
@@ -91,6 +91,7 @@ void nearest_free(Item *t, int c, int r);
 void cell_of(Item *t, int *c, int *r);
 
 /* desk/scan.c */
+bool item_alive(Item *t);
 Item *item_find(const char *file);
 void rescan(bool force);
 int on_dir(sd_event_source *s, const struct inotify_event *e, void *u);
@@ -139,6 +140,7 @@ void band_end(void);
 void wall_input(Output *o, bool on);
 
 /* desk/desk_menu.c */
+char *xml_value(const char *start, const char *end, const char *prefix, char stop);
 int item_top_offset(void);
 void desk_menu(int x, int y);
 
@@ -146,6 +148,7 @@ void desk_menu(int x, int y);
 bool is_item(Surf *f);
 
 /* desk/sort.c */
+void sort_items(Item **items, int by);
 void desk_sort(int by);
 
 /* desk/dnd.c */

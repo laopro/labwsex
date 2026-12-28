@@ -20,6 +20,8 @@ el codigo sea corto y claro. Todo el escritorio es **un solo proceso en C sin GT
 | `src/CARPETA/CARPETA.h` | tipos y funciones que solo usa esa carpeta, tambien por archivo |
 | `src/core/settings.def` | todos los ajustes de la barra |
 | `config/labwc/` | `rc.xml` (atajos y ventanas), `menu.xml`, `autostart` y `apply` (sh: pasa settings.ini a labwc; un tema por archivo en `apply.d/`) |
+| `config/labwc/icons/` | respaldo del tema elegido y sus heredados, salvo `start-symbolic`, `pan-*-symbolic` y `object-select-symbolic`, siempre propios |
+| `fonts/` | Selawik, la letra de la barra, los titulos y Settings. No se modifica (licencia OFL) |
 | `system/deploy.py` | instalar, actualizar, deshacer y quitar. `install.sh` instala paquetes y lo llama |
 | `tests/` | sesiones sin pantalla; `structure.py` comprueba esta guia |
 
@@ -36,6 +38,9 @@ En Settings: `cfg_file`. Lo demas es `static` de su archivo.
 2) La fila en `settings/pg_*.c` con `ui_switch`, `ui_spin` o `ui_combo`, misma seccion, clave y valor de fabrica. El ultimo argumento en
 TRUE corre `apply`: solo si cambia algo de labwc, y entonces se lee con `val` en el archivo de su tema de `config/labwc/apply.d/`:
 `input.sh` teclado y raton, `windows.sh` Alt+Tab y barra de titulo, `bar.sh` espacio de la barra, `qt.sh` aspecto de las apps de Qt, `old.sh` arreglos a `rc.xml` viejos.
+
+**Medidas.** Son las de Windows 10 al 100 % y no se ajustan: `BAR_H`, `WIN_TITLE`, `TEXT_PX`, `MENU_W` en `shell.h`; la barra de titulo, tambien en `apply.d/windows.sh` y `themes/Win`.
+En Settings, `ui_row` pone el control debajo del nombre y `ui_item` a la derecha (elementos de una lista).
 
 **Orden o atajo.** Una linea en `COMMANDS` (`core/commands.c`); el atajo en `config/labwc/rc.xml` con `labwc-msg ORDEN`. Para quien ya tiene
 su `rc.xml`, `merge_rc` en `system/deploy.py` agrega lo nuevo y quita lo retirado.
@@ -206,6 +211,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 **src/settings/**
 - `commands.c`: correr comandos desde Settings sin trabar la ventana, y filas ligadas a un comando
 - `find_files.c`: "labwc-settings --find": buscar archivos para el menu Inicio
+- `home.c`: portada de Settings: buscador y una casilla por categoria, como Windows 10
 - `icons.c`: iconos SVG de Settings con nanosvg
 - `keyboard_languages.c`: lista de idiomas del teclado en Settings
 - `main.c`: arranque de labwc-settings y sus modos sin ventana (--find, --title-icons, --restore-trash...)
@@ -247,7 +253,7 @@ aplica la escala. Tras cambiar algo, `surf_dirty` o `surf_dirty_rect`.
 - `clipboard.c`: vigilar el portapapeles, guardarlo con cliphist y conservarlo al cerrar la app
 - `idle.c`: inactividad: oscurecer, apagar pantallas, bloquear y suspender
 - `inhibit.c`: no bloquear mientras algo se reproduce (ScreenSaver, portal, MPRIS)
-- `labwc_actions.c`: pedirle a labwc lo que solo hace desde un atajo (quitar foco, maximizar, siempre encima, cerrar)
+- `labwc_actions.c`: teclado virtual: pedirle a labwc lo que solo hace desde un atajo (quitar foco, maximizar, siempre encima, cerrar) y pegar
 - `lid.c`: que hacer al cerrar la tapa, si se eligio algo distinto de suspender (de eso ya se encarga systemd-logind)
 - `logind.c`: pedirle cosas a systemd-logind: brillo e impedir que suspenda o apague
 - `mount.c`: montar memorias USB solo (UDisks2) y su menu

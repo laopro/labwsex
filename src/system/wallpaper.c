@@ -42,5 +42,5 @@ void wall_create(Output *o) {
 int name_reply(sd_bus_message *m, void *u, sd_bus_error *e) { return 0; }
 void wall_reload(void) {
   Output *o;
-  wl_list_for_each(o, &G.outputs, link) if (o->wall.configured) wall_draw(&o->wall);
+  wl_list_for_each(o, &G.outputs, link) wall_draw(&o->wall);
 }

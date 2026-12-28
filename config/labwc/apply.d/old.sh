@@ -1,5 +1,10 @@
 # rc.xml y menu.xml de versiones anteriores: son de cada persona, asi que se corrigen por partes. Lo carga apply.
+ini_old() { # hasta diciembre de 2026 la barra media lo que se quisiera; ahora 40 px, o 30 con botones chicos
+  grep -q '^height=' "$ini" 2>/dev/null || return
+  awk '/^\[/{b=$0=="[bar]"} b && /^height=/{ if (substr($0,8)+0 < 36) print "small=true"; next } b && /^compact=/{next} {print}' "$ini" > "$ini.t" && chmod 600 "$ini.t" && mv "$ini.t" "$ini"
+}
 rc_old() {
+  sed -i 's|<name>Noto Sans</name><size>10</size>|<name>Selawik</name><size>9</size>|; s|<name>Noto Sans</name>|<name>Selawik</name>|' "$d/rc.xml"
   # las teclas que usa la barra (labwc_do en system/labwc_actions.c)
   for k in 'XF86Launch9"><action name="Unfocus"/>' 'XF86Launch7"><action name="ToggleAlwaysOnTop"/>' 'XF86Launch5"><action name="ToggleKeybinds"/>' \
     "XF86PowerOff\"><action name=\"Execute\" command=\"$d/bin/labwc-msg powerkey\"/>"; do

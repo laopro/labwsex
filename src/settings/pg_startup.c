@@ -50,7 +50,7 @@ void pg_startup(GtkWidget *b) {
     GtkWidget *remove = gtk_button_new_with_label("Remove");
     g_object_set_data_full(G_OBJECT(remove), "remove", g_strdup(ids[i]), g_free);
     g_signal_connect(remove, "clicked", G_CALLBACK(edit_startup), b);
-    ui_row(b, app ? g_app_info_get_display_name(G_APP_INFO(app)) : ids[i], app ? NULL : "App unavailable", remove);
+    ui_item(b, app ? g_app_info_get_display_name(G_APP_INFO(app)) : ids[i], app ? NULL : "App unavailable", remove);
   }
   GtkWidget *picker = gtk_combo_box_text_new();
   GList *apps = g_list_sort(g_app_info_get_all(), app_order);

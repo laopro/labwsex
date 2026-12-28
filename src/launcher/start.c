@@ -3,13 +3,13 @@
 #include "launcher/launcher.h"
 
 /* ---------- medidas ---------- */
-int start_rows(void) { /* 14 renglones: lo mismo que mide la busqueda */
-  int w = 0, h = 2 * PAD + (L.rows ? L.rows : S.menu_rows) * SROW;
+int start_rows(void) { /* 17 renglones: lo mismo que mide la busqueda */
+  int w = 0, h = 2 * PAD + (L.rows ? L.rows : 17) * SROW;
   launcher_fit(&w, &h);
   return (h - 2 * PAD) / SROW;
 }
 static void start_size(int *w, int *h) {
-  *w = S.menu_width + (L.npins ? 2 * PAD + L.tcols * (TILE + TGAP) - TGAP : 0);
+  *w = MENU_W + (L.npins ? 2 * PAD + L.tcols * (TILE + TGAP) - TGAP : 0);
   *h = 2 * PAD + start_rows() * SROW;
 }
 void start_resize(void) {
@@ -19,9 +19,9 @@ void start_resize(void) {
   surf_resize(&L.surf, w, h);
   surf_dirty(&L.surf);
 }
-int rail_y(int i) { return L.surf.h - PAD - (R_N - i) * RAIL_W; }
+int rail_y(int i) { return L.surf.h - (R_N - i) * RAIL_W; }
 bool tile_rect(int t, int *x, int *y) { /* false: no se ve */
-  *x = S.menu_width + PAD + L.pins[t].c * (TILE + TGAP);
+  *x = MENU_W + PAD + L.pins[t].c * (TILE + TGAP);
   *y = PAD + (L.pins[t].r - L.ttop) * (TILE + TGAP);
   return *y >= 0 && *y + TILE <= L.surf.h - PAD;
 }

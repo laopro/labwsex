@@ -1,6 +1,10 @@
 /* settings/pg_display.c: pagina Display */
 #include "settings/settings.h"
 
+static guint revert_id;
+static int revert_left;
+static GtkWidget *revert_dlg;
+
 static void monitor_widgets(Mon *m) { /* poner los combos sin disparar otro cambio */
   g_signal_handlers_block_matched(m->mc, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, m);
   g_signal_handlers_block_matched(m->sc, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, m);
@@ -56,16 +60,15 @@ static void monitor_changed(GtkComboBox *c, Mon *m) {
   revert_id = g_timeout_add_seconds(1, revert_tick, m);
 }
 static void display_page(GtkWidget *box) {
-  char *out = NULL;
+  g_autofree char *out = NULL;
   int st = -1;
-  JsonParser *jp = json_parser_new();
+  g_autoptr(JsonParser) jp = json_parser_new();
   if (!g_spawn_command_line_sync("wlr-randr --json", &out, NULL, &st, NULL) || st != 0 || !json_parser_load_from_data(jp, out, -1, NULL) ||
       !json_parser_get_root(jp) || !JSON_NODE_HOLDS_ARRAY(json_parser_get_root(jp))) {
-    char *wr = g_find_program_in_path("wlr-randr");
+    g_autofree char *wr = g_find_program_in_path("wlr-randr");
     GtkWidget *l = gtk_label_new(wr ? "Could not read the displays." : "Install wlr-randr to change the resolution.");
     gtk_label_set_xalign(GTK_LABEL(l), 0);
     gtk_box_pack_start(GTK_BOX(box), l, FALSE, FALSE, 0);
-    g_free(wr); g_free(out); g_object_unref(jp);
     return;
   }
   monitors = g_ptr_array_new();
@@ -123,8 +126,6 @@ static void display_page(GtkWidget *box) {
     g_signal_connect(m->sc, "changed", G_CALLBACK(monitor_changed), m);
     g_ptr_array_add(monitors, m);
   }
-  g_free(out);
-  g_object_unref(jp);
   if (monitors->len > 1) arrange_section(top);
 }
 
@@ -145,9 +146,6 @@ static void shot_folder(GtkButton *button, gpointer data) {
   gtk_widget_set_tooltip_text(GTK_WIDGET(button), dir ? dir : "Pictures/Screenshots");
 }
 void pg_display(GtkWidget *b) {
-  ui_section(b, "Text size");
-  ui_spin(b, "Desktop text", "Taskbar, menus and panels in pixels (default 13)", "appearance", "font_px", 13, 10, 20, FALSE);
-  ui_spin(b, "Settings text", "In pixels. Reopen Settings to apply (default 14)", "appearance", "settings_px", 14, 11, 22, FALSE);
   ui_section(b, "Color");
   ui_switch(b, "Night light", "Warmer colors that are easier on the eyes at night", "display", "night_light", FALSE, FALSE);
   display_page(b);

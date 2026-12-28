@@ -120,7 +120,7 @@ with tempfile.TemporaryDirectory() as tmp:
         def pick(name, *keys):
             """Right click an icon and move through its menu with the keyboard."""
             for what in ('move', 'rightdown', 'rightup'):
-                do(40, 40+94*order.index(name), what)
+                do(40, 40+102*order.index(name), what)
             time.sleep(.2)
             for k in keys[:-1]:
                 key('-k', k)
@@ -160,7 +160,7 @@ with tempfile.TemporaryDirectory() as tmp:
         # several files: one window for an app that takes them all, and one ZIP file
         def everything():
             for what in ('move', 'down', 'up'):
-                do(40, 40+94, what)
+                do(40, 40+102, what)
             time.sleep(.2)
             key('-M', 'ctrl', '-k', 'a', '-m', 'ctrl')
         (desk/'d.zip').unlink()

@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as tmp:
         shutil.copy2(bins/name, cfg/'bin')
     (cfg/'autostart').write_text('')
     shutil.copytree(here.parent/'themes', home/'.local/share/themes')
-    (cfg/'settings.ini').write_text('[bar]\nshow_volume=false\n')
+    (cfg/'settings.ini').write_text('[bar]\nshow_volume=false\nlabels=true\ncombine=false\n')
     flags = subprocess.check_output(['pkg-config','--cflags','--libs','wayland-client'],text=True).split()
     subprocess.run(['cc','-O1','-w',f'-I{protocols}',here/'pointer.c',protocols/'wlr-virtual-pointer.c',protocols/'xdg-shell.c','-o',home/'pointer',*flags],check=True)
     flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'libsystemd'], text=True).split()
@@ -172,7 +172,7 @@ esac
                     check(typed() != front, f"{mod}{'+shift' if shift else ''}+Tab did not change the window")
             done = lambda what: (home/'labwc.log').read_text().count(f': {what}\n') # what labwc did: a window may take its time to redraw
             for drag in ('false', 'true'): # Settings: move windows with Super. Alt always belongs to the programs
-                (cfg/'settings.ini').write_text(f'[bar]\nshow_volume=false\n[windows]\nalt_drag={drag}\n')
+                (cfg/'settings.ini').write_text(f'[bar]\nshow_volume=false\nlabels=true\ncombine=false\n[windows]\nalt_drag={drag}\n')
                 subprocess.run([cfg/'apply', '--stage'], env=env, check=True)
                 labwc.send_signal(signal.SIGHUP)
                 time.sleep(.6)
@@ -273,14 +273,14 @@ esac
             # a dialog: labwc does not let it be captured apart from its window
             settings = start(cfg/'bin/labwc-settings', 'Shortcuts')
             time.sleep(1.5)
-            mouse(937, 503, 'click') # Add shortcut
+            mouse(793, 337, 'click') # Add shortcut
             time.sleep(.8)
             size = [snip((937, 20, 'click'), (1040, y, 'move'), (1040, y, 'click')) for y in (640, 330)]
-            assert size[0][0] == 422 and 200 < size[0][1] < 400 and size[1] == (902, 652), size
+            assert size[0][0] == 422 and 200 < size[0][1] < 400 and size[1] == (1102, 772), size
             stop(settings)
-            mouse(530, 1060, 'move') # its button in the bar: the thumbnail, with its colors in the right order
+            mouse(450, 1060, 'move') # its button in the bar: the thumbnail, with its colors in the right order
             def thumbnail():
-                px = screen('430,890 200x140')[-200*140*3:]
+                px = screen('385,890 200x140')[-200*140*3:]
                 return sum(abs(px[i]-0x40) < 8 and abs(px[i+1]-0x60) < 8 and 0x78 < px[i+2] < 0xc8 for i in range(0, len(px), 3)) > 14000 # without the margin of the shadow
             wait(thumbnail, 'the thumbnail of the window')
             stop(shadow)

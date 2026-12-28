@@ -2,11 +2,9 @@
 #include "draw/draw.h"
 
 static char *desktop_file(const char *id) {
-  static const char *const SYS[] = {"/usr/local/share/applications", "/usr/share/applications", "/var/lib/flatpak/exports/share/applications", NULL};
   char *user = path_join(G.home, ".local/share/applications"), *f = NULL, p[1024];
-  const char *dirs[8] = {user};
-  int n = 1;
-  for (int i = 0; SYS[i]; i++) dirs[n++] = SYS[i];
+  const char *dirs[] = {user, "/usr/local/share/applications", "/usr/share/applications", "/var/lib/flatpak/exports/share/applications"};
+  int n = sizeof dirs / sizeof *dirs;
   char *low = strdup(id);
   for (char *q = low; *q; q++) *q = tolower((unsigned char)*q);
   for (int i = 0; i < 2 * n && !f; i++) { /* tal cual y luego en minusculas */
@@ -32,7 +30,7 @@ static char *desktop_file(const char *id) {
 typedef struct DCache { struct DCache *next; char *id, *file; } DCache;
 static DCache *dcache;
 /* que tan bueno es un "Name" de un .desktop en el idioma del sistema: 3 Name[es_MX], 2 Name[es], 1 Name, 0 no sirve */
-int name_rank(const char *key) {
+static int name_rank(const char *key) {
   static char lang[16];
   static bool known;
   if (!known) {

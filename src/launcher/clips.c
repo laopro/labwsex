@@ -1,8 +1,9 @@
 /* launcher/clips.c: historial del portapapeles (Win+V): leerlo, miniaturas, usar, borrar y fijar */
 #include "launcher/launcher.h"
+#include <fnmatch.h>
 
 static uintptr_t clip_epoch;
-static bool thumb_busy;
+static int thumb_index = -1;
 bool clip_loading;
 static char *pins_dir(void) { /* los anclados, un archivo cada uno */
   char *base = xdg_dir("XDG_DATA_HOME", ".local/share"), *d = path_join(base, "labwc-clip"), *p = path_join(d, "pins");
@@ -12,7 +13,8 @@ static char *pins_dir(void) { /* los anclados, un archivo cada uno */
 }
 void clips_free(void) {
   clip_epoch++;
-  thumb_busy = clip_loading = false;
+  thumb_index = -1;
+  clip_loading = false;
   for (int i = 0; i < L.nclips; i++) {
     free(L.clips[i].text); free(L.clips[i].line);
     if (L.clips[i].thumb) pixman_image_unref(L.clips[i].thumb);
@@ -71,9 +73,7 @@ static void pins_read(void) { /* anclados primero, el mas nuevo arriba */
 }
 static void clip_listed(const char *text, int status, void *token) {
   if ((uintptr_t)token != clip_epoch) return;
-  int sel = L.sel;
   clips_free();
-  L.sel = sel;
   pins_read();
   char *out = strdup(text), *rest = out, *l;
   while ((l = strsep(&rest, "\n"))) {
@@ -131,12 +131,10 @@ int clip_worker(const char *kind, const char *id, int w, int h) {
   pixman_image_unref(im);
   return 0;
 }
-static int thumb_index;
 static void thumb_done(const void *data, size_t size, void *token) {
   if ((uintptr_t)token != clip_epoch) return;
-  thumb_busy = false;
   int dim[2];
-  if (size >= sizeof dim && thumb_index < L.nclips) {
+  if (size >= sizeof dim && thumb_index >= 0 && thumb_index < L.nclips) {
     memcpy(dim, data, sizeof dim);
     int w = dim[0], h = dim[1];
     if (w > 0 && h > 0 && w <= 1280 && h <= 1280 && size == sizeof dim + w * h * 4) {
@@ -145,11 +143,12 @@ static void thumb_done(const void *data, size_t size, void *token) {
       L.clips[thumb_index].thumb = im;
     }
   }
+  thumb_index = -1;
   surf_dirty(&L.surf);
 }
 void clip_thumb(Clip *c, int w, int h) {
-  if (thumb_busy || c->tried || !c->image) return;
-  thumb_busy = c->tried = true;
+  if (thumb_index >= 0 || c->tried || !c->image) return;
+  c->tried = true;
   thumb_index = c - L.clips;
   char id[32], width[16], height[16];
   snprintf(id, sizeof id, "%.*s", (int)strcspn(c->line, "\t"), c->line);
@@ -158,17 +157,20 @@ void clip_thumb(Clip *c, int w, int h) {
   const char *v[] = {"/proc/self/exe", "--clip-thumbnail", c->pin ? "pin" : "history", c->pin ? c->line : id, width, height, NULL};
   capture_binary(v, thumb_done, (void *)clip_epoch);
 }
-/* copia y despues pega en la ventana que vuelve a tener el foco, como Windows.
- * Todo en un solo proceso: el atajo de pegar sale solo cuando la copia ya termino. */
-#define PASTE "[ \"$3\" = 1 ] && command -v wtype >/dev/null || exit 0\n" \
-              "sleep 0.25\n" \
-              "case $2 in foot|footclient|*onsole|*erminal*|kitty|Alacritty|*term|org.wezfurlong.wezterm) wtype -M ctrl -M shift -k v -m shift -m ctrl ;;\n" \
-              "*) wtype -M ctrl -k v -m ctrl ;; esac"
+/* copia y, ya copiado, pega en la ventana que vuelve a tener el foco, como Windows. En una terminal el texto se pega con
+ * Ctrl+Mayus+V; una imagen no: ahi las apps que las aceptan (Claude Code) esperan Ctrl+V */
+static int paste_fire(sd_event_source *src, uint64_t t, void *shift) { sd_event_source_unref(src); paste_keys(shift); return 0; }
+static void clip_copied(int status, void *shift) { if (!status) timer_after(250, paste_fire, shift); } /* mientras vuelve el foco y llega la copia */
+static bool is_terminal(const char *app) {
+  static const char *const T[] = {"foot*", "*onsole", "*erminal*", "kitty", "Alacritty", "*term", "org.wezfurlong.wezterm", "*ghostty"};
+  for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (!fnmatch(T[i], app, 0)) return true;
+  return false;
+}
 void clip_use(Clip *c) {
-  const char *how = !c->pin ? "printf '%s' \"$1\" | cliphist decode | wl-copy || exit 1\n" PASTE
-                    : c->image ? "wl-copy -t image/png < \"$1\" || exit 1\n" PASTE : "wl-copy < \"$1\" || exit 1\n" PASTE;
-  const char *v[] = {"sh", "-c", how, "sh", c->line, last_app(), S.clip_paste ? "1" : "0", NULL};
-  spawn(v, -1);
+  const char *how = !c->pin ? "printf '%s' \"$1\" | cliphist decode | wl-copy" : c->image ? "wl-copy -t image/png < \"$1\"" : "wl-copy < \"$1\"";
+  const char *v[] = {"sh", "-c", how, "sh", c->line, NULL};
+  pid_t pid = spawn(v, -1);
+  if (S.clip_paste) wait_child(pid, clip_copied, (void *)(intptr_t)(!c->image && is_terminal(last_app())));
 }
 /* cambios al historial: los hace otro programa y al terminar se vuelve a leer; mientras tanto no se acepta otro */
 static void clip_changed(int status, void *token) { if ((uintptr_t)token == clip_epoch) clips_load(); }

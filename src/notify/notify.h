@@ -31,12 +31,13 @@ typedef struct Note {
 typedef struct Hist { struct Hist *next; uint32_t id; char *app, *summary, *body, *icon, *entry; } Hist;
 /* como el de Windows 10: caja angosta arriba a la izquierda, barra vertical, numero y el icono (dibujado aqui,
  * con trazo blanco como los de Windows) abajo */
-#define OSD_W 64
-#define OSD_H 150
+#define OSD_W 65
+#define OSD_H 140
 
 /* notify/notify.c */
 extern Note *notes; /* visibles, el mas nuevo primero */
 extern uint32_t next_id;
+uint32_t note_id(uint32_t replaces);
 
 /* notify/popups.c */
 extern Surf popup_stack, osd;
@@ -44,12 +45,12 @@ char *text_plain(const char *s);
 pixman_image_t *note_icon(Note *n, int px);
 void popups_relayout(void);
 void note_close(Note *n, uint32_t reason);
-uint32_t popup_show(Note *n, uint32_t replaces, int timeout);
+uint32_t popup_show(Note *n, uint32_t replaces, int timeout, bool urgent);
 
 /* notify/history.c */
 void note_free(Note *n);
 bool app_muted(const char *app);
-void history_trim(void);
+void history_trim(int limit);
 void history_add(Note *n);
 void history_load(void);
 

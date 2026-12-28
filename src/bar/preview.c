@@ -13,7 +13,6 @@ static struct {
   int n, cw, hover, xhot, press, pressx;
   Surf *bar;
   int ax, aw;
-  void (*pick)(void *), (*close)(void *), (*inout)(bool);
   Toplevels all;
 } P = {.hover = -1, .press = -1};
 /* miniaturas recien vistas (unos segundos): volver a pasar el raton no vuelve a capturar */
@@ -55,15 +54,16 @@ static void cache_put(It *t) {
   } else { free(cache[k].title); pixman_image_unref(cache[k].th); }
   cache[k].key = t->key; cache[k].title = t->title ? strdup(t->title) : NULL; cache[k].th = pixman_image_ref(t->th);
 }
+static bool eq(const char *a, const char *b) { return !strcmp(a ? a : "", b ? b : ""); }
 static pixman_image_t *cache_get(It *t) {
   for (int k = 0; k < ncache; k++)
-    if (cache[k].key == t->key && !strcmp(cache[k].title ? cache[k].title : "", t->title ? t->title : "")) return pixman_image_ref(cache[k].th);
+    if (cache[k].key == t->key && eq(cache[k].title, t->title)) return pixman_image_ref(cache[k].th);
   return NULL;
 }
 void preview_close(void) {
   if (!P.open) return;
   for (int i = 0; i < P.n; i++) cache_put(&P.it[i]);
-  if (cache_t) sd_event_source_disable_unref(cache_t);
+  sd_event_source_disable_unref(cache_t);
   cache_t = ncache ? timer_after(CACHE_MS, cache_fire, NULL) : NULL;
   P.open = false;
   surf_destroy(&P.s);
@@ -81,35 +81,29 @@ void preview_reset(void) {
 }
 
 /* ---------- dibujo ---------- */
-static void size_of(int n, int *w, int *h) {
+static int thumb_height(void) { return (P.cw - 2 * PAD) * TH / TW; }
+static void size_of(int *w, int *h) {
   int maxw = P.bar && P.bar->w > 0 ? P.bar->w - 16 : 1900;
-  P.cw = MAX(MINW, MIN(TW + 2 * PAD, (maxw - PAD) / MAX(n, 1)));
-  *w = n * P.cw + PAD;
-  *h = !S.task_thumbnails ? HEAD + 4 : HEAD + (P.cw - 2 * PAD) * TH / TW + PAD + 4;
+  P.cw = MAX(MINW, MIN(TW + 2 * PAD, (maxw - PAD) / P.n));
+  *w = P.n * P.cw + PAD;
+  *h = !S.task_thumbnails ? HEAD + 4 : HEAD + thumb_height() + PAD + 4;
 }
-static void cell(int i, int *x, int *tw, int *th) {
-  *x = PAD / 2 + i * P.cw;
-  *tw = P.cw - 2 * PAD;
-  *th = (P.cw - 2 * PAD) * TH / TW;
-}
-static void xbox(int i, int *x, int *y) { int cx, tw, th; cell(i, &cx, &tw, &th); *x = cx + P.cw - XB - 2; *y = 4; }
+static int cell_x(int i) { return PAD / 2 + i * P.cw; }
+static int close_x(int i) { return cell_x(i) + P.cw - XB - 2; }
 static void paint(Surf *f, Ctx *c) {
   int sc = c->s;
-  fill(c, 0, 0, f->w, f->h, C_BORDER);
-  fill(c, 1, 1, f->w - 2, f->h - 2, C_BG);
+  fill(c, 0, 0, f->w, f->h, C_MENU);
   for (int i = 0; i < P.n; i++) {
     It *t = &P.it[i];
-    int cx, tw, th;
-    cell(i, &cx, &tw, &th);
+    int cx = cell_x(i);
     bool hot = i == P.hover;
-    if (hot) fill(c, cx, 4, P.cw, f->h - 8, C_HOVER);
+    if (hot) fill(c, cx, 0, P.cw, f->h, C_MENU_HOT);
     pixman_image_t *ic = t->icon ? icon_get(t->icon, 16 * sc, NULL) : NULL;
     int tx = cx + PAD;
     if (ic) { icon_draw(c, ic, tx, 4 + (HEAD - 4 - 16) / 2, 16); tx += 22; }
     text_draw(c, F_NORMAL, tx, 4, HEAD - 4, cx + P.cw - tx - (hot ? XB + 6 : PAD), C_FG, t->title && *t->title ? t->title : "Window");
     if (hot) { /* la X: roja al pasar por ella */
-      int bx, by;
-      xbox(i, &bx, &by);
+      int bx = close_x(i), by = 4;
       if (P.xhot) fill(c, bx, by, XB, XB - 4, C_RED);
       int s = 9 * sc, x0 = (bx + XB / 2) * sc - s / 2, y0 = (by + (XB - 4) / 2) * sc - s / 2, wpx = MAX(1, sc);
       pixman_color_t col = {0xffff, 0xffff, 0xffff, 0xffff};
@@ -121,7 +115,7 @@ static void paint(Surf *f, Ctx *c) {
       pixman_image_unref(src);
     }
     if (!S.task_thumbnails) continue;
-    int ax = cx + PAD, ay = HEAD, aw = P.cw - 2 * PAD;
+    int ax = cx + PAD, ay = HEAD, aw = P.cw - 2 * PAD, th = thumb_height();
     if (t->th) { /* centrada en su cuadro, sin deformar */
       int iw = pixman_image_get_width(t->th), ih = pixman_image_get_height(t->th);
       pixman_image_composite32(PIXMAN_OP_OVER, t->th, NULL, c->img, 0, 0, 0, 0,
@@ -134,25 +128,21 @@ static void paint(Surf *f, Ctx *c) {
 }
 static int at(int x, int y, bool *onx) {
   *onx = false;
-  for (int i = 0; i < P.n; i++) {
-    int cx, tw, th;
-    cell(i, &cx, &tw, &th);
-    if (x < cx || x >= cx + P.cw || y < 4 || y >= P.s.h - 4) continue;
-    int bx, by;
-    xbox(i, &bx, &by);
-    *onx = x >= bx && x < bx + XB && y >= by && y < by + XB - 4;
-    return i;
-  }
-  return -1;
+  if (x < PAD / 2 || y < 4 || y >= P.s.h - 4) return -1;
+  int i = (x - PAD / 2) / P.cw;
+  if (i >= P.n) return -1;
+  int bx = close_x(i);
+  *onx = x >= bx && x < bx + XB && y < XB;
+  return i;
 }
 static void motion(Surf *f, int x, int y) {
-  if (P.inout) P.inout(true);
+  group_hover_in(true);
   bool onx;
   int h = at(x, y, &onx);
   if (h != P.hover || onx != P.xhot) { P.hover = h; P.xhot = onx; surf_dirty(f); }
 }
 static void leave(Surf *f) {
-  if (P.inout) P.inout(false);
+  group_hover_in(false);
   P.hover = P.press = -1; P.xhot = false;
   surf_dirty(f);
 }
@@ -167,7 +157,7 @@ static void drop_item(int i) {
   P.n--;
   if (!P.n) { preview_close(); return; }
   int w, h;
-  size_of(P.n, &w, &h);
+  size_of(&w, &h);
   surf_popup_resize(&P.s, P.ax, 0, P.aw, BAR_H, w, h, !S.bar_top);
   P.hover = -1; P.xhot = false;
   surf_dirty(&P.s);
@@ -178,9 +168,14 @@ static void release(Surf *f, int x, int y, uint32_t button) {
   bool cl = onx || button == BTN_MIDDLE;
   if (i < 0 || i != P.press || cl != P.pressx) { P.press = -1; return; }
   P.press = -1;
-  void *key = P.it[i].key;
-  if (cl) { if (P.close) P.close(key); drop_item(i); }
-  else { void (*pick)(void *) = P.pick; preview_close(); if (pick) pick(key); }
+  Win *w = P.it[i].key;
+  if (cl) {
+    if (win_alive(w)) zwlr_foreign_toplevel_handle_v1_close(w->h);
+    drop_item(i);
+  } else {
+    preview_close();
+    if (win_alive(w)) win_activate(w);
+  }
 }
 static void done(Surf *f) { preview_close(); }
 
@@ -212,9 +207,8 @@ static void got(int slot, const Grab *g) { /* achica la captura al cuadro */
   It *t = NULL;
   for (int i = 0; g && i < P.n; i++) if (P.it[i].slot == slot) t = &P.it[i]; /* la X pudo quitar otras antes */
   if (!t) return;
-  int sc0 = P.s.scale > 0 ? P.s.scale : 1, cx, tw, th;
-  cell(0, &cx, &tw, &th);
-  int aw = (P.cw - 2 * PAD) * sc0, ah = th * sc0;
+  int sc0 = P.s.scale > 0 ? P.s.scale : 1;
+  int aw = (P.cw - 2 * PAD) * sc0, ah = thumb_height() * sc0;
   int side = 0, top = 0, bottom = 0;
   if (!grab_shadow(g, &side, &top, &bottom)) side = top = bottom = 0;
   int w = g->w - 2 * side, h = g->h - top - bottom;
@@ -224,7 +218,6 @@ static void got(int slot, const Grab *g) { /* achica la captura al cuadro */
   t->th = shrink(g, side, top, w, h, dw, dh);
   surf_dirty(&P.s);
 }
-static bool eq(const char *a, const char *b) { return !strcmp(a ? a : "", b ? b : ""); }
 static void listed(void) { /* ya llegaron todas: capturar las del grupo */
   Toplevel **all = P.all.v;
   int n = P.all.n;
@@ -243,7 +236,7 @@ static void listed(void) { /* ya llegaron todas: capturar las del grupo */
   }
 }
 
-void preview_open(Surf *bar, int ax, int aw, const PvItem *items, int n, void (*pick)(void *), void (*close)(void *), void (*inout)(bool)) {
+void preview_open(Surf *bar, int ax, int aw, const PvItem *items, int n) {
   preview_close();
   if (n <= 0 || !bar || !bar->ls) return;
   P.it = calloc(n, sizeof *P.it);
@@ -251,22 +244,21 @@ void preview_open(Surf *bar, int ax, int aw, const PvItem *items, int n, void (*
   for (int i = 0; i < n; i++)
     P.it[i] = (It){items[i].key, items[i].title ? strdup(items[i].title) : NULL, items[i].app_id ? strdup(items[i].app_id) : NULL,
                    items[i].icon ? strdup(items[i].icon) : NULL, NULL, -1};
-  P.n = n; P.bar = bar; P.ax = ax; P.aw = aw; P.pick = pick; P.close = close; P.inout = inout;
+  P.n = n; P.bar = bar; P.ax = ax; P.aw = aw;
   P.hover = P.press = -1; P.xhot = false; P.open = true;
   int w, h;
-  size_of(n, &w, &h);
+  size_of(&w, &h);
   surf_init(&P.s);
   P.s.opaque = true;
   P.s.paint = paint; P.s.motion = motion; P.s.leave = leave; P.s.press = press; P.s.release = release; P.s.closed = done;
   G.popup_nograb = true;
   surf_popup(&P.s, bar, ax, 0, aw, BAR_H, w, h, !S.bar_top);
   if (!S.task_thumbnails) return;
-  int need = 0, sc0 = bar->scale > 0 ? bar->scale : 1, cx, tw, th;
-  cell(0, &cx, &tw, &th);
+  int need = 0, sc0 = bar->scale > 0 ? bar->scale : 1;
   for (int i = 0; i < n; i++) {
     pixman_image_t *c = cache_get(&P.it[i]);
     /* otro tamano */
-    if (c && (pixman_image_get_width(c) > (P.cw - 2 * PAD) * sc0 || pixman_image_get_height(c) > th * sc0)) { pixman_image_unref(c); c = NULL; }
+    if (c && (pixman_image_get_width(c) > (P.cw - 2 * PAD) * sc0 || pixman_image_get_height(c) > thumb_height() * sc0)) { pixman_image_unref(c); c = NULL; }
     if (c) P.it[i].th = c; else need++;
   }
   if (need) toplevels_get(&P.all, listed, got);

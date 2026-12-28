@@ -40,9 +40,8 @@ static int saver_held(sd_bus_message *m, void *u, sd_bus_error *e) {
 }
 static void battery_icon(struct BatState *b) {
   int lv = CLAMP((b->pct + 5) / 10 * 10, 0, 100);
-  const char *c = b->plugged ? "-charging" : "";
-  snprintf(b->icon[0], sizeof b->icon[0], "battery-%03d%s%s", lv, c, b->saver ? "-profile-powersave" : ""); /* con una hoja, como Windows */
-  snprintf(b->icon[1], sizeof b->icon[1], "battery-level-%d%s-symbolic", lv, c);
+  const char *c = b->plugged ? (lv == 100 ? "-charged" : "-charging") : b->saver ? "-saver" : ""; /* con un enchufe o una hoja, como Windows */
+  snprintf(b->icon, sizeof b->icon, "battery-level-%d%s-symbolic", lv, c);
 }
 static void saver_set_on(bool on, bool tell) {
   if (on == saver || !G.sys) return;

@@ -18,9 +18,9 @@ static void start_icon_browse(GtkButton *b, gpointer entry) {
   gtk_widget_destroy(d);
 }
 void start_button(GtkWidget *b) {
-  GtkWidget *t = ui_entry("bar", "start_text", "Start", "No text", 14);
+  GtkWidget *t = ui_entry("bar", "start_text", "", "No text", 14);
   ui_row(b, "Start button text", "Leave it empty to show only the icon", t);
-  GtkWidget *i = ui_entry("bar", "start_icon", "", "No icon", 18), *br = gtk_button_new_with_label("Browse...");
+  GtkWidget *i = ui_entry("bar", "start_icon", "", "Default", 18), *br = gtk_button_new_with_label("Browse...");
   g_signal_connect(br, "clicked", G_CALLBACK(start_icon_browse), i);
   ui_row(b, "Start button icon", "A picture (SVG or PNG) or an icon name, like start-here", ui_hbox(i, br));
 }

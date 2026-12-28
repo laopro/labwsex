@@ -1,7 +1,7 @@
 /* settings/shortcuts.c: pagina de atajos: propios y de fabrica, escritos en rc.xml */
 #include "settings/settings.h"
 
-static void keys_fill(void);
+static gboolean keys_fill(gpointer u);
 
 /* Settings > Keyboard & mouse (idiomas) y Settings > Shortcuts.
  * Los atajos propios se guardan en ~/.config/labwc/shortcuts (las actualizaciones no lo tocan) y
@@ -14,23 +14,21 @@ static void keys_fill(void);
 GPtrArray *shortcuts, *base_shortcuts;
 
 /* "S-W-x" y "W-S-X" son el mismo atajo */
-static char *kb_norm(const char *k) {
-  int m = 0;
+static int kb_modifiers(const char **key) {
+  static const char modifiers[] = "WCAS";
+  int mask = 0;
+  const char *k = *key;
   while (k[0] && k[1] == '-' && k[2]) {
-    const char *p = strchr("WCAS", g_ascii_toupper(k[0]));
+    const char *p = strchr(modifiers, g_ascii_toupper(k[0]));
     if (!p) break;
-    m |= 1 << (p - "WCAS");
+    mask |= 1 << (p - modifiers);
     k += 2;
   }
-  char *low = g_ascii_strdown(k, -1), *r = g_strdup_printf("%d %s", m, low);
-  g_free(low);
-  return r;
+  *key = k;
+  return mask;
 }
 gboolean kb_same(const char *a, const char *b) {
-  char *x = kb_norm(a), *y = kb_norm(b);
-  gboolean r = !strcmp(x, y);
-  g_free(x); g_free(y);
-  return r;
+  return kb_modifiers(&a) == kb_modifiers(&b) && !g_ascii_strcasecmp(a, b);
 }
 gboolean kb_valid(const char *k) {
   if (!*k) return FALSE;
@@ -126,7 +124,6 @@ int keys_apply(const char *dir) {
 }
 
 static GtkWidget *keys_box;
-static gboolean keys_refill(gpointer u) { keys_fill(); return G_SOURCE_REMOVE; }
 static void keys_save(void) {
   GString *t = g_string_new(NULL);
   for (guint i = 0; i < shortcuts->len; i++) {
@@ -138,7 +135,7 @@ static void keys_save(void) {
   g_free(p);
   g_string_free(t, TRUE);
   cfg_changed(TRUE);
-  g_idle_add(keys_refill, NULL); /* la lista se rehace fuera de la senal del boton pulsado */
+  g_idle_add(keys_fill, NULL); /* la lista se rehace fuera de la senal del boton pulsado */
 }
 static void base_edit(GtkWidget *w, Base *b) {
   char *k = capture_dialog(w, base_name(b->key), b, NULL, NULL);
@@ -198,13 +195,12 @@ static void key_row(const char *title, const char *sub, const char *key, GCallba
   GtkWidget *b = ui_small_button(l, "Click to change it", edit, data), *x = ui_small_button(s_label, second ? s_tip : NULL, second ? second : edit, data);
   gtk_widget_set_size_request(b, 190, -1);
   if (!second) { gtk_widget_set_opacity(x, 0); gtk_widget_set_sensitive(x, FALSE); } /* invisible: solo para que todo quede alineado */
-  ui_row(keys_box, title, sub, ui_hbox(b, x));
+  ui_item(keys_box, title, sub, ui_hbox(b, x));
   g_free(l);
 }
-static void keys_fill(void) {
+static gboolean keys_fill(gpointer u) {
   GList *old = gtk_container_get_children(GTK_CONTAINER(keys_box));
-  for (GList *l = old; l; l = l->next) gtk_widget_destroy(l->data);
-  g_list_free(old);
+  g_list_free_full(old, (GDestroyNotify)gtk_widget_destroy);
   gboolean changed = FALSE;
   ui_text_row(keys_box, "Click a shortcut and press the new keys.");
   ui_section(keys_box, "My shortcuts");
@@ -237,8 +233,9 @@ static void keys_fill(void) {
     gtk_box_pack_start(GTK_BOX(keys_box), all, FALSE, FALSE, 2);
   }
   gtk_widget_show_all(keys_box);
+  return G_SOURCE_REMOVE;
 }
-void shortcuts_page(GtkWidget *box) {
+void pg_shortcuts(GtkWidget *box) {
   char *p = g_build_filename(cfg_dir, "rc.xml", NULL), *t = NULL;
   g_file_get_contents(p, &t, NULL, NULL);
   char *rc = rc_clean(t ? t : "");
@@ -247,5 +244,5 @@ void shortcuts_page(GtkWidget *box) {
   g_free(rc); g_free(t); g_free(p);
   keys_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
   gtk_box_pack_start(GTK_BOX(box), keys_box, FALSE, FALSE, 0);
-  keys_fill();
+  keys_fill(NULL);
 }

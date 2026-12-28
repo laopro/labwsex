@@ -4,19 +4,18 @@
 static void ui_meter_row(GtkWidget *b, const char *title, const char *k, const char *tk, const char *def) {
   GtkWidget *s = gtk_switch_new();
   gtk_switch_set_active(GTK_SWITCH(s), cfg_bool("bar", k, FALSE));
-  gtk_widget_set_valign(s, GTK_ALIGN_CENTER);
   g_signal_connect(s, "notify::active", G_CALLBACK(on_switch), cfg_key("bar", k, FALSE));
-  ui_row(b, title, "Text next to the bar", ui_hbox(ui_entry("bar", tk, def, "No text", 10), s));
+  ui_row(b, title, "Text next to the bar", ui_hbox(ui_onoff(s), ui_entry("bar", tk, def, "No text", 10)));
 }
 
 void pg_taskbar(GtkWidget *b) {
   ui_section(b, "Position");
   ui_combo(b, "Taskbar location", NULL, "bar", "position", "bottom", TRUE, "bottom", "Bottom", "top", "Top", NULL);
-  ui_spin(b, "Height", "In pixels (default 40)", "bar", "height", 40, 28, 64, TRUE);
+  ui_switch(b, "Use small taskbar buttons", NULL, "bar", "small", FALSE, TRUE);
   ui_switch(b, "Show taskbar on all displays", "Off: only on the laptop screen (or the first one)", "bar", "all_displays", TRUE, TRUE);
   ui_section(b, "Apps on the taskbar");
-  ui_switch(b, "Show labels", "Off: only icons, like Windows", "bar", "labels", TRUE, FALSE);
-  ui_switch(b, "Combine buttons", "Windows of the same app share one button", "bar", "combine", FALSE, FALSE);
+  ui_switch(b, "Show labels", "Off: only icons, like Windows", "bar", "labels", FALSE, FALSE);
+  ui_switch(b, "Combine buttons", "Windows of the same app share one button", "bar", "combine", TRUE, FALSE);
   ui_switch(b, "Window thumbnails", "Turn off to show only icons and titles on hover", "bar", "window_thumbnails", TRUE, FALSE);
   ui_section(b, "Start button");
   start_button(b);
@@ -24,7 +23,6 @@ void pg_taskbar(GtkWidget *b) {
   ui_switch(b, "24-hour clock", NULL, "bar", "clock_24h", FALSE, FALSE);
   ui_switch(b, "Show the date", NULL, "bar", "show_date", TRUE, FALSE);
   ui_section(b, "Buttons");
-  ui_switch(b, "Compact icons", "Less space between the icons next to the clock, like Windows 10", "bar", "compact", FALSE, FALSE);
   ui_switch(b, "Battery percentage", "Next to the battery icon", "bar", "battery_percent", FALSE, FALSE);
   ui_switch(b, "Always show all icons in the notification area", "Off: you can drag icons into the ^ box to hide them", "bar", "tray_all", FALSE, FALSE);
   ui_switch(b, "Network", "Off: it goes in the ^ box", "bar", "show_network", TRUE, FALSE);

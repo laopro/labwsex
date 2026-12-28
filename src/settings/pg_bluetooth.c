@@ -2,11 +2,7 @@
 #include "settings/settings.h"
 #include "system/rfkill.h"
 
-typedef struct { char *path, *name; gboolean paired, connected; } Dev;
-static GDBusConnection *sys_bus(void) {
-  static GDBusConnection *c;
-  return c ? c : (c = g_bus_get_sync(G_BUS_TYPE_SYSTEM, NULL, NULL));
-}
+typedef struct { char *path, *name; gboolean connected; } Dev;
 static void dev_free(gpointer p) { Dev *d = p; g_free(d->path); g_free(d->name); g_free(d); }
 /* los emparejados; on: -1 sin adaptador. state: todo junto, para saber si algo de esto cambio */
 static GPtrArray *read_devices(int *on, GString *state) {
@@ -23,16 +19,17 @@ static GPtrArray *read_devices(int *on, GString *state) {
     g_variant_iter_init(&it, all);
     while (g_variant_iter_loop(&it, "{&o@a{sa{sv}}}", &path, &ifcs)) {
       g_autoptr(GVariant) ad = g_variant_lookup_value(ifcs, "org.bluez.Adapter1", NULL), dev = g_variant_lookup_value(ifcs, "org.bluez.Device1", NULL);
-      gboolean yes = FALSE, bonded = FALSE;
+      gboolean yes = FALSE, paired = FALSE, bonded = FALSE;
       if (ad) { g_variant_lookup(ad, "Powered", "b", &yes); *on = MAX(*on, yes); }
       if (!dev) continue;
+      g_variant_lookup(dev, "Paired", "b", &paired);
+      g_variant_lookup(dev, "Bonded", "b", &bonded);
+      if (!paired && !bonded) continue;
       Dev *d = g_new0(Dev, 1);
       d->path = g_strdup(path);
       if (!g_variant_lookup(dev, "Alias", "s", &d->name)) d->name = g_strdup("Unknown device");
-      g_variant_lookup(dev, "Paired", "b", &d->paired);
-      g_variant_lookup(dev, "Bonded", "b", &bonded);
       g_variant_lookup(dev, "Connected", "b", &d->connected);
-      if (d->paired || bonded) g_ptr_array_add(v, d); else dev_free(d);
+      g_ptr_array_add(v, d);
     }
   }
   g_string_printf(state, "%d", *on);
@@ -105,7 +102,7 @@ void pg_bluetooth(GtkWidget *b) {
   ui_section(b, "Your devices");
   for (guint i = 0; i < v->len; i++) {
     Dev *d = v->pdata[i];
-    ui_row(b, d->name, d->connected ? "Connected" : "Not connected",
+    ui_item(b, d->name, d->connected ? "Connected" : "Not connected",
         ui_hbox(d->connected ? action("Disconnect", "disconnect", "Disconnecting…", d->path) : action("Connect", "connect", "Connecting…", d->path),
             action("Remove device", "forget", "Removing…", d->path)));
   }

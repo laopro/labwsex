@@ -5,7 +5,7 @@ void on_switch(GObject *o, GParamSpec *p, Key *k) {
   cfg_set(k->group, k->key, gtk_switch_get_active(GTK_SWITCH(o)) ? "true" : "false", k->apply);
 }
 static void on_spin(GtkSpinButton *s, Key *k) {
-  cfg_set_int(k->group, k->key, gtk_spin_button_get_value_as_int(s), k->apply);
+  cfg_set_int(k->group, k->key, gtk_spin_button_get_value_as_int(s));
 }
 static void on_combo(GtkComboBox *c, Key *k) {
   const char *id = gtk_combo_box_get_active_id(c);
@@ -30,32 +30,40 @@ void ui_section(GtkWidget *box, const char *t) {
   gtk_label_set_xalign(GTK_LABEL(l), 0);
   gtk_box_pack_start(GTK_BOX(box), l, FALSE, FALSE, 0);
 }
-GtkWidget *ui_row(GtkWidget *box, const char *title, const char *sub, GtkWidget *w) {
-  GtkWidget *r = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12), *t = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
-  gtk_style_context_add_class(gtk_widget_get_style_context(r), "row");
-  GtkWidget *l = gtk_label_new(title);
+static GtkWidget *wrapped(const char *text) {
+  GtkWidget *l = gtk_label_new(text);
   gtk_label_set_xalign(GTK_LABEL(l), 0);
   gtk_label_set_line_wrap(GTK_LABEL(l), TRUE);
   gtk_label_set_line_wrap_mode(GTK_LABEL(l), PANGO_WRAP_WORD_CHAR);
-  gtk_box_pack_start(GTK_BOX(t), l, FALSE, FALSE, 0);
-  if (sub) {
-    GtkWidget *s = gtk_label_new(sub);
-    gtk_label_set_xalign(GTK_LABEL(s), 0);
-    gtk_label_set_line_wrap(GTK_LABEL(s), TRUE);
-    gtk_style_context_add_class(gtk_widget_get_style_context(s), "dim");
-    gtk_box_pack_start(GTK_BOX(t), s, FALSE, FALSE, 0);
-  }
-  gtk_box_pack_start(GTK_BOX(r), t, TRUE, TRUE, 0);
+  return l;
+}
+/* como Windows 10: el nombre, debajo su control pegado a la izquierda y al final la explicacion en gris */
+void ui_row(GtkWidget *box, const char *title, const char *sub, GtkWidget *w) {
+  GtkWidget *r = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+  gtk_style_context_add_class(gtk_widget_get_style_context(r), "row");
+  gtk_box_pack_start(GTK_BOX(r), wrapped(title), FALSE, FALSE, 0);
+  gtk_widget_set_halign(w, GTK_ALIGN_START);
+  if (GTK_IS_COMBO_BOX(w)) gtk_widget_set_size_request(w, 280, -1);
+  gtk_box_pack_start(GTK_BOX(r), w, FALSE, FALSE, 0);
+  if (sub) ui_text_row(r, sub);
+  gtk_box_pack_start(GTK_BOX(box), r, FALSE, FALSE, 0);
+}
+/* un elemento de una lista (redes, aparatos, atajos, apps): el nombre a la izquierda y lo que se le hace a la derecha */
+void ui_item(GtkWidget *box, const char *title, const char *sub, GtkWidget *w) {
+  GtkWidget *r = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12), *t = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+  gtk_style_context_add_class(gtk_widget_get_style_context(r), "row");
+  gtk_box_pack_start(GTK_BOX(t), wrapped(title), FALSE, FALSE, 0);
+  if (sub) ui_text_row(t, sub);
   gtk_widget_set_valign(t, GTK_ALIGN_CENTER);
   gtk_widget_set_valign(w, GTK_ALIGN_CENTER);
+  gtk_box_pack_start(GTK_BOX(r), t, TRUE, TRUE, 0);
   gtk_box_pack_end(GTK_BOX(r), w, FALSE, FALSE, 0);
   gtk_box_pack_start(GTK_BOX(box), r, FALSE, FALSE, 0);
-  return r;
 }
 void ui_slider(GtkWidget *b, const char *title, const char *sub, const char *g, const char *k, char *def, double lo, double hi, double step) {
   GtkWidget *sc = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, lo, hi, step);
   gtk_scale_set_draw_value(GTK_SCALE(sc), FALSE);
-  gtk_widget_set_size_request(sc, 220, -1);
+  gtk_widget_set_size_request(sc, 280, -1);
   char *v = cfg_str(g, k, def);
   gtk_range_set_value(GTK_RANGE(sc), g_ascii_strtod(v, NULL));
   g_free(v); g_free(def);
@@ -66,12 +74,11 @@ static void onoff_set(GObject *o, GParamSpec *p, GtkLabel *l) { gtk_label_set_te
 GtkWidget *ui_onoff(GtkWidget *s) { /* como Windows 10: "On"/"Off" junto al interruptor */
   GtkWidget *h = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10), *l = gtk_label_new(NULL);
   gtk_style_context_add_class(gtk_widget_get_style_context(l), "onoff");
-  gtk_label_set_width_chars(GTK_LABEL(l), 3);
-  gtk_label_set_xalign(GTK_LABEL(l), 1);
   onoff_set(G_OBJECT(s), NULL, GTK_LABEL(l));
   g_signal_connect(s, "notify::active", G_CALLBACK(onoff_set), l);
-  gtk_box_pack_start(GTK_BOX(h), l, FALSE, FALSE, 0);
+  gtk_widget_set_valign(s, GTK_ALIGN_CENTER);
   gtk_box_pack_start(GTK_BOX(h), s, FALSE, FALSE, 0);
+  gtk_box_pack_start(GTK_BOX(h), l, FALSE, FALSE, 0);
   return h;
 }
 GtkWidget *ui_switch(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, gboolean def, gboolean apply) {
@@ -94,12 +101,11 @@ GtkWidget *ui_entry(const char *g, const char *k, const char *def, const char *e
   g_signal_connect(e, "changed", G_CALLBACK(on_entry), cfg_key(g, k, FALSE));
   return e;
 }
-GtkWidget *ui_spin(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, int def, int lo, int hi, gboolean apply) {
+void ui_spin(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, int def, int lo, int hi) {
   GtkWidget *s = gtk_spin_button_new_with_range(lo, hi, 1);
   gtk_spin_button_set_value(GTK_SPIN_BUTTON(s), cfg_int(g, k, def));
-  g_signal_connect(s, "value-changed", G_CALLBACK(on_spin), cfg_key(g, k, apply));
+  g_signal_connect(s, "value-changed", G_CALLBACK(on_spin), cfg_key(g, k, FALSE));
   ui_row(box, title, sub, s);
-  return s;
 }
 /* deja elegido id; si no es una de las opciones (valor propio) se agrega */
 void combo_show(GtkWidget *c, const char *id) {
@@ -108,7 +114,7 @@ void combo_show(GtkWidget *c, const char *id) {
   gtk_combo_box_set_active_id(GTK_COMBO_BOX(c), id);
 }
 /* opciones: "id", "texto", ..., NULL (con id "" no sale) */
-GtkWidget *ui_combo(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, const char *def, gboolean apply, ...) {
+void ui_combo(GtkWidget *box, const char *title, const char *sub, const char *g, const char *k, const char *def, gboolean apply, ...) {
   GtkWidget *c = gtk_combo_box_text_new();
   va_list ap;
   va_start(ap, apply);
@@ -123,10 +129,9 @@ GtkWidget *ui_combo(GtkWidget *box, const char *title, const char *sub, const ch
   g_free(cur);
   g_signal_connect(c, "changed", G_CALLBACK(on_combo), cfg_key(g, k, apply));
   ui_row(box, title, sub, c);
-  return c;
 }
 /* temas de iconos y de cursor instalados */
-GtkWidget *ui_theme_combo(GtkWidget *box, const char *title, const char *g, const char *k, const char *def, gboolean cursors) {
+void ui_theme_combo(GtkWidget *box, const char *title, const char *g, const char *k, const char *def, gboolean cursors) {
   GtkWidget *c = gtk_combo_box_text_new();
   GHashTable *seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
   char *dirs[] = {g_build_filename(g_get_home_dir(), ".icons", NULL), g_build_filename(g_get_user_data_dir(), "icons", NULL),
@@ -136,38 +141,34 @@ GtkWidget *ui_theme_combo(GtkWidget *box, const char *title, const char *g, cons
     GDir *d = g_dir_open(dirs[i], 0, NULL);
     const char *n;
     while (d && (n = g_dir_read_name(d))) {
-      char *cur = g_build_filename(dirs[i], n, "cursors", NULL), *idx = g_build_filename(dirs[i], n, "index.theme", NULL);
-      gboolean has_cur = g_file_test(cur, G_FILE_TEST_IS_DIR), ok = cursors ? has_cur : FALSE;
-      if (!cursors && g_file_test(idx, G_FILE_TEST_EXISTS)) { /* tema de iconos: index.theme con carpetas de iconos */
-        char *s = NULL;
-        g_file_get_contents(idx, &s, NULL, NULL);
+      g_autofree char *path = g_build_filename(dirs[i], n, cursors ? "cursors" : "index.theme", NULL);
+      gboolean ok = g_file_test(path, cursors ? G_FILE_TEST_IS_DIR : G_FILE_TEST_EXISTS);
+      if (ok && !cursors) { /* tema de iconos: index.theme con carpetas de iconos */
+        g_autofree char *s = NULL;
+        g_file_get_contents(path, &s, NULL, NULL);
         ok = s && strstr(s, "Directories=") && strcmp(n, "default") && strcmp(n, "hicolor") && strcmp(n, "locolor") && !strstr(s, "Name=labwsex title bar");
-        g_free(s);
       }
       if (ok && !g_hash_table_contains(seen, n)) {
-        g_hash_table_add(seen, g_strdup(n));
-        names = g_list_insert_sorted(names, g_strdup(n), (GCompareFunc)g_ascii_strcasecmp);
+        char *name = g_strdup(n);
+        g_hash_table_add(seen, name);
+        names = g_list_insert_sorted(names, name, (GCompareFunc)g_ascii_strcasecmp);
       }
-      g_free(cur); g_free(idx);
     }
     if (d) g_dir_close(d);
     g_free(dirs[i]);
   }
   for (GList *l = names; l; l = l->next) gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c), l->data, l->data);
-  g_list_free_full(names, g_free);
+  g_list_free(names);
   g_hash_table_unref(seen);
   char *v = cfg_str(g, k, def);
   combo_show(c, v);
   g_free(v);
   g_signal_connect(c, "changed", G_CALLBACK(on_combo), cfg_key(g, k, TRUE));
   ui_row(box, title, NULL, c);
-  return c;
 }
 
 void run_sh(const char *cmd) {
-  char **v = NULL;
-  if (g_shell_parse_argv(cmd, NULL, &v, NULL)) g_spawn_async(NULL, v, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
-  g_strfreev(v);
+  g_spawn_command_line_async(cmd, NULL);
 }
 GtkWidget *ui_button(GtkWidget *box, const char *title, const char *sub, const char *label, GCallback cb) {
   GtkWidget *b = gtk_button_new_with_label(label);
@@ -195,8 +196,8 @@ void open_uri(GtkWidget *button, gpointer uri) {
 }
 GtkWidget *ui_hbox(GtkWidget *a, GtkWidget *b) {
   GtkWidget *h = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-  if (a) gtk_box_pack_start(GTK_BOX(h), a, FALSE, FALSE, 0);
-  if (b) gtk_box_pack_start(GTK_BOX(h), b, FALSE, FALSE, 0);
+  gtk_box_pack_start(GTK_BOX(h), a, FALSE, FALSE, 0);
+  gtk_box_pack_start(GTK_BOX(h), b, FALSE, FALSE, 0);
   return h;
 }
 void ui_text_row(GtkWidget *box, const char *t) {
@@ -204,5 +205,5 @@ void ui_text_row(GtkWidget *box, const char *t) {
   gtk_label_set_xalign(GTK_LABEL(l), 0);
   gtk_label_set_line_wrap(GTK_LABEL(l), TRUE);
   gtk_style_context_add_class(gtk_widget_get_style_context(l), "dim");
-  gtk_box_pack_start(GTK_BOX(box), l, FALSE, FALSE, 4);
+  gtk_box_pack_start(GTK_BOX(box), l, FALSE, FALSE, 0);
 }

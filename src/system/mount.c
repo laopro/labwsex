@@ -159,7 +159,7 @@ static int got_objects(sd_bus_message *m, void *u, sd_bus_error *e) {
   return 0;
 }
 static int rescan(sd_event_source *s, uint64_t t, void *u) {
-  if (pending) { sd_event_source_unref(pending); pending = NULL; }
+  pending = sd_event_source_unref(pending);
   sd_bus_call_method_async(G.sys, NULL, UD, "/org/freedesktop/UDisks2", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", got_objects, NULL, "");
   return 0;
 }

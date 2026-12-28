@@ -2,9 +2,9 @@
 #include "system/system.h"
 
 const PowerItem POWER[P_N] = {
-    [P_LOCK] = {"Lock", "system-lock-screen", "lock"},          [P_SLEEP] = {"Sleep", "system-suspend", "suspend"},
-    [P_HIBERNATE] = {"Hibernate", "system-hibernate", "hibernate"}, [P_SIGN_OUT] = {"Sign out", "system-log-out", "logout"},
-    [P_RESTART] = {"Restart", "system-reboot", "reboot"},       [P_SHUT_DOWN] = {"Shut down", "system-shutdown", "poweroff"}};
+    [P_LOCK] = {"Lock", "system-lock-screen-symbolic", "lock"},          [P_SLEEP] = {"Sleep", "system-suspend-symbolic", "suspend"},
+    [P_HIBERNATE] = {"Hibernate", "system-hibernate-symbolic", "hibernate"}, [P_SIGN_OUT] = {"Sign out", "system-log-out-symbolic", "logout"},
+    [P_RESTART] = {"Restart", "system-reboot-symbolic", "reboot"},       [P_SHUT_DOWN] = {"Shut down", "system-shutdown-symbolic", "poweroff"}};
 
 static int can_hib = -1, can_sth = -1;
 static bool logind_can(const char *m) {

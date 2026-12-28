@@ -21,13 +21,7 @@ void pg_keyboard_mouse(GtkWidget *b) {
   ui_slider(b, "Scrolling speed", "How far two fingers move the page", "touchpad", "scroll", g_strdup("1.0"), 0.2, 2, 0.1);
 }
 
-void pg_shortcuts(GtkWidget *b) {
-  shortcuts_page(b);
-}
-
 void pg_start_menu(GtkWidget *b) {
   ui_section(b, "Start menu");
   ui_switch(b, "Most used apps first", "Apps you open more appear at the top", "start_menu", "most_used_first", TRUE, FALSE);
-  ui_spin(b, "Apps shown", "Rows visible before scrolling", "start_menu", "rows", 14, 8, 24, FALSE);
-  ui_spin(b, "Width", "App list, in pixels (default 320). Pinned tiles: drag the edge of the menu", "start_menu", "width", 320, 280, 900, FALSE);
 }

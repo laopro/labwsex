@@ -1,8 +1,8 @@
 /* launcher/shutdown.c: cuadro "Apagar" de Alt+F4 */
 #include "launcher/launcher.h"
 
-/* El "Apagar Windows" de Alt+F4 en Windows 10, en oscuro: franja azul arriba, lista desplegable y botones clasicos */
-enum { SD_W = 440, SD_H = 304, SD_TB = 32, SD_BAN = 72, SD_CX = 68, SD_CY = 146, SD_CW = 340, SD_CH = 26, SD_IH = 20, SD_BY = 264, SD_BW = 80, SD_BH = 26 };
+/* El "Apagar Windows" de Alt+F4 en Windows 10, en oscuro y con sus medidas: logo, lista desplegable y botones clasicos */
+enum { SD_W = 534, SD_H = 277, SD_TB = 30, SD_BAN = 84, SD_CX = 77, SD_CY = 142, SD_CW = 370, SD_CH = 22, SD_IH = 20, SD_BY = 235, SD_BW = 88, SD_BH = 24 };
 enum { D_NONE, D_COMBO, D_OK, D_CANCEL, D_X, D_ROW0 = 10 };
 static struct { int row[P_N], n, sel, focus, hover; bool list; } D; /* row: las opciones, sin hibernar si no se puede */
 
@@ -30,24 +30,20 @@ static void paint(Surf *f, Ctx *c) {
       [P_RESTART] = "Closes all apps and restarts the PC.",              [P_SHUT_DOWN] = "Closes all apps and turns off the PC."};
   int id = D.row[D.sel];
   box(c, 0, 0, SD_W, SD_H, C_BORDER, C_BG);
-  fill(c, 1, 1, SD_W - 2, SD_TB - 1, C_BAR); /* la barra de titulo de las demas ventanas */
+  fill(c, 1, 1, SD_W - 2, SD_TB - 1, C_INK); /* la barra de titulo de las demas ventanas */
   text_draw(c, F_NORMAL, 10, 1, SD_TB - 1, SD_W - 70, C_FG, "Shut Down labwsex");
   if (D.hover == D_X) fill(c, SD_W - 46, 1, 45, SD_TB - 1, C_RED);
   text_draw(c, F_NORMAL, SD_W - 29, 1, SD_TB - 1, 20, C_FG, "✕");
-  for (int x = 1; x < SD_W - 1; x++) { /* franja azul con degradado, como la de Windows */
-    int t = x * 255 / SD_W;
-    uint32_t r = 0x1a * t / 255, g = 0x2b + (0x6e - 0x2b) * t / 255, b = 0x6e + (0xd6 - 0x6e) * t / 255;
-    fill(c, x, SD_TB, 1, SD_BAN, 0xff000000 | r << 16 | g << 8 | b);
-  }
-  app_icon(c, S.start_icon[0] ? S.start_icon : "start-here", 24, SD_TB + (SD_BAN - 32) / 2, 32);
-  text_draw(c, F_BOLD, 66, SD_TB, SD_BAN, SD_W - 90, C_FG, "labwsex");
-  draw_icon(c, "computer", 20, SD_CY - 26, 32);
+  int lx = (SD_W - 40 - 12 - text_px_width(c, 34, "labwsex")) / 2;
+  app_icon(c, S.start_icon[0] ? S.start_icon : "start-symbolic", lx, SD_TB + (SD_BAN - 40) / 2, 40);
+  text_px(c, 34, false, lx + 52, SD_TB, SD_BAN, C_FG, "labwsex");
+  draw_icon(c, "computer", 28, SD_CY - 24, 32);
   text_draw(c, F_NORMAL, SD_CX, SD_CY - 30, 26, SD_CW, C_FG, "What do you want the computer to do?");
   box(c, SD_CX, SD_CY, SD_CW, SD_CH, D.focus == D_COMBO || D.hover == D_COMBO || D.list ? C_ACCENT : C_LINE, C_BG);
   text_draw(c, F_NORMAL, SD_CX + 6, SD_CY, SD_CH, SD_CW - 30, C_FG, POWER[id].label);
   for (int k = 0; k < 4; k++) { /* la flechita */
-    fill(c, SD_CX + SD_CW - 18 + k, SD_CY + 11 + k, 1, 1, C_FG);
-    fill(c, SD_CX + SD_CW - 11 - k, SD_CY + 11 + k, 1, 1, C_FG);
+    fill(c, SD_CX + SD_CW - 18 + k, SD_CY + 9 + k, 1, 1, C_FG);
+    fill(c, SD_CX + SD_CW - 11 - k, SD_CY + 9 + k, 1, 1, C_FG);
   }
   text_draw(c, F_NORMAL, SD_CX, SD_CY + SD_CH + 8, 24, SD_CW, C_FG, DETAIL[id]);
   for (int b = D_OK; b <= D_CANCEL; b++) {

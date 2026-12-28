@@ -93,13 +93,12 @@ static void xkb_env(void) {
 /* elegir teclado desde la barra: el elegido pasa al primer lugar del environment y labwc --reconfigure
  * lo carga (labwc vuelve al primero al recargar); Win+Espacio sigue alternando */
 static void swap_field(char *list, int i, char *out, size_t n) { /* "a,b,c": el campo i pasa a ser el primero */
-  char *f[4] = {0}, *c = strdup(list), *q = c, *t;
+  char *f[4] = {0}, *t;
   int k = 0;
-  while (k < 4 && (t = strsep(&q, ","))) f[k++] = t;
+  while (k < 4 && (t = strsep(&list, ","))) f[k++] = t;
   if (i < k) { char *t = f[0]; f[0] = f[i]; f[i] = t; }
   out[0] = 0;
   for (int j = 0; j < k; j++) { if (j) strncat(out, ",", n - strlen(out) - 1); strncat(out, f[j], n - strlen(out) - 1); }
-  free(c);
 }
 static void layout_reload(void) {
   const char *v[] = {"labwc", "--reconfigure", NULL};

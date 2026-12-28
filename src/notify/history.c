@@ -58,7 +58,7 @@ static void history_write(void) {
 /* icono de avisos de la barra: lleno si hay avisos sin ver (como el Centro de actividades de Windows 10) */
 static int unread;
 int notify_unread(void) { return unread; }
-int notify_count(void) { int k = 0; for (Hist *h = history; h; h = h->next) k++; return k; }
+bool notify_has_history(void) { return history != NULL; }
 void notify_seen(void) { if (unread) { unread = 0; bar_dirty_all(); } }
 bool app_muted(const char *app) {
   if (!*app || !*S.muted) return false;
@@ -73,17 +73,15 @@ bool app_muted(const char *app) {
   }
   return false;
 }
-void history_trim(void) {
-  int k = 0;
-  for (Hist **p = &history; *p;) {
-    if (++k > S.notif_history) {
-      Hist *o = *p;
-      *p = o->next;
-      hist_free(o);
-    } else
-      p = &(*p)->next;
+void history_trim(int limit) {
+  Hist **p = &history;
+  for (int i = 0; *p && i < limit; i++) p = &(*p)->next;
+  while (*p) {
+    Hist *h = *p;
+    *p = h->next;
+    hist_free(h);
   }
-  unread = MIN(unread, S.notif_history);
+  unread = MIN(unread, limit);
   history_write();
 }
 void history_add(Note *n) {
@@ -100,12 +98,10 @@ void history_add(Note *n) {
     if ((*p)->id == h->id) { if (k < unread - 1) unread--; /* ya contaba */ Hist *o = *p; *p = o->next; hist_free(o); break; }
   h->next = history;
   history = h;
-  history_trim();
+  history_trim(S.notif_history);
 }
 void notify_clear(void) {
-  while (history) { Hist *h = history; history = h->next; hist_free(h); }
-  unread = 0;
-  history_write();
+  history_trim(0);
   bar_dirty_all();
 }
 /* ---------- recuperar el historial si el programa se reinicio ---------- */

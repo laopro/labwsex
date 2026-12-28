@@ -3,6 +3,8 @@
 # La barra (labwc-shell) lee settings.ini por su cuenta en cuanto cambia.
 d=${0%/*} ini=${0%/*}/settings.ini env=${0%/*}/environment
 exec 9<"$0"; flock 9   # de uno en uno: dos a la vez se pisaban rc.xml y podia quedar el valor viejo
+for f in input windows old bar qt; do . "$d/apply.d/$f.sh"; done
+ini_old
 # todo settings.ini, leido una sola vez: "seccion|clave=valor"
 nl='
 ' all=$nl$(awk '/^\[.*\]$/{s=substr($0,2,length($0)-2); next} /^\[/{s=""} /=/{print s "|" $0}' "$ini" 2>/dev/null)$nl
@@ -11,13 +13,7 @@ yn() { [ "$1" = true ] && echo yes || echo no; }
 cur() { sed -n "s/^$1=//p" "$env" | head -n 1; }   # lo que no se ha tocado en Settings se queda como esta
 reload() { [ -n "${LABWC_PID:-}" ] && labwc --reconfigure 2>/dev/null; }
 
-# lo que usan varias partes
-accent=$(val appearance accent '#0078d4'); accent=${accent#\#}
-case $accent in [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) ;; *) accent=0078d4 ;; esac
 icons=$(val appearance icon_theme Papirus-Dark)
-cursor=$(val appearance cursor_theme "$(cur XCURSOR_THEME)")
-csize=$(val appearance cursor_size "$(cur XCURSOR_SIZE)"); csize=${csize:-24}
-for f in input windows old bar qt; do . "$d/apply.d/$f.sh"; done
 
 # modos parciales, para el instalador y autostart
 stage=
@@ -26,15 +22,19 @@ case $1 in
   --title-icons) env_qt; title_icons && reload; exit 0 ;;   # el instalador, ya instalado, y al entrar: apps nuevas
 esac
 
+# lo que usan varias partes
+accent=$(val appearance accent '#0078d4'); accent=${accent#\#}
+case $accent in [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) ;; *) accent=0078d4 ;; esac
+cursor=$(val appearance cursor_theme "$(cur XCURSOR_THEME)")
+csize=$(val appearance cursor_size "$(cur XCURSOR_SIZE)"); csize=${csize:-24}
+
 env_input
 env_qt
 rc_input
 rc_old
-title_size
 rc_windows
 rc_bar
 theme_keys
-title_buttons
 [ -n "$stage" ] && exit 0
 title_icons
 reload

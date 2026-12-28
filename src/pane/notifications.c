@@ -10,7 +10,7 @@ bool notif_dnd(void) {
 }
 void notif_dnd_toggle(void) {
   char *p = path_join(G.rt, "labwc-dnd");
-  if (notif_dnd()) unlink(p);
+  if (!access(p, F_OK)) unlink(p);
   else save_text(p, "");
   free(p);
   bar_dirty_all();
@@ -45,7 +45,7 @@ void notif_act(Row *r, int part) {
     pane_rebuild();
   } else if (r->id >= 100 && r->data[0]) {
     const char *a[] = {r->busy ? "xdg-open" : "gtk-launch", r->data, NULL};
-    pane_run(a);
+    spawn(a, -1);
     pane_close();
   }
 }

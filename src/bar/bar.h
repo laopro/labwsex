@@ -40,11 +40,9 @@ enum { M_RAM, M_CPU, M_NET, M_TEMP, M_FREQ, NM }; /* los medidores: su lugar en 
 /* orden de Wi-Fi, Bluetooth, volumen, idioma y bateria (de izquierda a derecha): se arrastran para acomodarlos */
 #define NSTAT 8
 
-/* estado de los iconos de la derecha: lo pone cada modulo y lo leen el dibujo, los globos y los menus.
- * icon: el de panel del tema y, si no existe, el simbolico */
-extern struct BatState { bool have, plugged, saver; int pct; char icon[2][48]; } bat;
-extern struct NetState { enum { NET_OFF, NET_WIRED, NET_WIFI } kind; int pct; char icon[2][48]; } net; /* pct: senal, -1 si no se sabe */
-extern struct VolState { int pct; bool muted; char icon[2][48]; } vol; /* pct -1: sin sonido */
+/* estado de los iconos de la derecha: lo pone cada modulo y lo leen el dibujo, los globos y los menus. */
+extern struct NetState { enum { NET_OFF, NET_WIRED, NET_WIFI } kind; int pct; char icon[48]; } net; /* pct: senal, -1 si no se sabe */
+extern struct VolState { int pct; bool muted; char icon[48]; } vol; /* pct -1: sin sonido */
 
 /* bar/windows.c */
 extern struct wl_list wins;
@@ -63,13 +61,11 @@ extern struct DndSpringState dnd_spring;
 extern Win *dnd_spring_last; /* la ultima que se abrio: volver a otra (incluida la de origen) si funciona */
 void refocus_stop(void);
 void refocus_set(Win *w);
-void dnd_spring_stop(void);
 void bar_motion(Surf *f, int x, int y);
 void bar_leave(Surf *f);
 void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial);
 void bar_release(Surf *f, int x, int y, uint32_t button);
 void bar_scroll(Surf *f, int x, int y, int dir);
-void bar_closed(Surf *f);
 
 /* bar/pins.c */
 extern TPin *pins;
@@ -86,7 +82,7 @@ void pin_menu(Surf *bar, int p, int x, int width);
 void menu_forget(void *data);
 
 /* bar/preview.c */
-void preview_open(Surf *bar, int ax, int aw, const PvItem *items, int n, void (*pick)(void *), void (*close)(void *), void (*inout)(bool));
+void preview_open(Surf *bar, int ax, int aw, const PvItem *items, int n);
 void preview_close(void);
 bool preview_is_open(void);
 
@@ -96,6 +92,7 @@ bool win_same_app(Win *a, Win *b);
 int group_count(Win *w);
 Win *group_active(Win *w);
 void group_hover_open(void);
+void group_hover_in(bool in);
 void group_hover_cancel(void);
 void group_hover_over(Surf *bar, Win *lead, int x, int wd);
 

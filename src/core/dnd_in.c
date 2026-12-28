@@ -27,12 +27,12 @@ static void dd_enter(void *d, struct wl_data_device *dd, uint32_t serial, struct
   if (o == new_offer) new_offer = NULL;
   dnd_surf = s ? wl_surface_get_user_data(s) : NULL;
   if (dnd_surf && o && desk_dnd_enter(dnd_surf, wl_fixed_to_int(x), wl_fixed_to_int(y), o, serial, o == uri_offer)) return;
-  if (dnd_surf && dnd_surf->data) bar_dnd_motion(dnd_surf, wl_fixed_to_int(x), wl_fixed_to_int(y));
+  if (dnd_surf && dnd_surf->data) bar_dnd_motion(dnd_surf, wl_fixed_to_int(x));
 }
 static void dd_leave(void *d, struct wl_data_device *dd) { dnd_drop_offer(); }
 static void dd_motion(void *d, struct wl_data_device *dd, uint32_t t, wl_fixed_t x, wl_fixed_t y) {
   desk_dnd_motion(wl_fixed_to_int(x), wl_fixed_to_int(y));
-  if (dnd_surf && dnd_surf->data) bar_dnd_motion(dnd_surf, wl_fixed_to_int(x), wl_fixed_to_int(y));
+  if (dnd_surf && dnd_surf->data) bar_dnd_motion(dnd_surf, wl_fixed_to_int(x));
 }
 static void dd_drop(void *d, struct wl_data_device *dd) {
   if (dnd_offer && desk_dnd_drop(dnd_offer, dnd_action == WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE)) {

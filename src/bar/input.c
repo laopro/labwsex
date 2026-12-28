@@ -12,7 +12,7 @@ struct DndSpringState dnd_spring;
 Win *dnd_spring_last; /* la ultima que se abrio: volver a otra (incluida la de origen) si funciona */
 static uint64_t dnd_spring_last_ms;
 void refocus_stop(void) {
-  if (refocus.t) { sd_event_source_disable_unref(refocus.t); refocus.t = NULL; }
+  refocus.t = sd_event_source_disable_unref(refocus.t);
   refocus.w = NULL;
 }
 void refocus_set(Win *w) {
@@ -26,8 +26,8 @@ static Hit *hit_at(BarData *b, int x) {
 }
 
 /* Arrastrar un archivo sobre el boton de una ventana la abre (como en Windows) para poder soltarlo ahi. */
-void dnd_spring_stop(void) {
-  if (dnd_spring.t) { sd_event_source_disable_unref(dnd_spring.t); dnd_spring.t = NULL; }
+void bar_dnd_end(void) {
+  dnd_spring.t = sd_event_source_disable_unref(dnd_spring.t);
   dnd_spring.w = NULL;
 }
 static int refocus_fire(sd_event_source *s, uint64_t t, void *u) {
@@ -52,20 +52,19 @@ static int dnd_spring_fire(sd_event_source *s, uint64_t t, void *u) {
   dnd_spring.w = NULL;
   return 0;
 }
-void bar_dnd_motion(Surf *f, int x, int y) {
+void bar_dnd_motion(Surf *f, int x) {
   Output *o;
   bool is_bar = false;
   wl_list_for_each(o, &G.outputs, link) if (&o->bar == f) is_bar = true;
-  if (!is_bar) { dnd_spring_stop(); return; }
+  if (!is_bar) { bar_dnd_end(); return; }
   BarData *b = f->data;
   Hit *h = b ? hit_at(b, x) : NULL;
   Win *w = h && h->kind == K_TASK ? win_at(h->idx) : NULL;
   if (dnd_spring_last && now_ms() - dnd_spring_last_ms > 8000) dnd_spring_last = NULL; /* otro arrastre */
   if (w == dnd_spring.w) return;
-  dnd_spring_stop();
+  bar_dnd_end();
   if (w && w != dnd_spring_last) { dnd_spring.w = w; dnd_spring.t = timer_after(450, dnd_spring_fire, NULL); }
 }
-void bar_dnd_end(void) { dnd_spring_stop(); }
 
 static int pin_under(Hit *t) { /* que anclado hay bajo el raton (su boton o una de sus ventanas) */
   if (!t) return -1;
@@ -179,8 +178,7 @@ void bar_press(Surf *f, int x, int y, uint32_t button, uint32_t serial) {
     else if (button == BTN_RIGHT) status_menu(f, h->kind, h->idx, h->x, h->w);
     break;
   case K_POWER: if (left) power_menu(f, h->x, h->w); break;
-  case K_NOTIF: if (left) pane_toggle(PANE_NOTIF, f); else if (button == BTN_RIGHT) status_menu(f, K_NOTIF, 0, h->x, h->w); break;
-  case K_CLOCK: if (left) pane_toggle(PANE_CAL, f); else if (button == BTN_RIGHT) status_menu(f, K_CLOCK, 0, h->x, h->w); break;
+  case K_NOTIF: case K_CLOCK: bar_stat_open(h->kind, f, h->x, h->w, button); break;
   case K_DESK: if (left) show_desktop(); break;
   }
 }
@@ -247,4 +245,3 @@ void bar_scroll(Surf *f, int x, int y, int dir) {
   else if (h->kind == K_BAT) brightness_step(-dir);
   else if (h->kind == K_TRAY) tray_scroll(h->idx, dir);
 }
-void bar_closed(Surf *f) { surf_destroy(f); }

@@ -83,10 +83,10 @@ void cfg_set(const char *g, const char *k, const char *v, gboolean apply) {
   g_key_file_set_string(cfg_file, g, k, v);
   cfg_changed(apply);
 }
-void cfg_set_int(const char *g, const char *k, int v, gboolean apply) {
+void cfg_set_int(const char *g, const char *k, int v) {
   char s[16];
   g_snprintf(s, sizeof s, "%d", v);
-  cfg_set(g, k, s, apply);
+  cfg_set(g, k, s, FALSE);
 }
 char *cfg_str(const char *g, const char *k, const char *def) {
   char *v = g_key_file_get_string(cfg_file, g, k, NULL);

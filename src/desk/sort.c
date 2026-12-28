@@ -18,9 +18,12 @@ static int cmp_sort(const void *a, const void *b) {
   else if (sort_by == 3) { long long u = x->sk, v = y->sk; r = (v > u) - (v < u); } /* lo mas nuevo primero */
   return r ? r : strcasecmp(x->label ? x->label : "", y->label ? y->label : "");
 }
+void sort_items(Item **items, int by) {
+  sort_by = by;
+  qsort(items, D.n, sizeof *items, cmp_sort);
+}
 void desk_sort(int by) {
   if (!D.out || !D.n) return;
-  sort_by = by;
   for (int i = 0; i < D.n && (by == 1 || by == 3); i++) { /* un stat por archivo, no en cada comparacion */
     char *p = item_path(D.it[i]);
     struct stat st;
@@ -29,7 +32,7 @@ void desk_sort(int by) {
   }
   Item **v = malloc(D.n * sizeof *v);
   memcpy(v, D.it, D.n * sizeof *v);
-  qsort(v, D.n, sizeof *v, cmp_sort);
+  sort_items(v, by);
   for (int i = 0; i < D.n; i++) { /* los que no caben: layout les busca hueco */
     v[i]->tmp = false;
     v[i]->col = i / D.rows < D.cols ? i / D.rows : -1;

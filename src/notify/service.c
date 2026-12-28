@@ -80,15 +80,7 @@ static int m_notify(sd_bus_message *m, void *u, sd_bus_error *e) {
     if (!strncmp(n->summary, "Volume ", 7)) bar_set_volume(atoi(n->summary + 7), 0);
     else if (!strcmp(n->summary, "Muted")) bar_set_volume(0, 1);
   }
-  uint32_t id;
-  if (!n->osd && (notif_dnd() || app_muted(n->app))) { /* No molestar: solo al historial */
-    id = n->id = replaces ? replaces : next_id++;
-    history_add(n);
-    note_free(n);
-  } else {
-    id = popup_show(n, replaces, timeout);
-    if (!n->osd) history_add(n);
-  }
+  uint32_t id = popup_show(n, replaces, timeout, false);
   return sd_bus_reply_method_return(m, "u", id);
 }
 static int m_close(sd_bus_message *m, void *u, sd_bus_error *e) {

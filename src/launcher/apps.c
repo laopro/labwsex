@@ -1,22 +1,18 @@
 /* launcher/apps.c: lista de apps instaladas, abrirlas y cuantas veces se abre cada una */
 #include "launcher/launcher.h"
 
-static bool list_has(const char *list, const char *word) { /* "a;b;c" contiene word */
-  size_t n = strlen(word);
-  for (const char *p = list; p && *p;) {
-    const char *e = strchr(p, ';');
-    size_t l = e ? (size_t)(e - p) : strlen(p);
-    if (l == n && !strncmp(p, word, n)) return true;
-    p = e ? e + 1 : NULL;
-  }
-  return false;
-}
 static bool desktop_match(const char *list) { /* alguno de XDG_CURRENT_DESKTOP (labwc:wlroots) */
   const char *cd = getenv("XDG_CURRENT_DESKTOP");
   char buf[128], *sv;
   snprintf(buf, sizeof buf, "%s", cd ? cd : "labwc");
-  for (char *t = strtok_r(buf, ":", &sv); t; t = strtok_r(NULL, ":", &sv))
-    if (list_has(list, t)) return true;
+  for (char *t = strtok_r(buf, ":", &sv); t; t = strtok_r(NULL, ":", &sv)) {
+    size_t n = strlen(t);
+    for (const char *p = list; *p;) {
+      size_t len = strcspn(p, ";");
+      if (len == n && !strncmp(p, t, n)) return true;
+      p += len + (p[len] == ';');
+    }
+  }
   return false;
 }
 static App *app_new(void) {

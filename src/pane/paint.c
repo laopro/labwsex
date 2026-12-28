@@ -11,8 +11,9 @@ static void draw_switch(Ctx *c, int x, int y, bool on) {
     fill_round(c, x + 5, y + 5, 10, 10, 5, C_FG);
   }
 }
-int slider_x0(Row *r) { return PAD + (r->icon[0] ? 30 : 2); }
-int slider_w(Row *r) { return PW - PAD - VAL_W - 4 - slider_x0(r); }
+/* en el de sonido, las medidas de Windows 10 */
+int slider_x0(Row *r) { return P.kind == PANE_VOL ? 65 : PAD + (r->icon[0] ? 30 : 2); }
+int slider_w(Row *r) { return P.kind == PANE_VOL ? 232 : PW - PAD - VAL_W - 4 - slider_x0(r); }
 
 static void paint_title(Ctx *c, Row *r, int y, bool hot) {
   int h = r->h, w = PW - 2 * PAD;
@@ -36,13 +37,15 @@ static void paint_title(Ctx *c, Row *r, int y, bool hot) {
 /* texto gris o enlace */
 static void paint_text(Ctx *c, Row *r, int y, bool hot) {
   int h = r->h, left = P.kind == PANE_CAL || P.kind == PANE_LANG || P.kind == PANE_PROJ ? 24 : PAD;
+  if (P.kind == PANE_CAL) { text_px(c, 14, false, left, y, h, hot ? C_FG : C_LINK, r->text); return; }
   text_draw(c, F_NORMAL, left, y, h, PW - 2 * left, r->k == R_TEXT ? C_DIM : hot ? C_FG : C_LINK, r->text);
 }
 /* dispositivo de sonido: clic despliega la lista, con flecha como en Windows 10 */
 static void paint_head(Ctx *c, Row *r, int y, bool hot) {
   int h = r->h, w = PW - 2 * PAD;
   if (hot) fill(c, PAD - 6, y + 2, w + 12, h - 4, C_HOVER);
-  text_draw(c, F_NORMAL, PAD, y, h, w - 24, C_FG, r->text);
+  if (text_px_width(c, 15, r->text) <= w - 24) text_px(c, 15, false, PAD, y, h, C_FG, r->text);
+  else text_draw(c, F_NORMAL, PAD, y, h, w - 24, C_FG, r->text); /* no cabe: letra normal, que si se corta con "…" */
   for (int k = 0; k < 5; k++) { /* flecha de 9 px: hacia arriba desplegado, hacia abajo plegado */
     int yy = y + h / 2 + (r->on ? 2 - k : k - 2);
     fill(c, PW - PAD - 10 + k, yy, 1, 1, C_FG);
@@ -87,8 +90,9 @@ static void paint_toggle(Ctx *c, Row *r, int y, bool hot) {
 static void paint_slider(Ctx *c, Row *r, int y, bool hot) {
   int h = r->h, x0 = slider_x0(r), sw = slider_w(r), cy = y + h / 2, fx = x0 + sw * CLAMP(r->val, 0, 100) / 100;
   if (r->icon[0]) {
-    if (hot && P.drag < 0) fill(c, PAD - 4, cy - 13, 26, 26, C_HOVER);
-    draw_icon(c, r->icon, PAD, cy - 9, 18);
+    int px = P.kind == PANE_VOL ? 24 : 18, ix = P.kind == PANE_VOL ? 23 : PAD;
+    if (hot && P.drag < 0) fill(c, ix - 4, cy - px / 2 - 4, px + 8, px + 8, C_HOVER);
+    draw_icon(c, r->icon, ix, cy - px / 2, px);
   }
   fill(c, x0, cy - 1, sw, 2, C_LINE);                       /* deslizador de Windows 10 */
   if (!r->muted) fill(c, x0, cy - 1, fx - x0, 2, C_ACCENT);
@@ -96,7 +100,7 @@ static void paint_slider(Ctx *c, Row *r, int y, bool hot) {
   char t[16];
   if (P.kind == PANE_VOL && !r->muted) { /* solo el numero, grande */
     snprintf(t, sizeof t, "%d", r->val);
-    text_px(c, 20, false, PW - PAD - text_px_width(c, 20, t), y, h, C_FG, t);
+    text_px(c, 24, false, 327 - text_px_width(c, 24, t) / 2, y, h, C_FG, t);
     return;
   }
   snprintf(t, sizeof t, r->muted ? "Muted" : "%d%%", r->val);
@@ -122,7 +126,7 @@ static void paint_wide_item(Ctx *c, Row *r, int y, bool hot) {
   }
   uint32_t col = r->off && !r->on ? C_DIM : C_FG;
   proj_glyph(c, 24, y + r->h / 2 - 10, r->id - 1, col);
-  text_px(c, MAX(16, S.font_px), false, 94, y, r->h, col, r->text);
+  text_px(c, 15, false, 94, y, r->h, col, r->text);
 }
 static void paint_item(Ctx *c, Row *r, int y, bool hot) {
   if (P.kind == PANE_LANG || P.kind == PANE_PROJ) { paint_wide_item(c, r, y, hot); return; }
@@ -171,7 +175,7 @@ void pane_paint(Surf *f, Ctx *c) {
   for (int i = 0; i < P.n; i++) {
     if (i == P.foot) { /* tapa lo que quedo a medias, con una raya si hay mas abajo */
       fill(c, 0, body_view(), f->w, P.foot_h, C_BG);
-      if (content_h() - P.scroll > body_view()) fill(c, 0, body_view(), f->w, 1, C_BORDER);
+      if (P.body_h - P.scroll > body_view()) fill(c, 0, body_view(), f->w, 1, C_BORDER);
     }
     int y = row_y(i);
     if (y + P.r[i].h >= 0 && y <= f->h && row_seen(c, y, P.r[i].h)) PAINT[P.r[i].k](c, &P.r[i], y, i == P.hover);

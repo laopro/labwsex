@@ -37,7 +37,7 @@ static uint32_t lighten(uint32_t c, int part) { /* part/18 del camino hacia el b
 }
 
 /* que rehacer cuando cambia un ajuste */
-enum { FX_PREVIEW = 1, FX_FONTS = 2, FX_ICONS = 4, FX_BARS = 8, FX_BAR_SYNC = 16, FX_DESK_LOAD = 32, FX_DESK_DRAW = 64, FX_IDLE = 128,
+enum { FX_PREVIEW = 1, FX_ICONS = 4, FX_BARS = 8, FX_BAR_SYNC = 16, FX_DESK_LOAD = 32, FX_DESK_DRAW = 64, FX_IDLE = 128,
        FX_NOTIFY = 256, FX_NIGHT = 512, FX_POWER = 1024, FX_LID = 2048, FX_BATTERY = 4096 };
 typedef enum { T_BOOL, T_IS, T_NUM, T_TEXT } Type;
 static const struct {
@@ -80,7 +80,8 @@ static void read_all(void) {
   unsigned c;
   S.accent = a && *a == '#' && strlen(a) >= 7 && sscanf(a + 1, "%6x", &c) == 1 ? 0xff000000u | c : 0xff0078d4;
   S.accent_hi = lighten(S.accent, 2);
-  S.link = lighten(S.accent, 8); /* texto: con el acento tal cual casi no se leia sobre el gris */
+  S.accent_line = lighten(S.accent, 8);
+  S.link = lighten(S.accent, 12); /* texto: con el acento tal cual casi no se leia sobre el gris */
   static const char *const MK[] = {"ram", "cpu", "net", "temp", "freq"}, *const MD[] = {"RAM", "CPU", "NET", "", ""};
   for (int i = 0; i < 5; i++) {
     char k[32];
@@ -112,13 +113,11 @@ void settings_load(void) {
   ini = NULL;
   if (getenv("LABWC_SAFE_MODE")) {
     S.task_thumbnails = S.desk_icons = false;
-    S.font_px = 13;
     S.icon_theme[0] = 0;
   }
-  if (!old.bar_h) return; /* primera lectura: todavia no hay nada creado */
+  if (!old.accent) return; /* primera lectura: todavia no hay nada creado */
   int fx = changes(&old);
   if (fx & FX_PREVIEW) preview_reset();
-  if (fx & FX_FONTS) fonts_reset();
   if (fx & FX_ICONS) icons_reset();
   if (fx & FX_BARS) { bars_rebuild(); desk_screen(); }
   if (fx & FX_BAR_SYNC) bars_sync();

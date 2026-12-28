@@ -28,7 +28,7 @@ static int row_count(const Grab *s, int bx, int y, int iw, uint32_t a, uint32_t 
 /* ¿labwc le puso titulo y marco? La fila pegada es del color de la barra menos en el icono, el titulo y los botones, y donde acaba la
  * barra esta la linea del marco: sin ella es el fondo o la barra de otra ventana. themerc: colores de activa, inactiva */
 static bool has_titlebar(const Grab *s, int bx, int by, int iw, int sc) {
-  int top = by - S.title_h * sc - 1; /* < 0: maximizada, sin marco */
+  int top = by - WIN_TITLE * sc - 1; /* < 0: maximizada, sin marco */
   return row_count(s, bx, by - 1, iw, 0x000000, 0x2b2b2b) > 16 && (top < 0 || row_count(s, bx, top, iw, 0x454545, 0x333333) > 16);
 }
 /* ---------- por su marco: labwc lo dibuja del tamano exacto de la ventana, y no se mueve aunque el contenido cambie o se repita ---------- */
@@ -51,11 +51,11 @@ static float same(const Grab *s, const Grab *win, int bx, int by) { /* parte del
   return n ? (float)ok / n : 0;
 }
 static float find_frame(const Grab *s, const Grab *win, int sc, int *bx, int *by) { /* que parte de la ventana se ve; 0: no esta */
-  int bar = (S.title_h + 1) * sc, w = win->w + 2 * sc, h = win->h + bar + sc;
+  int bar = (WIN_TITLE + 1) * sc, w = win->w + 2 * sc, h = win->h + bar + sc;
   float best = 0.2;
-  if (win->w == s->w && has_titlebar(s, 0, S.title_h * sc, win->w, sc)) { /* maximizada: arriba y sin marco */
-    float q = same(s, win, 0, S.title_h * sc);
-    if (q > best) { best = q; *bx = 0; *by = S.title_h * sc; }
+  if (win->w == s->w && has_titlebar(s, 0, WIN_TITLE * sc, win->w, sc)) { /* maximizada: arriba y sin marco */
+    float q = same(s, win, 0, WIN_TITLE * sc);
+    if (q > best) { best = q; *bx = 0; *by = WIN_TITLE * sc; }
   }
   const uint32_t *p = s->px;
   for (int y = 0; y < s->h; y++)
@@ -79,7 +79,7 @@ static int line_end(const Grab *s, int x, int y, int dx, int dy) { /* hasta dond
   return last;
 }
 int snip_frames(const Grab *s, int sc, Found *r, int max) {
-  int n = 0, bar = (S.title_h + 1) * sc;
+  int n = 0, bar = (WIN_TITLE + 1) * sc;
   for (int y = 0; y < s->h && n < max; y++)
     for (int x = 0; x < s->w && n < max; x++) {
       if (!edge(s, x, y) || edge(s, x - 1, y) || edge(s, x, y - 1) || !edge(s, x + 1, y) || !edge(s, x, y + 1)) continue;
@@ -153,7 +153,7 @@ bool snip_find(const Grab *s, const Grab *win, int sc, Found *r) {
   if (!q && !(q = find_content(s, win, &bx, &by))) return false;
   /* con la barra de titulo y el marco de labwc, como en Windows. Las apps que dibujan la suya (GTK) ya la traen, pero su captura
    * trae tambien la sombra: un margen que sale negro y no es ventana */
-  int ty = has_titlebar(s, bx, by, iw, sc) ? S.title_h * sc : 0, tx = 0, side, top, bottom;
+  int ty = has_titlebar(s, bx, by, iw, sc) ? WIN_TITLE * sc : 0, tx = 0, side, top, bottom;
   if (ty && by > ty) { tx = sc; ty += sc; } /* el marco; maximizada no lleva */
   if (ty || !grab_shadow(win, &side, &top, &bottom) || !see_through(s, win, bx, by, side, top, bottom)) side = top = bottom = 0;
   const uint32_t *in = win->px + (size_t)top * iw + side; /* desde aqui es ventana */
