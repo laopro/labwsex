@@ -1,3 +1,7 @@
+# Entregar el entorno a KWallet antes de lanzar las apps si PAM dejo un socket.
+if [ -S "${PAM_KWALLET5_LOGIN:-}" ] && [ -x /usr/lib/pam_kwallet_init ]; then
+  timeout 3 /usr/lib/pam_kwallet_init || :
+fi
 # barra, ventanas, bandeja, avisos, fondo, automontaje, bloqueo por inactividad y portapapeles:
 # un solo programa en C sin GTK (src/). Si falla vuelve solo en 1 s.
 # Win+V: el historial se conserva al reiniciar (se puede cambiar en Settings > Clipboard)
